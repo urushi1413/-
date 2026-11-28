@@ -47,6 +47,7 @@ void LitGetParams(Vector3 *L, float *amb, float *diff, float *outlineW, Color *o
 {
     *L = gLightL; *amb = gLightAmb; *diff = gLightDiff; *outlineW = OUTLINE_W; *outlineCol = OUTLINE_COL;
 }
+float gHbUp = 0.165f, gHbFwd = -0.010f, gHbRF = 0.124f, gHbRS = 0.108f, gHbH = 0.035f, gHbK = 0.89f;   // スキニングのヘッドバンドの位置・大きさ（頭の付け根から）
 int  gBodyModel = 2;   // 初めはスキニング（Blender のモデル）。読めなければ図形で描く。前は 0（図形）で、配った版を初めて起動すると古い見た目で、しかも重かった（図形は細かい形を毎フレーム 1 つずつ送るので遅い）
 bool gModelOutline = false;
 // 太さの変わる筒（側面とふた）
@@ -2332,6 +2333,30 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
         bp.thickArm = bAr; bp.thickLeg = bLg; bp.thickBody = bBu;
         bp.pos = pos; bp.facingNegZ = facingNegZ; bp.mx = MX; bp.sc = sc;
         if (partsM) DrawPartsModel(&bp); else DrawBodyModel(&bp);
+        if (skinM && a->headband.a && a->hat != 1) {   // スキニングのモデル：ヘッドバンド・バンダナはモデルにないので描き足す（頭の付け根から上へ、おでこの高さの輪）
+            Vector3 hc = Vector3Add(bp.j[BJ_HEADBASE], Vector3Scale(uU, gHbUp));   // 輪の中心（おでこの高さ）
+            Vector3 hcF = Vector3Add(hc, Vector3Scale(fF, gHbFwd));
+            float hk = a->hairStyle == HS_NADAL ? 1.0f : gHbK;   // 髪が頭に沿う選手は小さく（ナダルの髪はボリュームがある）
+            float rf = gHbRF * hk, rs = gHbRS * hk, hh = gHbH;
+            rlCheckRenderBatchLimit(24 * 12); rlBegin(RL_TRIANGLES);
+            for (int qi = 0; qi < 24; qi++) {
+                float q0 = 2 * PI * qi / 24, q1 = 2 * PI * (qi + 1) / 24;
+                Vector3 o0 = Vector3Add(Vector3Scale(fF, rf * cosf(q0)), Vector3Scale(rR, rs * sinf(q0)));
+                Vector3 o1 = Vector3Add(Vector3Scale(fF, rf * cosf(q1)), Vector3Scale(rR, rs * sinf(q1)));
+                Vector3 a0 = WV(Vector3Add(hcF, o0)), a1 = WV(Vector3Add(hcF, o1));
+                Vector3 b0 = WV(Vector3Add(Vector3Add(hcF, o0), Vector3Scale(uU, hh))), b1 = WV(Vector3Add(Vector3Add(hcF, o1), Vector3Scale(uU, hh)));
+                Vector3 n0 = Vector3Normalize(Vector3Subtract(WV(Vector3Add(hcF, o0)), WV(hcF))), n1 = Vector3Normalize(Vector3Subtract(WV(Vector3Add(hcF, o1)), WV(hcF)));
+                LitVertex(a0, n0, a->headband); LitVertex(b0, n0, a->headband); LitVertex(b1, n1, a->headband);
+                LitVertex(a0, n0, a->headband); LitVertex(b1, n1, a->headband); LitVertex(a1, n1, a->headband);
+            }
+            rlEnd();
+            if (a->hairStyle == HS_NADAL) {   // バンダナの結び目の端（後ろに 2 本垂れる）
+                float fl = 0.03f * sinf(ph) * move;
+                Vector3 knot = Vector3Add(Vector3Add(hcF, Vector3Scale(fF, -rf)), Vector3Scale(uU, hh * 0.5f));
+                DrawCylinderEx(WV(knot), WV(Vector3Add(Vector3Add(knot, Vector3Add(Vector3Scale(fF, -0.06f), Vector3Add(Vector3Scale(rR, 0.015f), Vector3Scale(uU, -0.075f)))), (Vector3){ fl, 0, 0 })), 0.018f * sc, 0.010f * sc, 5, a->headband);
+                DrawCylinderEx(WV(knot), WV(Vector3Add(Vector3Add(knot, Vector3Add(Vector3Scale(fF, -0.05f), Vector3Add(Vector3Scale(rR, -0.020f), Vector3Scale(uU, -0.095f)))), (Vector3){ fl, 0, 0 })), 0.016f * sc, 0.008f * sc, 5, a->headband);
+            }
+        }
     }
     Vector3 nW = Vector3Subtract(W(nrm.x, nrm.y, nrm.z), W(0, 0, 0));
     Vector3 dW = Vector3Subtract(WV(rdir), W(0, 0, 0));

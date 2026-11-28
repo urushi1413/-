@@ -1537,7 +1537,7 @@ int main(void)
                     case MI_START:   label = mode == MODE_MATCH ? TR("START MATCH", "試合を始める") : TR("START PRACTICE", "練習を始める"); break;
                     case MI_SUG_YES: label = (suggestKind == 1 && DEMO_ONLY) ? TR("Take the challenge (REAL, AI NORMAL+)", "チャレンジに挑戦（リアル・AI ふつう以上）") : suggestKind == 1 ? TR("Play next match on REAL", "リアルで次の試合") : suggestKind == 2 ? TR("Switch to assist ON", "補助ありにする") : TR("Start the match", "試合を始める"); break;
                     case MI_SUG_STATS: label = TR("See match stats first (Tab)", "先に試合のスタッツを見る（Tab）"); break;
-                    case MI_SUG_NO:  label = (suggestKind == 1 && DEMO_ONLY) ? TR("Not now (don't ask again)", "今はしない（もう聞かない）") : suggestKind == 1 ? TR("Keep assist (don't ask again)", "このまま（もう聞かない）") : suggestKind == 2 ? TR("Keep REAL (don't ask again)", "リアルのまま（もう聞かない）") : TR("Back to title", "タイトルへ"); break;
+                    case MI_SUG_NO:  label = (suggestKind == 1 && DEMO_ONLY) ? TR("Not now", "今はしない") : suggestKind == 1 ? TR("Keep assist (don't ask again)", "このまま（もう聞かない）") : suggestKind == 2 ? TR("Keep REAL (don't ask again)", "リアルのまま（もう聞かない）") : TR("Back to title", "タイトルへ"); break;
                     case MI_BODY:      label = TR("Player body", "選手の体");
                                        value = gBodyModel == 0 ? TR("SHAPES (code)", "図形（今まで）")
                                              : gBodyModel == 1 ? (PartsModelReady() ? TR("PARTS MODEL (Blender)", "パーツモデル（Blender）") : TR("MODEL NOT FOUND", "モデルが見つからない"))
@@ -1800,8 +1800,8 @@ int main(void)
             // 提案：補助ありで（補助を使わずに）勝ったら、リアルを 1 回だけ勧める
             //   体験版：勝ち負けに関係なく、チャレンジの条件（リアル・AI ふつう以上）でなければ、1 回目の試合の後にチャレンジを勧める
             bool demoNotChal = DEMO_ONLY && !(style == STYLE_REAL && ai.level >= 1);
-            if (!hintRealDone && (DEMO_ONLY ? demoNotChal : (style == STYLE_CASUAL && score.sets[0] > score.sets[1] && !matchAssisted))) {
-                hintRealDone = true; SaveSettings();
+            if (DEMO_ONLY ? demoNotChal : (!hintRealDone && style == STYLE_CASUAL && score.sets[0] > score.sets[1] && !matchAssisted)) {   // 体験版：チャレンジの条件でなければ毎回聞く
+                if (!DEMO_ONLY) { hintRealDone = true; SaveSettings(); }
                 suggestKind = 1; suggested = true;
             }
             // 提案：リアルで 3 連敗したら、補助ありを 1 回だけ勧める（押しつけない。断ったらもう聞かない）
@@ -4570,7 +4570,7 @@ int main(void)
                 case 2: ttl = TextFormat(TR("3/4  AIM  (left %s / right %s)", "3/4  狙う（左 %s / 右 %s）"), tutL ? "OK" : "-", tutR ? "OK" : "-");
                         l1 = TextFormat(TR("Move the mouse left / right to aim (keys: %s / %s). Land one ball on each side.", "マウスを左右に動かすと狙いが動く（キーなら %s / %s）。左と右に 1 球ずつ入れよう"), KeyName(gKeys[ACT_AIM_L]), KeyName(gKeys[ACT_AIM_R]));
                         l2 = TR("Right click = slice, Shift + click = lob, Ctrl + click = drop shot.", "右クリック＝スライス、Shift＋クリック＝ロブ、Ctrl＋クリック＝ドロップ"); break;
-                case 3: ttl = TextFormat(TR("4/4  SERVE  (%d/2 in)", "4/4  サーブ（%d/2 本）"), svIn - tutBase);
+                case 3: ttl = TextFormat(TR("4/4  SERVE  (%d/2 in)  -  %s", "4/4  サーブ（%d/2 本）  -  %s"), svIn - tutBase, deuceSide ? TR("from the RIGHT (deuce)", "右（デュースサイド）から") : TR("from the LEFT (ad)", "左（アドサイド）から"));
                         l1 = TR("Press to toss, RELEASE near the top of the toss. Get 2 serves in.", "押してトスを上げ、いちばん高い所で離す。2 本入れよう");
                         l2 = TR("L-click = kick (safe), R-click = slice, Space + click = flat (fast).", "左クリック＝キック（入りやすい）、右クリック＝スライス、Space＋クリック＝フラット（速い）"); break;
                 default: ttl = TR("ALL DONE!", "できた！");
