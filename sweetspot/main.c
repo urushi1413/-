@@ -1781,10 +1781,15 @@ int main(void)
             else { ai.level = k; restart = true; }
         }
         // スマホ版：試合の結果の表が出ている間は、画面のタップを Enter の代わりにする（キーがないので次の試合へ進めなかった）。一時停止のボタンは除く
-        bool overNext = IsKeyPressed(KEY_ENTER);
+        // 試合の終わり：最初の Enter は結果の表（スタッツ・体験版のコード）を出すだけ。表が 1 秒出てからの Enter で次へ（ポイント間を飛ばす Enter の連打で、表を見ずに次の試合へ進まないように）
+        static float overShownT = 0.0f;
+        bool overKey = IsKeyPressed(KEY_ENTER);
+        if (mode == MODE_MATCH && score.over && phaseTimer > 0.0f && overKey) { phaseTimer = 0.0f; overKey = false; overShownT = 0.0f; }
+        if (mode == MODE_MATCH && score.over && phaseTimer <= 0.0f) overShownT += frameDt; else overShownT = 0.0f;
+        bool overNext = overKey && phaseTimer <= 0.0f && overShownT > 1.0f;
         if (MOBILE_ONLY && mode == MODE_MATCH && score.over && phaseTimer <= 0.0f && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             Vector2 pc; float pr; TouchButtonRect(TB_PAUSE, &pc, &pr);
-            if (Vector2Distance(GetMousePosition(), pc) > pr * 1.15f) overNext = true;
+            if (Vector2Distance(GetMousePosition(), pc) > pr * 1.15f && overShownT > 1.0f) overNext = true;
         }
         bool suggested = false;   // 試合の後の提案のページを開いた（このフレームは次の試合にしない。continue は入力の更新を飛ばすので使わない）
         if (mode == MODE_MATCH && score.over && overNext && !tour.active && !battle && sugPending) {   // スタッツを見終わった：さっきの提案をもう一度
