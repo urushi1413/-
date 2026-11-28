@@ -100,9 +100,11 @@ typedef struct {
     float slideMin;       // これより速く走っていると滑れる
     Color court, outside, lines;
 } Surface;
+extern float gSurfK;   // コートの差の強さ（1 = そのまま。かんたんモードは弱める：ハードに寄せる）
+float SurfMu(void); float SurfE(void); float SurfKeep(void);
 
-#define BOUNCE_E         (SURFACES[gSurface].e)    // 反発（ハードは 0.77：空気抵抗込みで 2.54m から落として 1.40m、規格 1.35〜1.47m）
-#define COURT_MU         (SURFACES[gSurface].mu)   // 摩擦
+#define BOUNCE_E         (SurfE())    // 反発（ハードは 0.77：空気抵抗込みで 2.54m から落として 1.40m、規格 1.35〜1.47m）
+#define COURT_MU         (SurfMu())   // 摩擦
 #define ROLL_FRICTION    1.5f    // 転がり中の減速（1/秒）
 
 #define RPM_TO_RADS      (2.0f * PI / 60.0f)

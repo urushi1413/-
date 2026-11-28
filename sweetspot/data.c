@@ -154,10 +154,15 @@ bool gCasual = false;     // 自分の打球を評価している間だけ、簡
 const Surface SURFACES[SURF_COUNT] = {
     //                       mu     e   めり込み 滑りの減速 滑れる速さ
     [SURF_HARD]  = { "HARD",  0.60f, 0.77f, 1.00f, 7.0f, 3.0f, { 40, 90, 160, 255 },  { 40, 110, 80, 255 },  { 245, 245, 245, 255 } },
-    [SURF_CLAY]  = { "CLAY",  0.80f, 0.80f, 0.88f, 4.5f, 2.0f, { 196, 98, 52, 255 },  { 170, 85, 45, 255 },   { 245, 240, 230, 255 } },
-    [SURF_GRASS] = { "GRASS", 0.38f, 0.70f, 1.00f, 9.0f, 3.5f, { 70, 140, 60, 255 },  { 55, 115, 50, 255 },   { 250, 250, 250, 255 } },
+    [SURF_CLAY]  = { "CLAY",  0.86f, 0.84f, 0.84f, 4.5f, 2.0f, { 196, 98, 52, 255 },  { 170, 85, 45, 255 },   { 245, 240, 230, 255 } },
+    [SURF_GRASS] = { "GRASS", 0.30f, 0.65f, 1.00f, 9.0f, 3.5f, { 70, 140, 60, 255 },  { 55, 115, 50, 255 },   { 250, 250, 250, 255 } },
 };
 
+float gSurfK = 1.0f;
+static float SurfLerp(float h, float v) { return h + (v - h) * gSurfK; }
+float SurfMu(void)   { return SurfLerp(SURFACES[SURF_HARD].mu, SURFACES[gSurface].mu); }
+float SurfE(void)    { return SurfLerp(SURFACES[SURF_HARD].e, SURFACES[gSurface].e); }
+float SurfKeep(void) { return SurfLerp(SURFACES[SURF_HARD].keep, SURFACES[gSurface].keep); }
 const char *STYLE_NAMES[STYLE_COUNT] = { "REAL", "CASUAL" };
 
 // 最後の 2 つ：タイミングの許容幅の倍率、リーチの上乗せ（m）

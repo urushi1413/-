@@ -972,6 +972,7 @@ int main(void)
         }
 #endif
         float frameDt = fminf(GetFrameTime(), 0.1f);
+        gSurfK = style == STYLE_CASUAL ? 0.6f : 1.0f;   // かんたんモードはコートの差を弱める
         float simDt = frameDt * (slowMo ? 0.25f : 1.0f);
         if (hitStopT > 0.0f) { hitStopT -= frameDt; simDt = 0.0f; }   // 芯：ほんの一瞬だけ時間を止める（入力の時間は止めない）
         crowdExcite = fmaxf(crowdExcite - frameDt * 0.35f, 0.0f);

@@ -84,7 +84,7 @@ void Bounce(Ball *b)
         b->spin = Vector3Add(b->spin, dw);
     }
     // 柔らかいコート（クレー）はボールがめり込むので、回転に関係なく横の勢いが落ちる
-    float keep = SURFACES[gSurface].keep;
+    float keep = SurfKeep();
     b->vel.x *= keep;
     b->vel.z *= keep;
 }
