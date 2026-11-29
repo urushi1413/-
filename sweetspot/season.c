@@ -67,11 +67,6 @@ const char *SeasonEventCourt(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_
 const char *SeasonEventPlace(int ev) { const SeasonEvent *e = &EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS]; return gLang == LANG_JA ? e->placeJa : e->placeEn; }
 int SeasonEventTier(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].tier; }
 int SeasonEventSurface(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].surface; }
-static const char *TierName(int tier)
-{
-    static const char *EN[4] = { "GRAND SLAM", "MASTERS 1000", "500", "FINALS" }, *JA[4] = { "グランドスラム", "マスターズ 1000", "500", "ファイナル" };
-    return gLang == LANG_JA ? JA[tier & 3] : EN[tier & 3];
-}
 static int PointsFor(int ev, int wins)
 {
     int tier = EV[ev].tier;
@@ -414,7 +409,6 @@ bool SeasonSaveExists(void) { StoreRestore(SEASON_FILE); FILE *f = fopen(SEASON_
 void SeasonDelete(void) { remove(SEASON_FILE); StorePersist(SEASON_FILE); gSeason.active = false; }
 
 // ---- キャリアの画面（予定表・ニュース・戦績・体調・ランキング） ----
-static Color SurfColor(int s) { return s == SURF_CLAY ? (Color){ 200, 100, 55, 255 } : s == SURF_GRASS ? (Color){ 80, 160, 70, 255 } : (Color){ 60, 110, 200, 255 }; }
 static const char *SurfName(int s) { return s == SURF_CLAY ? TR("CLAY", "クレー") : s == SURF_GRASS ? TR("GRASS", "芝") : TR("HARD", "ハード"); }
 static const char *ResText(int ev)
 {
@@ -431,162 +425,26 @@ static const char *ResText(int ev)
     }
     return "";
 }
-static void Bar(int x, int y, int w, int h, float k, Color c)
-{
-    DrawRectangle(x, y, w, h, (Color){ 40, 50, 60, 255 });
-    DrawRectangle(x, y, (int)(w * Clamp01(k)), h, c);
-}
-static Color FatigueColor(float f) { return f < 40.0f ? (Color){ 90, 200, 110, 255 } : f < 65.0f ? (Color){ 230, 200, 70, 255 } : (Color){ 230, 80, 70, 255 }; }
-static const char *FatigueWord(float f)
-{
-    return gSeason.injuryLeft > 0 ? TR("INJURED", "けが") : f < 25.0f ? TR("Fresh", "万全") : f < 45.0f ? TR("Good", "良好") : f < 65.0f ? TR("Tired", "疲れ気味") : f < 85.0f ? TR("Exhausted", "かなり疲れている") : TR("At the limit", "限界");
-}
 // 1 週分のニュース（新しい週から）。lines に書いて、数を返す
 static int WeekNews(int w, const char **out, Color *col, int max)
 {
     int n = 0, me = SeasonYou();
-    const Color cRed = { 240, 120, 100, 255 }, cBlue = { 150, 200, 255, 255 }, cOrange = { 240, 180, 110, 255 }, cGreen = { 150, 230, 150, 255 };
-    #define ADD(c, ...) do { if (n < max) { out[n] = TextFormat(__VA_ARGS__); col[n] = c; n++; } } while (0)
+    const Color cRed = UiHex(0xF0907A), cBlue = UiHex(0x9CC0FF), cOrange = UiHex(0xD9733B), cGreen = UiHex(0xC9F04A), cGold = UiHex(0xE8C24A), cText = UiHex(0xE8EDF5), cMuted = UiHex(0x8A97AB);   // ハブの色
+    static char buf[8][256];   // 行ごとに自分の置き場に書く（TextFormat の置き場は 4 つしかなく、後で上書きされていた）
+    #define ADD(c, ...) do { if (n < max && n < 8) { snprintf(buf[n], sizeof(buf[n]), __VA_ARGS__); out[n] = buf[n]; col[n] = c; n++; } } while (0)
     int r = gSeason.myRes[w];
-    if (r == SR_WON) ADD(YELLOW, TR("%s: YOU WIN THE TITLE! (+%d)", "%s：あなたが優勝！（+%d）"), EV[w].name, gSeason.myPts[w]);
+    if (r == SR_WON) ADD(cGold, TR("%s: YOU WIN THE TITLE! (+%d)", "%s：あなたが優勝！（+%d）"), EV[w].name, gSeason.myPts[w]);
     else if (r == SR_RETIRED) ADD(cRed, TR("%s: you retired injured. Out for 2 events.", "%s：けがで棄権。2 大会休むことに"), EV[w].name);
     else if (r != SR_NONE && r != SR_SKIPPED && r != SR_INJURED) ADD(cBlue, TR("%s: you %s (+%d)", "%s：あなたは%s（+%d）"), EV[w].name, ResText(w), gSeason.myPts[w]);
     if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me)
-        ADD(RAYWHITE, TR("%s: %s wins, beating %s in the final", "%s：%s が優勝（決勝で %s を破る）"), EV[w].name, SeasonPlayerName(gSeason.champ[w]), gSeason.runner[w] >= 0 ? SeasonPlayerName(gSeason.runner[w]) : "-");
+        ADD(cText, TR("%s: %s wins, beating %s in the final", "%s：%s が優勝（決勝で %s を破る）"), EV[w].name, SeasonPlayerName(gSeason.champ[w]), gSeason.runner[w] >= 0 ? SeasonPlayerName(gSeason.runner[w]) : "-");
     if (gSeason.upset[w] >= 0) ADD(cOrange, TR("Upset: top seed %s goes out early in %s", "波乱：第 1 シードの %s が %s で早々に敗退"), SeasonPlayerName(gSeason.upset[w]), EV[w].name);
     int before = w > 0 ? gSeason.rankAfter[w - 1] : gSeason.rankStart, after = gSeason.rankAfter[w];
     if (after > 0 && before > 0 && after < before) ADD(cGreen, TR("Your ranking rises to #%d (up %d)", "あなたのランキングが %d 位に上がった（%d つ上）"), after, before - after);
-    else if (after > 0 && before > 0 && after > before) ADD(LIGHTGRAY, TR("Your ranking drops to #%d", "あなたのランキングは %d 位に下がった"), after);
+    else if (after > 0 && before > 0 && after > before) ADD(cMuted, TR("Your ranking drops to #%d", "あなたのランキングは %d 位に下がった"), after);
     #undef ADD
     return n;
 }
-// ---- 前からの中身（カレンダー・ニュース・戦績・体調・ランキング）。座標は画面のピクセル。字は新しいフォント（UiDrawText が SDF で描く）----
-static void OldCalendar(int top, int ev, int me)
-{
-        int rowH = 24;
-        for (int e = 0; e < SEASON_EVENTS; e++) {
-            int y = top + e * rowH;
-            bool cur = e == ev && !gSeason.finished;
-            if (cur) DrawRectangle(24, y - 3, 730, rowH - 2, Fade((Color){ 60, 110, 200, 255 }, 0.55f));
-            DrawRectangle(30, y + 2, 10, 15, SurfColor(EV[e].surface));
-            Color nc = e < ev ? GRAY : RAYWHITE;
-            UiDrawText(EV[e].name, 50, y, 17, EV[e].tier == 0 ? (e < ev ? (Color){ 170, 150, 90, 255 } : (Color){ 245, 210, 110, 255 }) : nc);
-            UiDrawText(TierName(EV[e].tier), 410, y, 15, e < ev ? GRAY : LIGHTGRAY);
-            const char *res = ResText(e);
-            if (res[0]) UiDrawText(TextFormat("%s  %d", res, gSeason.myPts[e]), 570, y, 15, gSeason.myRes[e] == SR_WON ? YELLOW : LIGHTGRAY);
-            else if (e >= ev) UiDrawText(TextFormat(TR("defend %d", "去年 %d"), gSeason.pl[me].pts[e]), 570, y, 15, Fade(LIGHTGRAY, 0.5f));
-        }
-}
-static void OldNews(int top, int ev, int H)
-{
-        int y = top + 4;
-        if (!gSeason.finished && ev < SEASON_EVENTS) {
-            UiDrawText(TextFormat(TR("NEXT UP: %s (%s, %s)", "次は %s（%s・%s）"), EV[ev].name, TierName(EV[ev].tier), SurfName(EV[ev].surface)), 40, y, 22, YELLOW); y += 34;
-        }
-        if (ev == 0) UiDrawText(TR("The season starts here. Every result will be reported on this page.", "シーズンが始まる。結果はここに届く"), 40, y, 20, LIGHTGRAY);
-        for (int w = ev - 1; w >= 0 && y < H - 60; w--) {
-            const char *ln[6]; Color c[6];
-            int n = WeekNews(w, ln, c, 6);
-            UiDrawText(TextFormat(TR("WEEK %d", "%d 週目"), w + 1), 40, y, 16, Fade(LIGHTGRAY, 0.6f));
-            for (int i = 0; i < n && y < H - 60; i++) { UiDrawText(ln[i], 140, y, 19, c[i]); y += 25; }
-            if (n == 0) y += 25;
-            y += 6;
-        }
-}
-static void OldRecord(int top, int ev, int H, int myRank)
-{
-        int x = 40, y = top + 4;
-        int pct = gSeason.wins + gSeason.losses > 0 ? gSeason.wins * 100 / (gSeason.wins + gSeason.losses) : 0;
-        UiDrawText(TextFormat(TR("Matches: %d-%d  (%d%%)", "試合：%d 勝 %d 敗（勝率 %d%%）"), gSeason.wins, gSeason.losses, pct), x, y, 26, RAYWHITE); y += 40;
-        UiDrawText(TextFormat(TR("Titles: %d   Grand Slams: %d", "優勝：%d   グランドスラム：%d"), gSeason.titles, gSeason.slams), x, y, 22, YELLOW); y += 36;
-        for (int sf = 0; sf < SURF_COUNT; sf++) {
-            int tw = gSeason.surfW[sf], tl = gSeason.surfL[sf];
-            DrawRectangle(x, y + 3, 12, 16, SurfColor(sf));
-            UiDrawText(TextFormat("%s   %d-%d", SurfName(sf), tw, tl), x + 22, y, 20, RAYWHITE);
-            Bar(x + 220, y + 4, 200, 14, tw + tl > 0 ? (float)tw / (tw + tl) : 0.0f, SurfColor(sf));
-            y += 30;
-        }
-        y += 10;
-        UiDrawText(TR("Recent form", "最近の調子"), x, y, 20, LIGHTGRAY);
-        for (int i = 0; gSeason.form[i]; i++) {
-            bool w = gSeason.form[i] == 'W';
-            DrawRectangle(x + 140 + i * 34, y - 2, 28, 26, w ? (Color){ 70, 170, 90, 255 } : (Color){ 180, 70, 60, 255 });
-            UiDrawText(w ? TR("W", "勝") : TR("L", "負"), x + 147 + i * 34, y + 1, 18, RAYWHITE);
-        }
-        y += 44;
-        UiDrawText(TR("Results", "大会の結果"), x, y, 20, LIGHTGRAY); y += 28;
-        for (int e = 0; e < ev && e < SEASON_EVENTS; e++) {
-            if (gSeason.myRes[e] == SR_SKIPPED || gSeason.myRes[e] == SR_INJURED || gSeason.myRes[e] == SR_NONE) continue;
-            int col = 0, yy = y;
-            (void)col;
-            DrawRectangle(x, yy + 3, 10, 14, SurfColor(EV[e].surface));
-            UiDrawText(EV[e].name, x + 18, yy, 17, RAYWHITE);
-            UiDrawText(TextFormat("%s  +%d", ResText(e), gSeason.myPts[e]), x + 370, yy, 17, gSeason.myRes[e] == SR_WON ? YELLOW : LIGHTGRAY);
-            y += 22;
-            if (y > H - 50) break;
-        }
-        // 右：ランキングの動き
-        int gx = 720, gy = top + 10, gw = 500, gh = 260;
-        UiDrawText(TR("Ranking this season", "今シーズンのランキングの動き"), gx, gy, 20, LIGHTGRAY);
-        DrawRectangleLines(gx, gy + 30, gw, gh, Fade(LIGHTGRAY, 0.4f));
-        int worst = gSeason.rankStart > 0 ? gSeason.rankStart : SEASON_POOL;
-        for (int w = 0; w < ev; w++) if (gSeason.rankAfter[w] > worst) worst = gSeason.rankAfter[w];
-        Vector2 prev = { (float)gx, gy + 30 + gh * (float)(worst > 1 ? (worst - (gSeason.rankStart > 0 ? gSeason.rankStart : worst)) : 0) / fmaxf(1.0f, worst - 1) };
-        prev.y = gy + 30 + gh * (1.0f - (float)(worst - (gSeason.rankStart > 0 ? gSeason.rankStart : worst)) / fmaxf(1.0f, worst - 1));
-        for (int w = 0; w < ev; w++) {
-            int rk = gSeason.rankAfter[w]; if (rk <= 0) continue;
-            Vector2 p = { gx + gw * (w + 1) / (float)SEASON_EVENTS, gy + 30 + gh * (1.0f - (float)(worst - rk) / fmaxf(1.0f, worst - 1)) };
-            DrawLineEx(prev, p, 3.0f, (Color){ 120, 190, 255, 255 });
-            DrawCircleV(p, 4, YELLOW);
-            prev = p;
-        }
-        UiDrawText(TextFormat(TR("start #%d", "開始 %d 位"), gSeason.rankStart), gx, gy + 36 + gh, 16, LIGHTGRAY);
-        const char *nowR = TextFormat(TR("now #%d", "今 %d 位"), myRank);
-        UiDrawText(nowR, gx + gw - UiMeasureText(nowR, 16), gy + 36 + gh, 16, YELLOW);
-}
-static void OldCondition(int top)
-{
-        int x = 40, y = top + 10;
-        float f = gSeason.fatigue;
-        UiDrawText(TR("Condition", "体調"), x, y, 24, LIGHTGRAY);
-        UiDrawText(FatigueWord(f), x + 140, y - 4, 32, FatigueColor(f)); y += 46;
-        UiDrawText(TR("Fatigue", "疲れ"), x, y, 20, LIGHTGRAY); Bar(x + 140, y + 3, 400, 18, f / 100.0f, FatigueColor(f)); UiDrawText(TextFormat("%.0f / 100", f), x + 556, y, 20, RAYWHITE); y += 36;
-        float risk = 0.0f;   // 1 試合（3 セット・約 150 ポイント）でけがをする確率のめやす
-        if (f > 60.0f) { float xx = (f - 60.0f) / 40.0f, p = 0.0028f * xx * xx; risk = 1.0f - powf(1.0f - p, 150.0f); }
-        UiDrawText(TR("Injury risk per match", "1 試合でけがをする危険"), x, y, 20, LIGHTGRAY); Bar(x + 260, y + 3, 280, 18, risk / 0.4f, risk < 0.05f ? (Color){ 90, 200, 110, 255 } : risk < 0.15f ? (Color){ 230, 200, 70, 255 } : (Color){ 230, 80, 70, 255 });
-        UiDrawText(TextFormat("%.0f%%", risk * 100.0f), x + 556, y, 20, RAYWHITE); y += 36;
-        UiDrawText(TextFormat(TR("Effect in matches: speed -%.0f%%, errors +%.0f%%", "試合への影響：足 -%.0f%%、ミス +%.0f%%"), 8.0f * SeasonFatigueK(), 15.0f * SeasonFatigueK()), x, y, 20, LIGHTGRAY); y += 36;
-        if (gSeason.injuryLeft > 0) { UiDrawText(TextFormat(TR("INJURED: must rest %d more event(s)", "けが：あと %d 大会は休み"), gSeason.injuryLeft), x, y, 22, (Color){ 240, 110, 100, 255 }); y += 34; }
-        UiDrawText(TextFormat(TR("Injuries this season: %d", "今シーズンのけが：%d 回"), gSeason.injuries), x, y, 20, LIGHTGRAY); y += 44;
-        const char *adv = gSeason.injuryLeft > 0 ? TR("Rest until you are healed.", "治るまで休もう")
-                        : f >= 65.0f ? TR("Advice: skip the next small event to recover.", "アドバイス：次の小さな大会は休んで回復しよう")
-                        : f >= 45.0f ? TR("Advice: pick your events - Grand Slams and Masters matter most.", "アドバイス：出る大会を選ぼう。グランドスラムとマスターズが大事")
-                        : TR("Advice: you are fresh - a good time to play.", "アドバイス：元気いっぱい。どんどん出よう");
-        UiDrawText(adv, x, y, 22, (Color){ 150, 220, 150, 255 }); y += 50;
-        UiDrawText(TR("Resting a week: fatigue -45.  Playing: -18 per week, plus each match adds 15-35.", "休むと疲れ -45。出た週は -18、試合ごとに 15〜35 たまる"), x, y, 17, Fade(LIGHTGRAY, 0.7f)); y += 40;
-        if (gYouPersona == 0) {   // 育成
-            UiDrawText(TR("Development", "育成"), x, y, 24, LIGHTGRAY); y += 36;
-            UiDrawText(TextFormat(TR("Ability points: %d / %d  (+%d from the season)", "能力の点数：%d / %d（シーズンで +%d）"), CustomPointsUsed(), CpPointsMax(), CpPointsMax() - CP_POINTS), x, y, 20, RAYWHITE); y += 30;
-            UiDrawText(TR("Next point", "次の 1 点まで"), x, y, 20, LIGHTGRAY); Bar(x + 160, y + 3, 300, 16, gCustom.xp / 8.0f, (Color){ 120, 190, 255, 255 }); y += 30;
-            UiDrawText(TR("Spend new points in Title > Play > Create your player.", "増えた点数は タイトル → プレイ → 自分の選手を作る で割り振れる"), x, y, 17, Fade(LIGHTGRAY, 0.7f));
-        }
-}
-static void OldRanking(int top, int me, int myRank, int H)
-{
-        int ord[SEASON_POOL]; RankOrder(ord);
-        for (int i = 0; i < gSeason.n && i < 40; i++) {
-            int col = i / 20, row = i % 20;
-            int x = 40 + col * 600, y = top + row * 25;
-            bool mine = ord[i] == me;
-            if (mine) DrawRectangle(x - 6, y - 2, 560, 24, Fade((Color){ 60, 110, 200, 255 }, 0.6f));
-            UiDrawText(TextFormat("%2d", i + 1), x, y, 20, LIGHTGRAY);
-            UiDrawText(SeasonPlayerName(ord[i]), x + 40, y, 20, mine ? YELLOW : RAYWHITE);
-            const char *pt = TextFormat("%d", SeasonTotal(ord[i]));
-            UiDrawText(pt, x + 500 - UiMeasureText(pt, 20), y, 20, RAYWHITE);
-        }
-        if (myRank > 40) UiDrawText(TextFormat(TR("You: #%d  (%d pts)", "自分：%d 位（%d ポイント）"), myRank, SeasonTotal(me)), 40, H - 40, 20, YELLOW);
-}
-
 // ======================= シーズンのハブ（release/mock/Main.dc.html の再現） =======================
 //   座標・大きさ・色は HTML の値のまま（1600×900）。UiBegin が画面に合わせて縮める
 #define SEASON_YEAR 2027
@@ -993,9 +851,347 @@ static int SubTabs(const char *a, const char *b, int cur)
     return hit;
 }
 
+// ======================= カレンダー・ランキング・選手（ホームと同じカード・行・字で） =======================
+#define TAB_TOP  164.0f   // サブのタブがあるページのカードの上（ないページは 120）
+#define TAB_BOT  843.0f   // カードの下（ホームの「これからの大会」の下と同じ）
+enum { A_CAL0 = 100, A_RANK0 = 130, A_RES0 = 180 };
+
+// 角丸の棒グラフ（地 #1C2738）
+static void HubBar(float x, float y, float w, float h, float k, Color c)
+{
+    UiRound(x, y, w, h, h / 2, UiHex(0x1C2738));
+    if (k > 0.0f) UiRound(x, y, fmaxf(w * Clamp01(k), h), h, h / 2, c);
+}
+// カードの見出し（左上の小さな灰色の字）。右に小さな補足
+static void CardTitle(float x, float y, const char *t, const char *right, float rightX)
+{
+    UiText(UF_JP500, t, x, y, 14, C_MUTED, 0);
+    if (right && right[0]) UiTextR(UF_JP400, right, rightX, y + 1, 13, C_DIM, 0);
+}
+static Color FatigueC(float f) { return gSeason.injuryLeft > 0 ? C_WARN : f < 40.0f ? C_LIME : f < 65.0f ? C_GOLD : C_WARN; }
+static const char *FatigueName(float f)
+{
+    return gSeason.injuryLeft > 0 ? TR("Injured", "けが") : f < 25.0f ? TR("Fresh", "万全") : f < 45.0f ? TR("Good", "良好") : f < 65.0f ? TR("Tired", "疲れ気味") : f < 85.0f ? TR("Exhausted", "かなり疲れている") : TR("At the limit", "限界");
+}
+static int BestRank(int ev)
+{
+    int b = gSeason.rankStart > 0 ? gSeason.rankStart : 999;
+    for (int w = 0; w < ev && w < SEASON_EVENTS; w++) if (gSeason.rankAfter[w] > 0 && gSeason.rankAfter[w] < b) b = gSeason.rankAfter[w];
+    return b;
+}
+
+// ---- カレンダー：予定表（21 大会を 2 列に）----
+static void TabSchedule(int ev, int me)
+{
+    float x = 56, y = TAB_TOP, w = 1488, h = TAB_BOT - TAB_TOP;
+    UiCard(x, y, w, h, 16, C_CARD, 1, C_CARDB);
+    float cx = x + 1 + 28, top = y + 1 + 28;
+    CardTitle(cx, top, TextFormat(TR("%d season  -  %d events", "%d 年のシーズン ・ %d 大会"), SEASON_YEAR, SEASON_EVENTS), NULL, 0);
+    {   // 凡例（右上）：コートの色とグランドスラム
+        const char *L[4] = { TR("Hard", "ハード"), TR("Clay", "クレー"), TR("Grass", "芝"), TR("Grand Slam", "グランドスラム") };
+        Color C[4] = { C_BLUE, C_CLAY, C_GRASS, C_GOLD };
+        float lx = x + w - 1 - 28;
+        for (int i = 3; i >= 0; i--) {
+            lx -= UiTextW(UF_JP400, L[i], 13, 0);
+            UiText(UF_JP400, L[i], lx, top + 1, 13, C_MUTED, 0);
+            lx -= 8 + 10; UiRound(lx, top + 1 + 4.4f, 10, 10, 5, C[i]); lx -= 20;
+        }
+    }
+    float colW = (w - 2 - 56 - 24) / 2.0f, rowH = 53.0f, y0 = top + 20.3f + 14;
+    for (int e = 0; e < SEASON_EVENTS; e++) {
+        int col = e < 11 ? 0 : 1, row = e < 11 ? e : e - 11;
+        float rx = cx + col * (colW + 24), ry = y0 + row * rowH;
+        bool cur = e == ev && !gSeason.finished, past = e < ev || gSeason.finished, slam = EV[e].tier == 0;
+        bool over = UiOver(rx, ry, colW, rowH);
+        float a = UiAnim(A_CAL0 + e, over);
+        if (cur) UiCard(rx - 12, ry + 3, colW + 24, rowH - 6, 10, UiLift(UiHex(0x16233A), 0.04f * a), 1, Fade(C_LIME, 0.7f));
+        else if (a > 0.01f) UiRound(rx - 12, ry + 3, colW + 24, rowH - 6, 10, Fade(UiHex(0x16233A), 0.85f * a));
+        UiRound(rx, ry + (rowH - 32) / 2, 4, 32, 2, slam ? C_GOLD : SurfC(EV[e].surface));
+        char place[96], month[32];
+        PlaceMonth(e, place, sizeof(place), month, sizeof(month));
+        UiFontId nf = slam ? UF_JP700 : UF_JP500;
+        Color nc = slam ? C_GOLD : past ? UiHex(0xA9B5C7) : C_TEXT;
+        UiText(nf, EV[e].name, rx + 18, ry + 8, UiFitPx(nf, EV[e].name, 15, colW * 0.62f, 11, 0), nc, 0);
+        UiText(UF_JP400, TextFormat("%s ・ %s ・ %s ・ %s", month, TierLong(EV[e].tier), SurfName(EV[e].surface), TextFormat(TR("%d players", "%d人"), EV[e].size)), rx + 18, ry + 8 + 21.5f, 12, C_MUTED, 0);
+        float right = rx + colW;
+        if (cur) {   // 今週
+            const char *t = TR("This week", "今週");
+            float tw = UiTextW(UF_JP700, t, 12, 0) + 20;
+            UiRound(right - tw, ry + (rowH - 22) / 2, tw, 22, 11, C_LIME);
+            UiText(UF_JP700, t, right - tw + 10, ry + (rowH - 17.4f) / 2, 12, C_BG, 0);
+        } else if (past) {
+            int r = gSeason.myRes[e];
+            if (r == SR_SKIPPED || r == SR_INJURED || r == SR_NONE) UiTextR(UF_JP400, r == SR_INJURED ? TR("Injured", "けが") : TR("Rested", "休み"), right, ry + (rowH - 20.3f) / 2, 14, C_DIM, 0);
+            else {
+                bool won = r == SR_WON;
+                float ty = ry + (rowH - 39.5f) / 2;
+                UiTextR(won ? UF_JP700 : UF_JP400, RoundShort(e), right, ty, 14, won ? C_GOLD : C_TEXT, 0);
+                UiTextR(UF_BC500, TextFormat("+%d", gSeason.myPts[e]), right, ty + 20.3f, 16, C_LIME, 0);
+            }
+        } else {   // これから：守るポイント
+            int d = gSeason.pl[me].pts[e];
+            float ty = ry + (rowH - 36.5f) / 2;
+            UiTextR(UF_JP400, TR("Defending", "守るポイント"), right, ty, 12, C_DIM, 0);
+            UiTextR(UF_BC600, TextFormat("%d", d), right, ty + 17.4f, 16, d > 0 ? C_TEXT : C_DIM, 0);
+        }
+        if (row < (col == 0 ? 10 : 9) && !cur && !(e + 1 == ev)) UiRect(rx, ry + rowH - 1, colW, 1, C_CARDB);
+    }
+}
+
+// ---- カレンダー：ニュース（新しい週から。2 列に流す）----
+static void TabNews(int ev)
+{
+    float x = 56, y = TAB_TOP, w = 1488, h = TAB_BOT - TAB_TOP;
+    UiCard(x, y, w, h, 16, C_CARD, 1, C_CARDB);
+    float cx = x + 1 + 28, top = y + 1 + 28;
+    CardTitle(cx, top, TR("News", "ニュース"), NULL, 0);
+    float ny = top + 20.3f + 12;
+    if (!gSeason.finished && ev < SEASON_EVENTS) {
+        const char *nx = TextFormat(TR("Next up: %s  (%s ・ %s)", "次は %s（%s ・ %s）"), EV[ev].name, TierLong(EV[ev].tier), SurfName(EV[ev].surface));
+        UiText(UF_JP700, nx, cx, ny, 16, C_LIME, 0);
+        ny += 23.2f + 18;
+    }
+    UiRect(cx, ny - 9, w - 2 - 56, 1, C_CARDB);
+    if (ev == 0) { UiText(UF_JP400, TR("The season starts here. Every result will be reported on this page.", "シーズンが始まる。結果はここに届く"), cx, ny + 6, 15, C_DIM, 0); return; }
+    float colW = (w - 2 - 56 - 40) / 2.0f, bottom = y + h - 1 - 24;
+    int col = 0; float yy = ny + 6;
+    for (int wk = (ev < SEASON_EVENTS ? ev : SEASON_EVENTS) - 1; wk >= 0; wk--) {
+        const char *ln[6]; Color c[6];
+        int n = WeekNews(wk, ln, c, 6);
+        if (n == 0) continue;
+        float bh = 22 + n * 26 + 14;
+        if (yy + bh > bottom) { if (col == 1) break; col = 1; yy = ny + 6; }
+        float bx = cx + col * (colW + 40);
+        UiText(UF_BC600, TextFormat("WEEK %d", wk + 1), bx, yy, 14, C_MUTED, 1);
+        UiText(UF_JP400, EV[wk].name, bx + 70, yy + 1, 12, C_DIM, 0);
+        for (int i = 0; i < n; i++) {
+            UiRound(bx, yy + 22 + i * 26 + 8, 6, 6, 3, c[i]);
+            UiText(UF_JP400, ln[i], bx + 16, yy + 22 + i * 26, UiFitPx(UF_JP400, ln[i], 15, colW - 16, 11, 0), c[i].r == C_MUTED.r ? C_MUTED : C_TEXT, 0);
+        }
+        yy += bh;
+    }
+}
+
+// ---- ランキング ----
+static void TabRanking(int me, int myRank, int ev)
+{
+    int ord[SEASON_POOL]; RankOrder(ord);
+    // 左：自分
+    UiCard(56, 120, 340, TAB_BOT - 120, 16, C_CARD, 1, C_CARDB);
+    UiText(UF_JP500, TR("World ranking", "世界ランキング"), 85, 149, 14, C_MUTED, 0);
+    const char *rk = TextFormat("%d", myRank);
+    UiTextLH(UF_BC700, rk, 85, 173, 136, 136, WHITE, 0);
+    UiText(UF_BC500, TR("th", "位"), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
+    UiText(UF_BC600, TextFormat("%s PTS", Thousands(SeasonTotal(me))), 85, 313, 28, C_LIME, 0);
+    UiRect(85, 374.6f, 282, 1, C_CARDB);
+    int up = myRank > 1 ? SeasonTotal(ord[myRank - 2]) - SeasonTotal(me) + 1 : 0;
+    int top8 = myRank > 8 ? SeasonTotal(ord[7]) - SeasonTotal(me) + 1 : 0;
+    const char *lab[4] = { TR("To move up one", "1 つ上まで"), TR("To the top 8", "上位 8 人まで"), TR("Start of season", "シーズンの始め"), TR("Best this season", "今季の最高") };
+    const char *val[4] = { myRank > 1 ? Thousands(up) : "-", myRank > 8 ? Thousands(top8) : TR("IN", "圏内"),
+                           gSeason.rankStart > 0 ? TextFormat(TR("#%d", "%d位"), gSeason.rankStart) : "-", TextFormat(TR("#%d", "%d位"), BestRank(ev) < 999 ? BestRank(ev) : myRank) };
+    for (int i = 0; i < 4; i++) {
+        float sx = 85 + (i % 2) * 149, sy = 404 + (i / 2) * 84;
+        UiText(UF_JP400, lab[i], sx, sy, 13, C_MUTED, 0);
+        UiText(UF_BC700, val[i], sx, sy + 19, 40, i == 1 && myRank <= 8 ? C_LIME : C_TEXT, 0);
+    }
+    UiText(UF_JP400, TR("Top 8 play the Finals in November.", "上位 8 人は 11 月のファイナルに出られる"), 85, TAB_BOT - 1 - 28 - 18.8f, 13, C_DIM, 0);
+    // 右：上位 40 人（2 列）
+    float x = 420, w = 1124, h = TAB_BOT - 120;
+    UiCard(x, 120, w, h, 16, C_CARD, 1, C_CARDB);
+    float cx = x + 1 + 28, top = 120 + 1 + 28;
+    CardTitle(cx, top, TR("Ranking  -  top 40", "ランキング ・ 上位 40 人"), TR("points: the latest result of each event (last year's until this year's is played)", "ポイント：大会ごとに直近の 1 回分（今年まだの大会は去年の分）"), x + w - 1 - 28);
+    float colW = (w - 2 - 56 - 32) / 2.0f, rowH = 31.0f, y0 = top + 20.3f + 14;
+    for (int i = 0; i < gSeason.n && i < 40; i++) {
+        int col = i / 20, row = i % 20;
+        float rx = cx + col * (colW + 32), ry = y0 + row * rowH;
+        bool mine = ord[i] == me;
+        bool over = UiOver(rx, ry, colW, rowH);
+        float a = UiAnim(A_RANK0 + i, over);
+        if (mine) { UiRound(rx - 10, ry + 1, colW + 20, rowH - 2, 8, UiHex(0x16233A)); UiRound(rx - 10, ry + 7, 3, rowH - 14, 1.5f, C_LIME); }
+        else if (a > 0.01f) UiRound(rx - 10, ry + 1, colW + 20, rowH - 2, 8, Fade(UiHex(0x16233A), 0.85f * a));
+        float ty = ry + (rowH - UiTextH(UF_JP500, 15)) / 2;
+        UiTextR(UF_BC600, TextFormat("%d", i + 1), rx + 34, ry + (rowH - 19.2f) / 2, 16, i < 8 ? C_LIME : C_MUTED, 0);
+        const char *nm = SeasonPlayerName(ord[i]);
+        UiText(mine ? UF_JP700 : UF_JP500, nm, rx + 52, ty, UiFitPx(UF_JP500, nm, 15, colW - 52 - 90, 11, 0), mine ? C_LIME : C_TEXT, 0);
+        UiTextR(UF_BC600, Thousands(SeasonTotal(ord[i])), rx + colW, ry + (rowH - 19.2f) / 2, 16, mine ? C_LIME : C_TEXT, 0);
+        if (col == 0 && row == 7) UiRect(rx, ry + rowH - 0.5f, colW, 1, Fade(C_LIME, 0.35f));   // ファイナルに出られる線
+    }
+}
+
+// ---- 選手：戦績 ----
+static void TabRecord(int ev, int me, int myRank)
+{
+    int played = gSeason.wins + gSeason.losses;
+    int pct = played > 0 ? gSeason.wins * 100 / played : 0;
+    // 左：勝敗
+    UiCard(56, TAB_TOP, 340, TAB_BOT - TAB_TOP, 16, C_CARD, 1, C_CARDB);
+    float lt = TAB_TOP + 1 + 28;
+    UiText(UF_JP500, TR("This season", "今季の戦績"), 85, lt, 14, C_MUTED, 0);
+    const char *wl = TextFormat("%d-%d", gSeason.wins, gSeason.losses);
+    UiTextLH(UF_BC700, wl, 85, lt + 24, 104, 104, WHITE, 0);
+    UiText(UF_BC600, TextFormat(TR("%d%% WON", "勝率 %d%%"), pct), 85, lt + 24 + 104 + 4, 28, C_LIME, 0);
+    UiRect(85, lt + 196, 282, 1, C_CARDB);
+    int evPlayed = 0; for (int e = 0; e < ev && e < SEASON_EVENTS; e++) { int r = gSeason.myRes[e]; if (r != SR_SKIPPED && r != SR_INJURED && r != SR_NONE) evPlayed++; }
+    const char *lab[4] = { TR("Titles", "優勝"), TR("Grand Slams", "グランドスラム"), TR("Events played", "出た大会"), TR("Injuries", "けが") };
+    int val[4] = { gSeason.titles, gSeason.slams, evPlayed, gSeason.injuries };
+    for (int i = 0; i < 4; i++) {
+        float sx = 85 + (i % 2) * 149, sy = lt + 226 + (i / 2) * 84;
+        UiText(UF_JP400, lab[i], sx, sy, 13, C_MUTED, 0);
+        UiText(UF_BC700, TextFormat("%d", val[i]), sx, sy + 19, 40, i == 1 && val[i] > 0 ? C_GOLD : C_TEXT, 0);
+    }
+    // 真ん中：コート別・最近の調子・大会の結果
+    float x = 420, w = 720, cx = x + 1 + 28, cw = w - 2 - 56;
+    UiCard(x, TAB_TOP, w, TAB_BOT - TAB_TOP, 16, C_CARD, 1, C_CARDB);
+    float y = TAB_TOP + 1 + 28;
+    UiText(UF_JP500, TR("By surface", "コート別"), cx, y, 14, C_MUTED, 0); y += 20.3f + 12;
+    for (int sf = 0; sf < SURF_COUNT; sf++) {
+        int tw = gSeason.surfW[sf], tl = gSeason.surfL[sf];
+        UiRound(cx, y + 6, 10, 10, 5, SurfC(sf));
+        UiText(UF_JP500, SurfName(sf), cx + 18, y, 15, C_TEXT, 0);
+        HubBar(cx + 110, y + 7, cw - 110 - 90, 8, tw + tl > 0 ? (float)tw / (tw + tl) : 0.0f, SurfC(sf));
+        UiTextR(UF_BC600, TextFormat("%d-%d", tw, tl), cx + cw, y + 1, 18, C_TEXT, 0);
+        y += 34;
+    }
+    y += 14; UiRect(cx, y, cw, 1, C_CARDB); y += 22;
+    UiText(UF_JP500, TR("Recent form", "最近の調子"), cx, y, 14, C_MUTED, 0);
+    float fx = cx + 110;
+    if (!gSeason.form[0]) UiText(UF_JP400, TR("No matches yet", "まだ試合はありません"), fx, y, 14, C_DIM, 0);
+    for (int i = 0; gSeason.form[i] && i < 10; i++) {
+        bool wn = gSeason.form[i] == 'W';
+        UiRound(fx + i * 36, y - 4, 30, 30, 8, wn ? C_LIME : UiHex(0x3A1F24));
+        UiTextC(UF_JP700, wn ? TR("W", "勝") : TR("L", "負"), fx + i * 36 + 15, y - 4 + (30 - UiTextH(UF_JP700, 13)) / 2, 13, wn ? C_BG : C_WARN, 0);
+    }
+    y += 30 + 22; UiRect(cx, y, cw, 1, C_CARDB); y += 22;
+    UiText(UF_JP500, TR("Results", "大会の結果"), cx, y, 14, C_MUTED, 0); y += 20.3f + 4;
+    int k = 0; float bottom = TAB_BOT - 1 - 24;
+    for (int e = 0; e < ev && e < SEASON_EVENTS; e++) {
+        int r = gSeason.myRes[e];
+        if (r == SR_SKIPPED || r == SR_INJURED || r == SR_NONE) continue;
+        if (y + 44 > bottom) break;
+        bool slam = EV[e].tier == 0, won = r == SR_WON;
+        bool over = UiOver(cx, y, cw, 44);
+        float a = UiAnim(A_RES0 + (k++ % 20), over);
+        if (a > 0.01f) UiRound(cx - 10, y + 2, cw + 20, 40, 8, Fade(UiHex(0x16233A), 0.85f * a));
+        UiRound(cx, y + 10, 4, 24, 2, slam ? C_GOLD : SurfC(EV[e].surface));
+        UiText(slam ? UF_JP700 : UF_JP500, EV[e].name, cx + 18, y + (44 - 21.7f) / 2, 15, slam ? C_GOLD : C_TEXT, 0);
+        const char *rs = RoundShort(e);
+        float pw = UiTextW(UF_BC500, TextFormat("+%d", gSeason.myPts[e]), 16, 0);
+        UiTextR(UF_BC500, TextFormat("+%d", gSeason.myPts[e]), cx + cw, y + (44 - 19.2f) / 2, 16, C_LIME, 0);
+        UiTextR(won ? UF_JP700 : UF_JP400, rs, cx + cw - pw - 16, y + (44 - 20.3f) / 2, 14, won ? C_GOLD : C_TEXT, 0);
+        y += 44;
+    }
+    if (k == 0) UiText(UF_JP400, TR("Your results will show here.", "出た大会の結果がここに出ます"), cx, y + 4, 14, C_DIM, 0);
+    // 右：ランキングの動き
+    float gx0 = 1164, gw0 = 380;
+    UiCard(gx0, TAB_TOP, gw0, TAB_BOT - TAB_TOP, 16, C_CARD, 1, C_CARDB);
+    float gx = gx0 + 1 + 28, gw = gw0 - 2 - 56, gy = TAB_TOP + 1 + 28;
+    UiText(UF_JP500, TR("Ranking this season", "ランキングの動き"), gx, gy, 14, C_MUTED, 0);
+    const char *nowR = TextFormat(TR("#%d", "%d位"), myRank);
+    UiText(UF_BC700, nowR, gx, gy + 24, 56, WHITE, 0);
+    int start = gSeason.rankStart > 0 ? gSeason.rankStart : myRank;
+    int diff = start - myRank;
+    UiText(UF_BC600, diff > 0 ? TextFormat(TR("UP %d", "%d つ上がった"), diff) : diff < 0 ? TextFormat(TR("DOWN %d", "%d つ下がった"), -diff) : TR("NO CHANGE", "変わらず"),
+           gx, gy + 24 + 67.2f + 2, 18, diff > 0 ? C_LIME : diff < 0 ? C_WARN : C_MUTED, diff > 0 || diff < 0 ? 0 : 1);
+    float cy = gy + 150, ch = TAB_BOT - 1 - 28 - 26 - cy;
+    int worst = start, best = myRank;
+    for (int w2 = 0; w2 < ev && w2 < SEASON_EVENTS; w2++) if (gSeason.rankAfter[w2] > 0) { if (gSeason.rankAfter[w2] > worst) worst = gSeason.rankAfter[w2]; if (gSeason.rankAfter[w2] < best) best = gSeason.rankAfter[w2]; }
+    if (best > 1) best--;
+    if (worst < best + 4) worst = best + 4;
+    for (int g = 0; g <= 4; g++) UiRect(gx, cy + ch * g / 4.0f, gw, 1, C_CARDB);
+    #define RY(r) (cy + ch * (float)((r) - best) / (float)(worst - best))
+    Vector2 prev = { gx, RY(start) };
+    for (int w2 = 0; w2 < ev && w2 < SEASON_EVENTS; w2++) {
+        int r = gSeason.rankAfter[w2]; if (r <= 0) continue;
+        Vector2 p = { gx + gw * (w2 + 1) / (float)SEASON_EVENTS, RY(r) };
+        DrawLineEx((Vector2){ gUi.ox + prev.x * gUi.s, gUi.oy + prev.y * gUi.s }, (Vector2){ gUi.ox + p.x * gUi.s, gUi.oy + p.y * gUi.s }, 3.0f * gUi.s, C_LIME);
+        prev = p;
+    }
+    UiRound(prev.x - 5, prev.y - 5, 10, 10, 5, C_LIME);
+    UiRound(gx - 4, RY(start) - 4, 8, 8, 4, C_MUTED);
+    #undef RY
+    UiText(UF_JP400, TextFormat(TR("start #%d", "始め %d位"), start), gx, TAB_BOT - 1 - 28 - 18.8f, 13, C_DIM, 0);
+    UiTextR(UF_JP400, TR("week 21", "21 週"), gx + gw, TAB_BOT - 1 - 28 - 18.8f, 13, C_DIM, 0);
+    (void)me;
+}
+
+// ---- 選手：体調 ----
+static void TabCondition(void)
+{
+    float f = gSeason.fatigue;
+    float risk = 0.0f;   // 1 試合（3 セット・約 150 ポイント）でけがをする確率のめやす
+    if (f > 60.0f) { float xx = (f - 60.0f) / 40.0f, p = 0.0028f * xx * xx; risk = 1.0f - powf(1.0f - p, 150.0f); }
+    // 左：今の体調
+    UiCard(56, TAB_TOP, 340, TAB_BOT - TAB_TOP, 16, C_CARD, 1, C_CARDB);
+    float lt = TAB_TOP + 1 + 28;
+    UiText(UF_JP500, TR("Condition", "体調"), 85, lt, 14, C_MUTED, 0);
+    UiText(UF_JP700, FatigueName(f), 85, lt + 26, UiFitPx(UF_JP700, FatigueName(f), 40, 282, 20, 0), FatigueC(f), 0);
+    float y = lt + 26 + 58 + 24;
+    UiText(UF_JP400, TR("Fatigue", "疲れ"), 85, y, 13, C_MUTED, 0);
+    UiTextR(UF_BC600, TextFormat("%.0f / 100", f), 367, y - 1, 16, C_TEXT, 0);
+    HubBar(85, y + 26, 282, 10, f / 100.0f, FatigueC(f)); y += 26 + 10 + 28;
+    Color rc = risk < 0.05f ? C_LIME : risk < 0.15f ? C_GOLD : C_WARN;
+    UiText(UF_JP400, TR("Injury risk per match", "1 試合でけがをする危険"), 85, y, 13, C_MUTED, 0);
+    UiTextR(UF_BC600, TextFormat("%.0f%%", risk * 100.0f), 367, y - 1, 16, C_TEXT, 0);
+    HubBar(85, y + 26, 282, 10, risk / 0.4f, rc); y += 26 + 10 + 28;
+    UiRect(85, y, 282, 1, C_CARDB); y += 28;
+    UiText(UF_JP400, TR("Effect in matches", "試合への影響"), 85, y, 13, C_MUTED, 0); y += 22;
+    UiText(UF_BC700, TextFormat("-%.0f%%", 8.0f * SeasonFatigueK()), 85, y, 40, C_TEXT, 0);
+    UiText(UF_JP400, TR("speed", "足"), 85, y + 50, 13, C_MUTED, 0);
+    UiText(UF_BC700, TextFormat("+%.0f%%", 15.0f * SeasonFatigueK()), 234, y, 40, C_TEXT, 0);
+    UiText(UF_JP400, TR("errors", "ミス"), 234, y + 50, 13, C_MUTED, 0);
+    // 真ん中：アドバイスと決まり
+    float x = 420, w = 720, cx = x + 1 + 28, cw = w - 2 - 56;
+    UiCard(x, TAB_TOP, w, TAB_BOT - TAB_TOP, 16, C_CARD, 1, C_CARDB);
+    float cy = TAB_TOP + 1 + 28;
+    UiText(UF_JP500, TR("Advice", "アドバイス"), cx, cy, 14, C_MUTED, 0); cy += 20.3f + 14;
+    const char *adv = gSeason.injuryLeft > 0 ? TR("Rest until you are healed.", "治るまで休もう")
+                    : f >= 65.0f ? TR("Skip the next small event to recover.", "次の小さな大会は休んで回復しよう")
+                    : f >= 45.0f ? TR("Pick your events - Grand Slams and Masters matter most.", "出る大会を選ぼう。グランドスラムとマスターズが大事")
+                    : TR("You are fresh - a good time to play.", "元気いっぱい。どんどん出よう");
+    UiText(UF_JP700, adv, cx, cy, UiFitPx(UF_JP700, adv, 24, cw, 14, 0), C_TEXT, 0); cy += 34.8f + 18;
+    if (gSeason.injuryLeft > 0) {
+        UiRound(cx, cy, cw, 52, 10, UiHex(0x3A1F24));
+        UiText(UF_JP700, TextFormat(TR("INJURED: must rest %d more event(s)", "けが：あと %d 大会は休み"), gSeason.injuryLeft), cx + 18, cy + (52 - 23.2f) / 2, 16, C_WARN, 0);
+        cy += 52 + 18;
+    }
+    UiRect(cx, cy, cw, 1, C_CARDB); cy += 24;
+    UiText(UF_JP500, TR("How fatigue works", "疲れのしくみ"), cx, cy, 14, C_MUTED, 0); cy += 20.3f + 12;
+    const char *rules[4] = {
+        TR("Resting a week: fatigue -45", "休んだ週：疲れ -45"),
+        TR("Playing a week: -18, plus 15-35 for each match", "出た週：-18、試合ごとに 15〜35 たまる"),
+        TR("Above 60: you can get injured during a match", "60 を超えると、試合中にけがをすることがある"),
+        TR("Injured: retire and miss the next 2 events", "けが：棄権して、次の 2 大会は休み"),
+    };
+    for (int i = 0; i < 4; i++) {
+        UiRound(cx, cy + 8, 6, 6, 3, i < 2 ? C_LIME : C_WARN);
+        UiText(UF_JP400, rules[i], cx + 18, cy, 15, C_TEXT, 0);
+        cy += 32;
+    }
+    UiText(UF_JP400, TextFormat(TR("Injuries this season: %d", "今シーズンのけが：%d 回"), gSeason.injuries), cx, TAB_BOT - 1 - 28 - 20.3f, 14, C_MUTED, 0);
+    // 右：育成
+    float rx0 = 1164, rw0 = 380, rx = rx0 + 1 + 28, rw = rw0 - 2 - 56;
+    UiCard(rx0, TAB_TOP, rw0, TAB_BOT - TAB_TOP, 16, C_CARD, 1, C_CARDB);
+    float ry = TAB_TOP + 1 + 28;
+    UiText(UF_JP500, TR("Development", "育成"), rx, ry, 14, C_MUTED, 0); ry += 20.3f + 14;
+    if (gYouPersona == 0) {
+        UiText(UF_BC700, TextFormat("%d / %d", CustomPointsUsed(), CpPointsMax()), rx, ry, 56, WHITE, 0); ry += 67.2f;
+        UiText(UF_JP400, TR("ability points used", "使った能力の点数"), rx, ry, 13, C_MUTED, 0); ry += 18.8f + 6;
+        UiText(UF_BC600, TextFormat(TR("+%d FROM THE SEASON", "シーズンで +%d"), CpPointsMax() - CP_POINTS), rx, ry, 18, C_LIME, 0); ry += 21.6f + 26;
+        UiText(UF_JP400, TR("Next point", "次の 1 点まで"), rx, ry, 13, C_MUTED, 0);
+        UiTextR(UF_BC600, TextFormat("%d / 8", gCustom.xp), rx + rw, ry - 1, 16, C_TEXT, 0);
+        HubBar(rx, ry + 26, rw, 10, gCustom.xp / 8.0f, UiHex(0x9CC0FF)); ry += 26 + 10 + 28;
+        UiText(UF_JP400, TR("Spend new points in Title > Play > Create your player.", "増えた点数は タイトル → プレイ →"), rx, ry, 13, C_DIM, 0);
+        if (gLang == LANG_JA) UiText(UF_JP400, "自分の選手を作る で割り振れる", rx, ry + 20, 13, C_DIM, 0);
+    } else {
+        UiText(UF_JP400, TR("You play as a tour player,", "ツアーの選手を使っているので、"), rx, ry, 14, C_DIM, 0);
+        UiText(UF_JP400, TR("so there is no development.", "育成はありません"), rx, ry + 22, 14, C_DIM, 0);
+    }
+}
+
 // 戻り値 1 = 出る、2 = 休む、3 = タイトルへ、4 = シーズンを終える（終わった後）、5 = すべての設定
 static int sTab = 0, sSub[4];   // タブ：0 ホーム 1 カレンダー 2 ランキング 3 選手。サブ：カレンダー 0 予定表 1 ニュース、選手 0 戦績 1 体調
 void SeasonSetTab(int t) { sTab = ((t % 4) + 4) % 4; }
+void SeasonSetSub(int t, int sub) { if (t == 1 || t == 3) sSub[t] = sub ? 1 : 0; }   // カレンダー・選手の中のページ
 int SeasonScreen(int W, int H, float time)
 {
     static int sel = 0;
@@ -1029,17 +1225,14 @@ int SeasonScreen(int W, int H, float time)
         const char *Lb[4] = { fin ? TR("Finish", "終える") : canEnter ? TR("Enter", "出場") : TR("Next week", "次の週へ"), TR("Rest", "休む"), TR("Ranking", "ランキング"), TR("Settings", "設定") };
         if (canEnter) HubFooter(K, Lb, 4, "ESC", TR("Save and quit to title", "保存してタイトルへ"));
         else { const char *K2[3] = { "ENTER", "R", "P" }, *L2[3] = { Lb[0], Lb[2], Lb[3] }; HubFooter(K2, L2, 3, "ESC", TR("Save and quit to title", "保存してタイトルへ")); }
-    } else {   // ---- ほかのタブ：前からの中身を、新しい字で ----
-        int top = (int)(gUi.oy + 156 * gUi.s / 0.8f);
+    } else {   // ---- カレンダー・ランキング・選手 ----
         if (tab == 1) sSub[1] = SubTabs(TR("Schedule", "予定表"), TR("News", "ニュース"), sSub[1]);
         if (tab == 3) sSub[3] = SubTabs(TR("Record", "戦績"), TR("Condition", "体調"), sSub[3]);
-        UiSdfTextMode(true);
-        if (tab == 1 && sSub[1] == 0) OldCalendar(top, ev, me);
-        else if (tab == 1) OldNews(top, ev, H);
-        else if (tab == 2) OldRanking(top, me, myRank, H);
-        else if (sSub[3] == 0) OldRecord(top, ev, H, myRank);
-        else OldCondition(top);
-        UiSdfTextMode(false);
+        if (tab == 1 && sSub[1] == 0) TabSchedule(ev, me);
+        else if (tab == 1) TabNews(ev);
+        else if (tab == 2) TabRanking(me, myRank, ev);
+        else if (sSub[3] == 0) TabRecord(ev, me, myRank);
+        else TabCondition();
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) tab = 0;   // ほかのタブで Enter：ホームへ
         const char *K[2] = { "ENTER", "Q / E" }, *Lb[2] = { TR("Home", "ホーム"), TR("Switch", "切り替え") };
         HubFooter(K, Lb, tab == 2 ? 1 : 2, "ESC", TR("Save and quit to title", "保存してタイトルへ"));

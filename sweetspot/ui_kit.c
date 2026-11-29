@@ -216,7 +216,7 @@ Color UiLift(Color c, float k)   // k（0〜1）だけ白へ寄せる（明る�
 
 // ---- 動き：カーソルが乗った・選ばれた ----
 //   id ごとに 0〜1 を持ち、on なら 0.18 秒で 1 へ、off なら同じ速さで 0 へ。返すのはなめらかにした値
-#define UI_ANIM_N 96
+#define UI_ANIM_N 256
 static float gAnim[UI_ANIM_N];
 float UiAnim(int id, bool on)
 {

@@ -945,6 +945,7 @@ bool SeasonInjuryRoll(void);
 void SeasonInjured(void);
 int  SeasonScreen(int W, int H, float time);
 void SeasonSetTab(int t);
+void SeasonSetSub(int t, int sub);
 Rectangle SeasonMenuRowRect(int i, int n);                 // すべての設定（ハブの見た目）：項目の場所
 void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub);
 void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action);
