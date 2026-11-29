@@ -270,7 +270,13 @@ Vector3 AiNetPos(const Opponent *ai)
     return Rot180((Vector3){ Clamp(ai->lastTargetX * 0.45f, -2.2f, 2.2f), 0.0f, 2.6f });
 }
 
-Vector3 AiHome(void) { return (Vector3){ 0.0f, 0.0f, -(HALF_LEN + 0.8f) }; }
+// 構える位置：クレーは高く弾むので大きく下がる（プロはベースラインの 2〜3m 後ろ）。芝は低く速いので前寄り
+Vector3 AiHome(void)
+{
+    static const float BACK[SURF_COUNT] = { [SURF_HARD] = 0.8f, [SURF_CLAY] = 2.0f, [SURF_GRASS] = 0.6f };
+    float back = BACK[SURF_HARD] + (BACK[gSurface % SURF_COUNT] - BACK[SURF_HARD]) * gSurfK;
+    return (Vector3){ 0.0f, 0.0f, -(HALF_LEN + back) };
+}
 // 選手ごとの構える位置：ライジング好みほどベースラインに近い（最大 0.6m 前）
 static Vector3 AiHomeFor(const Opponent *ai)
 {
@@ -371,6 +377,7 @@ void AiPlan(Opponent *ai, const Ball *worldBall)
         bool volley = q.bounces == 0;
         if (volley && !(atNet && q.pos.z > 0.3f && q.pos.y > 0.3f && q.pos.y < JUMP_MAX_H)) continue;
         if (!volley && q.bounces != 1) continue;
+        if (!volley && q.pos.y < 0.10f && q.vel.y < 0.0f) continue;   // 2 回目のバウンドの直前（地面すれすれ）は打てない：その前で取る（前はここを選んで空振りしていた。クレーの死んだ球で多い）
         Vector3 stand;
         float cost;
         if (volley && q.pos.y > OVERHEAD_MIN_H) {
@@ -388,7 +395,10 @@ void AiPlan(Opponent *ai, const Ball *worldBall)
             Vector3 fore = { q.pos.x - IDEAL_SIDE, 0.0f, q.pos.z + IDEAL_FWD };
             Vector3 back = { q.pos.x + IDEAL_SIDE, 0.0f, q.pos.z + IDEAL_FWD };
             stand = (Vector3Distance(fore, me) <= Vector3Distance(back, me)) ? fore : back;
-            cost = fabsf(q.pos.y - 1.0f) + 0.4f * fmaxf(q.pos.z - (HALF_LEN + 2.0f), 0.0f);
+            float idealH = gSurface == SURF_CLAY ? 1.0f + 0.25f * gSurfK : 1.0f;   // クレーは高く弾むので、少し高い打点でも打つ
+            float deepOk = gSurface == SURF_CLAY ? HALF_LEN + 2.0f + 1.5f * gSurfK : HALF_LEN + 2.0f;   // クレーは深く下がっても打つ
+            cost = fabsf(q.pos.y - idealH) + 0.4f * fmaxf(q.pos.z - deepOk, 0.0f);
+            if (q.vel.y < 0.0f && q.pos.y < 0.5f) cost += 2.0f * (0.5f - q.pos.y);   // 落ちてきて低い球（2 回目のバウンドが近い）ほど避ける：早めに取りにいく
             // ライジング好み：下がらずに、上がり際で打ちにいく
             cost += pp->risingPref * (0.5f * fmaxf(q.pos.z - HALF_LEN, 0.0f) - (q.vel.y > 0.3f ? 0.25f : 0.0f));
             if (atNet) cost += 0.6f;   // ネットにいるなら、バウンドさせるよりボレーで取りたい
@@ -514,7 +524,7 @@ ShotType AiChooseShot(const Opponent *ai, const Contact *c, Vector3 playerAi, Ve
     sAttack = attack;
     if (attack) {
         // 甘い球はフラットドライブで叩く（今のプロの打ち方）
-        if (t == SHOT_TOP && c->height > 0.7f) t = SHOT_FLAT;
+        if (t == SHOT_TOP && c->height > 0.7f && RandRange(0.0f, 1.0f) < SurfTac(ST_FLAT)) t = SHOT_FLAT;   // クレーは攻めも回転で
         const ShotSpec *as = &SHOTS[t];
         float want = (t == SHOT_FLAT ? 160.0f : 145.0f) + 25.0f * lv->aggression;
         *charge = Clamp01((want - as->minKmh) / (as->maxKmh - as->minKmh));
