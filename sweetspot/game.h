@@ -980,7 +980,10 @@ int  CpPointsMax(void);   // 割り振れる点数（30 ＋ 育成の分。最�
 void CustomAddXp(int xp);
 int CustomLookCount(int item);
 Color CustomLookColor(int item);
-Color YouShirt(void);   // 自分のシャツの色   // a == 0 なら標準
+Color YouShirt(void);   // 自分のシャツの色
+extern int gOppLookSeed;   // 架空の相手の見た目の種（名前から。-1 = 使わない）
+Color OppShirtFor(int seed);
+int  NameSeed(const char *s);   // a == 0 なら標準
 const char *CustomLookName(int item);
 extern CustomPlayer gCustom;
 extern Persona gCustomPersona;     // gCustom から作った癖（CustomRebuild）

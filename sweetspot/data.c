@@ -200,6 +200,36 @@ static void ApplyCustomColors(SwingAnim *a)   // 自分の選手：選んだ色�
     if ((c = CustomLookColor(CPL_SHORTS)).a && !gAllWhite) a->shorts = c;
     if ((c = CustomLookColor(CPL_SHOES)).a) a->shoe = c;
 }
+int gOppLookSeed = -1;
+int NameSeed(const char *s) { unsigned h = 2166136261u; for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return (int)(h & 0x7fffffff); }   // 架空の相手の見た目の種（名前から。-1 = 使わない）
+// 架空の選手の見た目：名前の種から、肌・髪の色・髪型・服・靴・ヘッドバンド・ひげ・身長・体つきを決める
+static void ApplyOppLook(SwingAnim *a, int seed)
+{
+    unsigned h = (unsigned)seed * 2654435761u;
+    #define PICK(n) ((int)((h = h * 1103515245u + 12345u) >> 16) % (n))
+    static const Color SK[] = { { 250, 222, 196, 255 }, { 236, 196, 158, 255 }, { 214, 168, 128, 255 }, { 184, 132, 94, 255 }, { 140, 96, 66, 255 }, { 100, 66, 46, 255 } };
+    static const Color HR[] = { { 22, 18, 18, 255 }, { 60, 40, 28, 255 }, { 105, 72, 45, 255 }, { 150, 110, 70, 255 }, { 215, 185, 120, 255 }, { 165, 75, 40, 255 } };
+    static const Color SO[] = { { 245, 245, 248, 255 }, { 25, 25, 30, 255 }, { 35, 45, 90, 255 }, { 130, 130, 140, 255 } };
+    static const Color SHOE[] = { { 0 }, { 0 }, { 25, 25, 30, 255 }, { 35, 60, 140, 255 }, { 200, 40, 45, 255 }, { 60, 200, 120, 255 } };
+    a->skin = SK[PICK(6)];
+    a->hair = HR[PICK(6)];
+    if (!gAllWhite) a->shorts = SO[PICK(4)];
+    a->shoe = SHOE[PICK(6)];
+    a->headband = PICK(5) == 0 ? (Color){ 250, 250, 250, 255 } : (Color){ 0 };
+    if (a->female) { static const int HS[] = { HS_PONY, HS_PONY, HS_BUN }; a->hairStyle = HS[PICK(3)]; a->beard = 0.0f; }
+    else { static const int HS[] = { HS_SHORT, HS_SWEPT, HS_CURLY_SHORT, HS_FADE, HS_SPIKY, HS_CURLY }; a->hairStyle = HS[PICK(6)]; a->beard = PICK(4) == 0 ? 0.3f + 0.1f * PICK(4) : 0.0f; }
+    float hgt = (gWomen ? 165.0f : 175.0f) + PICK(26);   // 男子 175〜200、女子 165〜190 cm
+    a->scale = hgt / 185.0f;
+    a->bBulk = 0.92f + 0.04f * PICK(5); a->bArm = 0.94f + 0.03f * PICK(5); a->bLeg = a->bArm; a->bShoulder = 0.95f + 0.03f * PICK(4);
+    #undef PICK
+}
+Color OppShirtFor(int seed)
+{
+    static const Color SH[] = { { 240, 240, 245, 255 }, { 25, 25, 30, 255 }, { 35, 60, 140, 255 }, { 60, 150, 230, 255 }, { 200, 40, 45, 255 }, { 250, 200, 40, 255 },
+                                { 50, 150, 80, 255 }, { 240, 120, 40, 255 }, { 140, 70, 180, 255 }, { 230, 90, 150, 255 }, { 30, 130, 130, 255 }, { 120, 120, 130, 255 } };
+    if (gAllWhite) return (Color){ 248, 248, 250, 255 };
+    return SH[((unsigned)seed * 2246822519u >> 20) % 12];
+}
 void ApplyLook(SwingAnim *a, int persona)
 {
     static const struct { Color hair, shorts, band; float grace; int fhStyle; } LOOK[PERSONA_COUNT] = {
@@ -328,7 +358,8 @@ void ApplyLook(SwingAnim *a, int persona)
         a->shorts = (Color){ 245, 245, 248, 255 };
         if (a->headband.a) a->headband = (Color){ 250, 250, 250, 255 };
     }
+    if (persona == 0 && gOppLookSeed >= 0) ApplyOppLook(a, gOppLookSeed);   // 架空の選手：名前ごとに見た目を変える
 }
-Color PersonaShirt(int persona) { return gAllWhite ? (Color){ 248, 248, 250, 255 } : PERSONAS[persona].shirt; }
+Color PersonaShirt(int persona) { if (persona == 0 && gOppLookSeed >= 0) return OppShirtFor(gOppLookSeed); return gAllWhite ? (Color){ 248, 248, 250, 255 } : PERSONAS[persona].shirt; }
 // 自分のシャツ：選手を使っていればその選手の色、自分の選手なら選んだ色（標準は白）
 Color YouShirt(void) { Color c; if (gYouPersona) return PersonaShirt(gYouPersona); if (gAllWhite) return (Color){ 248, 248, 250, 255 }; return (c = CustomLookColor(CPL_SHIRT)).a ? c : (Color){ 240, 240, 245, 255 }; }

@@ -556,6 +556,11 @@ int SeasonScreen(int W, int H, float time)
             if (canEnter && Button((Rectangle){ (float)px, by, 420, 52 }, TR("Play this event (Enter)", "出る（Enter）"), sel == 0, (Color){ 60, 110, 200, 255 })) act = 1;
             if (Button((Rectangle){ (float)px, by + 62, 420, 46 }, canEnter ? TR("Rest this week (S)", "休む（S）") : TR("Continue (Enter)", "進む（Enter）"), sel == 1, (Color){ 70, 80, 100, 255 })) act = 2;
             if (Button((Rectangle){ (float)px, by + 118, 420, 46 }, TR("Save and quit to title (Esc)", "保存してタイトルへ（Esc）"), false, (Color){ 50, 60, 80, 255 })) act = 3;
+            // 難易度：シーズンの途中でも変えられる（次の試合から）
+            static const char *LV_EN[3] = { "EASY", "NORMAL", "PRO" }, *LV_JA[3] = { "やさしい", "ふつう", "プロ" };
+            const char *lvName = gLang == LANG_JA ? LV_JA[gSeason.aiLevel % 3] : LV_EN[gSeason.aiLevel % 3];
+            if (Button((Rectangle){ (float)px, by + 182, 205, 42 }, TextFormat(TR("AI: %s (L)", "AI：%s（L）"), lvName), false, (Color){ 50, 60, 80, 255 }) || IsKeyPressed(KEY_L)) { gSeason.aiLevel = (gSeason.aiLevel + 1) % 3; SeasonSave(); }
+            if (Button((Rectangle){ (float)px + 215, by + 182, 205, 42 }, gSeason.style == STYLE_CASUAL ? TR("CASUAL (C)", "カジュアル（C）") : TR("REAL (C)", "リアル（C）"), false, (Color){ 50, 60, 80, 255 }) || IsKeyPressed(KEY_C)) { gSeason.style = gSeason.style == STYLE_CASUAL ? STYLE_REAL : STYLE_CASUAL; SeasonSave(); }
             if (canEnter && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_W))) sel = 1 - sel;
             if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) act = (canEnter && sel == 0) ? 1 : 2;
             if (IsKeyPressed(KEY_S) && canEnter) act = 2;

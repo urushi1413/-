@@ -1031,6 +1031,7 @@ int main(void)
                     {   // 予選上がりは名字を大文字で
                         const char *nm = TourOpponentName(&tour), *sp = strrchr(nm, ' ');
                         snprintf(oppShort, sizeof(oppShort), "%s", sp ? sp + 1 : nm);
+                        gOppLookSeed = op == 0 ? NameSeed(nm) : -1;   // 架空の選手：名前ごとの見た目
                         for (char *c = oppShort; *c; c++) *c = (char)toupper((unsigned char)*c);
                     }
                     ai.persona = op; gWomen = tour.women; gSurface = (SurfaceType)tour.surface; setsToWin = tour.setsToWin;
@@ -1899,6 +1900,7 @@ int main(void)
         }
         if (restart) {
             seasonPts = 0;
+            if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
             gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             sugPending = 0;
             pointMsg = ""; scoreCall[0] = 0; serveMsg = ""; rageMsgT = 0.0f; toastT = 0.0f; hawkT = 10.0f; hawkPending = false;   // 前の試合のテロップを消す
