@@ -626,7 +626,7 @@ static void DrawCeremony(const Tournament *t, int youP, Color youShirt, float tm
     const char *ch = TR("CHAMPION", "優勝");
     DrawText(ch, W / 2 - MeasureText(ch, 72) / 2 + 4, 34 + 4, 72, Fade(BLACK, 0.5f));
     DrawText(ch, W / 2 - MeasureText(ch, 72) / 2, 34, 72, (Color){ 255, 215, 70, 255 });
-    const char *nm = TextFormat("%s  -  %s  -  %s", TourName(t->slam), t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"),
+    const char *nm = TextFormat("%s  -  %s  -  %s", TourTitle(t), t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"),
                                 youP ? PERSONAS[youP].name : YouName());
     DrawText(nm, W / 2 - MeasureText(nm, 24) / 2, 118, 24, RAYWHITE);
     const char *msg = TourEndMessage(t);
@@ -780,6 +780,7 @@ int main(void)
     int   retServer = 0;
     MatchStats ms[2] = { 0 };          // 試合の統計（マッチサマリー）
     bool  netFlag[2] = { false };      // このポイントでネットに出たか
+    int   seasonPts = 0;               // シーズン：この試合のポイント数（疲れの計算）
     int   setsToWin = 0;               // 試合の長さ：0=タイブレークだけ（7 点先取） 1=1 セット 2=3 セットマッチ 3=5 セットマッチ 4=ショートセット（4 ゲーム先取、4-4 でタイブレーク）
     bool  setBreak = false;
     float crowdExcite = 0.0f;            // 観客の盛り上がり（0〜1）
@@ -999,10 +1000,21 @@ int main(void)
         if (bot.anim.splitT > 0.0f) bot.anim.splitT -= simDt;
         if (ai.anim.splitT > 0.0f)  ai.anim.splitT  -= simDt;
 
-        gAllWhite = tour.active && tour.slam == 2;   // ウィンブルドンは白い服
+        gAllWhite = tour.active && (tour.event >= 0 ? (SeasonEventTier(tour.event) == 0 && tour.surface == SURF_GRASS) : tour.slam == 2);   // ウィンブルドンは白い服
         snprintf(gOppName, sizeof(gOppName), "%s", OPP_SHORT);   // 相手の名前（テロップ用）
         ApplyHumanTraits();                          // 自分が使う選手の癖（足、回転、ミス、サーブ、身長、利き手）
         // ================= 大会の組み合わせ表 =================
+        if (app == APP_SEASON) {   // シーズンの予定表
+            SfxCrowd(false, 0.0f);
+            int act = SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+            if (act == 1) {
+                gWomen = gSeason.women;
+                if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
+            } else if (act == 2) SeasonSkip();
+            else if (act == 3) { app = APP_TITLE; menuSel = 0; }
+            else if (act == 4) { SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            continue;
+        }
         if (app == APP_BRACKET) {
             SfxCrowd(false, 0.0f);
             bool goKey = IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (autopilot && IsKeyPressed(KEY_SPACE));
@@ -1010,7 +1022,10 @@ int main(void)
             if (goKey && TourRevealActive()) { TourRevealSkip(); goKey = false; }   // 結果を見せている途中：飛ばすだけ
             if (goKey) {
                 int op = TourOpponent(&tour);
-                if (op < 0 && TourNextSlam(&tour)) {
+                if (op < 0 && tour.event >= 0) {   // シーズンの大会が終わった：ポイントを入れて予定表へ
+                    SeasonFinishEvent(&tour);
+                    app = APP_SEASON;
+                } else if (op < 0 && TourNextSlam(&tour)) {
                     // シーズン：次の大会の組み合わせ表へ
                 } else if (op >= 0) {
                     {   // 予選上がりは名字を大文字で
@@ -1031,7 +1046,7 @@ int main(void)
             if (!tour.champion) showDraw = false;
             BeginDrawing();
             if (tour.champion && !TourRevealActive() && !showDraw)
-                DrawCeremony(&tour, gYouPersona, gYouPersona || CustomLookColor(CPL_SHIRT).a ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 }, (float)GetTime());
+                DrawCeremony(&tour, gYouPersona, YouShirt(), (float)GetTime());
             else
                 TourDraw(&tour, GetScreenWidth(), GetScreenHeight(), (float)GetTime());
             EndDrawing();
@@ -1044,13 +1059,14 @@ int main(void)
         if (app != APP_PLAY) {
             SfxCrowd(false, 0.0f);   // メニューの間は観客の音を止める
             enum { MI_PLAY, MI_TOURNAMENT, MI_MODE, MI_SETS, MI_TOUR, MI_PLAYER, MI_OPP, MI_AI, MI_STYLE, MI_COURT, MI_ASSIST, MI_FEED, MI_SENS, MI_AIM, MI_SOUND, MI_CAMERA, MI_HUD, MI_GUIDES, MI_LANG, MI_RESTART, MI_TITLE, MI_QUIT,
-                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
+                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
             static int keyCap = -1;   // キー設定：押されたキーを待っている操作（-1 = 待っていない）
             static bool quitAsk = false;   // 「ゲームを終了しますか？」を聞いている（タイトルに戻るつもりで押す人が多いので確認する）
             static char keyMsg[96] = ""; static float keyMsgT = 0.0f;
             static bool nameEdit = false;   // 名前を入力している
             // ページ：0 = タイトル / 一時停止、1 = 選手と試合、2 = 設定、3 = グランドスラムの準備（大会・選手・強さ・試合の長さを決めて始める）、4 = クレジット、5 = キー設定、7 = ルール（6 は改善レビューの「提案のページ」用に空けておく）
             static int menuPage = 0; static AppState lastMenuApp = APP_PLAY;
+            static bool seasonHasSave = false, seasonEditBack = false; static int seasonLen = 0;   // シーズン：保存があるか・試合の長さ
             static int selWant = -1;   // 次に項目を並べたとき、この項目を選ぶ（-1 = そのまま）
             if (app != lastMenuApp) { menuPage = 0; lastMenuApp = app; keyCap = -1; }
             if (menuPageReq >= 0) { menuPage = menuPageReq; menuPageReq = -1; menuSel = 0; }
@@ -1075,12 +1091,16 @@ int main(void)
             } else if (menuPage == 6) {   // ひとつ提案（はい／いいえ）
                 items[n++] = MI_SUG_YES; items[n++] = MI_SUG_NO;
                 if (suggestKind != 3) items[n++] = MI_SUG_STATS;   // 試合の後の提案：スタッツを見てから決められる
+            } else if (menuPage == 9) {   // シーズン：続きから・新しく・試合の長さ
+                if (seasonHasSave) items[n++] = MI_SEA_CONT;
+                items[n++] = MI_SEA_NEW; items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_AI; items[n++] = MI_SEA_LEN; items[n++] = MI_BACK;
             } else if (menuPage == 7) {   // ルール
                 items[n++] = MI_RULE_NET; items[n++] = MI_RULE_BODY; items[n++] = MI_BACK;
             } else if (menuPage == 0) {
                 items[n++] = MI_PLAY;
                 if (app == APP_TITLE) items[n++] = MI_TUTORIAL;
                 if (app == APP_TITLE && !DEMO_ONLY) items[n++] = MI_TOURNAMENT;   // 体験版はグランドスラムなし
+                if (app == APP_TITLE && !DEMO_ONLY) items[n++] = MI_SEASON;       // シーズン（製品版だけ）
                 if (app == APP_PAUSE) items[n++] = MI_PG_MATCH;   // タイトルでは「プレイ」から選手と試合へ
                 items[n++] = MI_PG_SETTINGS;
                 if (app == APP_TITLE) items[n++] = MI_LANG;   // 言語はタイトルでも変えられる（設定の奥まで行かなくても）
@@ -1116,7 +1136,7 @@ int main(void)
             bool titleMain = app == APP_TITLE && menuPage == 0;
             // 並べ方：タイトルは左に大きく、選手と試合は左のパネル（右に選手）、それ以外は真ん中のパネル
             int pw, rowH, fs, px, py, ph, rowY0;
-            if (titleMain) { pw = 520; rowH = n >= 7 ? 46 : 54; fs = n >= 7 ? 28 : 30; px = 70; rowY0 = n >= 7 ? H / 2 - 50 : H / 2 - 30; py = rowY0 - 20; ph = n * rowH + 40; }   // 項目が多いときは詰める
+            if (titleMain) { pw = 520; rowH = n >= 8 ? 40 : n >= 7 ? 46 : 54; fs = n >= 8 ? 26 : n >= 7 ? 28 : 30; px = 70; rowY0 = n >= 8 ? H / 2 - 62 : n >= 7 ? H / 2 - 50 : H / 2 - 30; py = rowY0 - 20; ph = n * rowH + 40; }   // 項目が多いときは詰める
             else if (menuPage == 4) { pw = Clamp(W - 120, 600, 1100); rowH = 40; fs = 22; px = W / 2 - pw / 2; py = 30; ph = H - 60; rowY0 = py + ph - 60; }
             else if (menuPage == 5) { pw = 760; rowH = Clamp((H - 190) / n, 24, 40); fs = rowH >= 32 ? 20 : 18; ph = 96 + n * rowH + 44; px = W / 2 - pw / 2; py = H / 2 - ph / 2; rowY0 = py + 90; }
             else if (menuPage == 6) { pw = Clamp(W - 80, 600, 860); rowH = 48; fs = 24; ph = 200 + n * rowH + 30; px = W / 2 - pw / 2; py = H / 2 - ph / 2; rowY0 = py + 190; }   // 提案：見出しの下に 2 行の説明
@@ -1195,23 +1215,25 @@ int main(void)
                 for (int q = 0; q < n; q++) if (items[q] == MI_SUG_NO) menuSel = q;
                 activate = true; change = 0;
             } else if (escMenu && !nameEditing && menuPage == 8) {   // 自分の選手から選手と試合へ戻る
-                menuPage = 1; selWant = MI_CP_EDIT; n = 0; activate = false; change = 0;
+                menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; n = 0; activate = false; change = 0;
+            } else if (escMenu && !nameEditing && menuPage == 9) {   // シーズンからタイトルへ
+                menuPage = 0; selWant = MI_SEASON; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && menuPage == 7) {   // ルールから設定へ戻る
                 menuPage = 2; selWant = MI_PG_RULES; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && !keyWaiting) {
                 if (menuPage != 0) { int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;   // 前のページへ
-                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
+                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
                     n = 0; activate = false; change = 0; }
                 else if (app == APP_PAUSE) { activate = true; menuSel = 0; }   // Esc でそのまま戻る
             }
             if (nameEditing) { change = 0; activate = false; }
             int it = n > 0 ? items[menuSel] : MI_BACK;
-            bool action = it == MI_PLAY || it == MI_FULLGAME || it == MI_CP_EDIT || (it == MI_TOURNAMENT && menuPage == 0) || it == MI_SLAM_GO || it == MI_CREDITS || it == MI_RESTART || it == MI_TITLE || it == MI_QUIT || it == MI_PG_MATCH || it == MI_PG_SETTINGS || it == MI_BACK || it == MI_NAME || it == MI_KEYS || it == MI_KEYRESET || it == MI_TUTORIAL || it == MI_START || it == MI_PG_RULES || it == MI_SUG_YES || it == MI_SUG_NO || it == MI_SUG_STATS || it >= MI_KEY0;
+            bool action = it == MI_PLAY || it == MI_FULLGAME || it == MI_CP_EDIT || (it == MI_TOURNAMENT && menuPage == 0) || it == MI_SLAM_GO || it == MI_CREDITS || it == MI_RESTART || it == MI_TITLE || it == MI_QUIT || it == MI_PG_MATCH || it == MI_PG_SETTINGS || it == MI_BACK || it == MI_NAME || it == MI_KEYS || it == MI_KEYRESET || it == MI_TUTORIAL || it == MI_START || it == MI_PG_RULES || it == MI_SEASON || it == MI_SEA_CONT || it == MI_SEA_NEW || it == MI_SUG_YES || it == MI_SUG_NO || it == MI_SUG_STATS || it >= MI_KEY0;
             if (activate && !action) { change = +1; activate = false; }
-            if (change != 0 && n > 0 && it >= MI_CP_LV0 && it <= MI_CP_LV5) {   // 能力：1〜10。点数の合計は CP_POINTS まで（足りなければ上げられない）
+            if (change != 0 && n > 0 && it >= MI_CP_LV0 && it <= MI_CP_LV5) {   // 能力：1〜10。点数の合計は CpPointsMax() まで（足りなければ上げられない）
                 int a = it - MI_CP_LV0, v = gCustom.lv[a] + change;
-                if (v >= CP_LV_MIN && v <= CP_LV_MAX && (change < 0 || CustomPointsUsed() < CP_POINTS)) { gCustom.lv[a] = v; CustomRebuild(); CustomSave(); }
+                if (v >= CP_LV_MIN && v <= CP_LV_MAX && (change < 0 || CustomPointsUsed() < CpPointsMax())) { gCustom.lv[a] = v; CustomRebuild(); CustomSave(); }
                 change = 0;
             }
             if (change != 0 && n > 0) {
@@ -1245,6 +1267,7 @@ int main(void)
                     case MI_CP_BH:    gCustom.oneHanded = !gCustom.oneHanded; CustomRebuild(); CustomSave(); break;
                     case MI_CP_TYPE:  gCustom.type = (gCustom.type + CP_TYPE_COUNT + change) % CP_TYPE_COUNT; CustomRebuild(); CustomSave(); break;
                     case MI_LOOK:   gLook = (gLook + 3 + change) % 3; break;
+                    case MI_SEA_LEN: seasonLen = (seasonLen + 3 + change) % 3; break;
                     case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
                         int k = it - MI_CP_LOOK0, cnt = CustomLookCount(k);
                         gCustom.look[k] = (gCustom.look[k] + cnt + change) % cnt; CustomSave();
@@ -1345,19 +1368,36 @@ int main(void)
                     suggestKind = 0;
                 }
                 else if (it == MI_BACK && menuPage == 7) { menuPage = 2; selWant = MI_PG_RULES; }
-                else if (it == MI_BACK && menuPage == 8) { menuPage = 1; selWant = MI_CP_EDIT; }
+                else if (it == MI_BACK && menuPage == 8) { menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; }
+                else if (it == MI_BACK && menuPage == 9) { menuPage = 0; selWant = MI_SEASON; }
                 else if (it == MI_PG_MATCH) { menuPage = 1; menuSel = 0; }
                 else if (it == MI_PG_SETTINGS) { menuPage = 2; menuSel = 0; }
                 else if (it == MI_CREDITS) { menuPage = 4; menuSel = 0; }
                 else if (it == MI_BACK) {
                     int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;
-                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
+                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
                 } else if (it == MI_CP_EDIT) {   // 自分の選手を作る
                     menuPage = 8; menuSel = 0;
                 } else if (it == MI_FULLGAME) {
                     OpenFullGamePage();
+                } else if (it == MI_SEASON) {
+                    seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0;
+                } else if (it == MI_SEA_NEW || it == MI_SEA_CONT) {   // シーズンを始める・続ける
+                    bool ok = true;
+                    if (it == MI_SEA_CONT) {
+                        ok = SeasonLoad();
+                        if (ok) { gWomen = gSeason.women; gYouPersona = gSeason.youPersona; youRandom = false; if (PERSONAS[gYouPersona % PERSONA_COUNT].female != gWomen) gYouPersona = 0; }
+                    } else {
+                        if (youRandom) { youRandom = false; gYouPersona = 0; }
+                        SeasonNew(gWomen, seasonLen);
+                    }
+                    if (ok) { app = APP_SEASON; tour.active = false; mouseLocked = false; EnableCursor(); }
                 } else if (it == MI_TITLE) {
+                    if (tour.active && tour.event >= 0) {   // シーズンの大会の途中：この試合は負け（棄権）にして、大会を終える
+                        if (tour.qualOpp >= 0 || !tour.playerOut) TourRecordPlayerMatch(&tour, false, &score);
+                        SeasonFinishEvent(&tour);
+                    }
                     tour.active = false;   // 大会の途中なら、やめる
                     tut = -1;              // 練習の途中なら、やめる
                     app = APP_TITLE; menuSel = 0;
@@ -1369,7 +1409,7 @@ int main(void)
 
             BeginDrawing();
             // ---- 背景 ----
-            Color youShirtM = gYouPersona || CustomLookColor(CPL_SHIRT).a ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 };
+            Color youShirtM = YouShirt();
             Vector2 youScr = { 0 }, oppScr = { 0 };
             if (titleMain || menuPage == 1 || menuPage == 3) {
                 SurfaceType keepSurf = gSurface;
@@ -1408,11 +1448,11 @@ int main(void)
                 if (!leftPanel) { DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.75f)); DrawRectangleLines(px, py, pw, ph, Fade(RAYWHITE, 0.4f)); }
                 else DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.55f));
                 const char *title = menuPage == 1 ? TR("PLAYERS & MATCH", "選手と試合") : menuPage == 2 ? TR("SETTINGS", "設定") : menuPage == 3 ? TR("GRAND SLAM", "グランドスラム")
-                                  : menuPage == 4 ? TR("CREDITS", "クレジット") : menuPage == 5 ? TR("KEYS", "キー設定") : menuPage == 7 ? TR("RULES", "ルール") : menuPage == 8 ? TR("YOUR PLAYER", "自分の選手") : menuPage == 6 ? TR("ONE SUGGESTION", "ひとつ提案") : TR("PAUSED", "一時停止");
+                                  : menuPage == 4 ? TR("CREDITS", "クレジット") : menuPage == 5 ? TR("KEYS", "キー設定") : menuPage == 7 ? TR("RULES", "ルール") : menuPage == 8 ? TR("YOUR PLAYER", "自分の選手") : menuPage == 9 ? TR("SEASON", "シーズン") : menuPage == 6 ? TR("ONE SUGGESTION", "ひとつ提案") : TR("PAUSED", "一時停止");
                 int tx = leftPanel ? px + 24 : W / 2 - MeasureText(title, 46) / 2;
                 DrawText(title, tx, py + 22, 46, YELLOW);
                 const char *sub = menuPage == 0 ? TR("Esc: resume", "Esc：戻る") : menuPage == 6 ? TR("Esc: no", "Esc：いいえ") : TR("Esc: back", "Esc：戻る");
-                if (menuPage == 8) sub = TextFormat(TR("Esc: back     Points left: %d (lower one to raise another)", "Esc：戻る     残りの点数：%d（ほかを下げると上げられる）"), CP_POINTS - CustomPointsUsed());
+                if (menuPage == 8) sub = TextFormat(TR("Esc: back     Points left: %d (lower one to raise another)", "Esc：戻る     残りの点数：%d（ほかを下げると上げられる）"), CpPointsMax() - CustomPointsUsed());
                 if (menuPage == 5) sub = keyCap >= 0 ? TR("Press a key  (Esc: cancel)", "割り当てるキーを押す（Esc：やめる）") : TR("Enter / click: change key   Esc: back", "Enter / クリック：キーを変える   Esc：戻る");
                 DrawText(sub, leftPanel ? px + 26 : W / 2 - MeasureText(sub, 18) / 2, py + 72, 18, LIGHTGRAY);
                 if (menuPage == 6) {   // 提案の説明（2 行）
@@ -1548,7 +1588,7 @@ int main(void)
                     case MI_TEMPO:     label = TR("Pace between points", "ポイント間のテンポ"); value = gTempo == 0 ? TR("FAST", "速い") : gTempo == 1 ? TR("NORMAL", "ふつう") : TR("TV", "中継"); break;
                     case MI_FEEDBACK:  label = TR("Shot feedback", "当たりの説明"); value = feedbackLevel == 2 ? TR("DETAILED (numbers)", "詳しく（数字）") : feedbackLevel == 1 ? TR("SIMPLE (gauge)", "かんたん（目盛り）") : TR("OFF", "なし"); break;
                     case MI_RECORDS:   label = TR("New record alerts", "記録の知らせ"); value = gRecordToast ? TR("ON", "あり") : TR("OFF", "なし"); break;
-                    case MI_CP_EDIT:   label = TR("Create your player", "自分の選手を作る"); value = TextFormat(TR("%d / %d points", "能力 %d / %d 点"), CustomPointsUsed(), CP_POINTS); break;
+                    case MI_CP_EDIT:   label = TR("Create your player", "自分の選手を作る"); value = TextFormat(TR("%d / %d points", "能力 %d / %d 点"), CustomPointsUsed(), CpPointsMax()); break;
                     case MI_CP_HEIGHT: label = TR("Height", "身長"); value = gCustom.heightCm ? TextFormat("%d cm", gCustom.heightCm) : TextFormat(TR("STANDARD (%d cm)", "標準（%d cm）"), gWomen ? 175 : 185); break;
                     case MI_CP_HAND:   label = TR("Plays", "利き手"); value = gCustom.lefty ? TR("LEFT", "左") : TR("RIGHT", "右"); break;
                     case MI_CP_BH:     label = TR("Backhand", "バックハンド"); value = gCustom.oneHanded ? TR("ONE-HANDED", "片手") : TR("TWO-HANDED", "両手"); break;
@@ -1558,6 +1598,10 @@ int main(void)
                     case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
                         static const char *EN[CPL_COUNT] = { "Skin", "Hair color", "Shirt", "Shorts", "Shoes" }, *JA[CPL_COUNT] = { "肌", "髪の色", "シャツ", "ショーツ", "靴" };
                         int k = items[i] - MI_CP_LOOK0; label = gLang == LANG_JA ? JA[k] : EN[k]; value = CustomLookName(k); } break;
+                    case MI_SEASON:   label = TR("SEASON", "シーズン"); value = TR("21 events, ranking, 1 year", "21 大会・ランキング・1 年"); break;
+                    case MI_SEA_CONT: label = TR("CONTINUE SEASON", "シーズンを続ける"); value = TR("saved", "保存したところから"); break;
+                    case MI_SEA_NEW:  label = TR("NEW SEASON", "新しいシーズンを始める"); value = seasonHasSave ? TR("(overwrites the saved one)", "（保存したシーズンは消える）") : ""; break;
+                    case MI_SEA_LEN:  label = TR("Match length", "試合の長さ"); value = seasonLen == 0 ? TR("REAL (Slams best of 5 for men)", "現実（男子のグランドスラムは 5 セット）") : seasonLen == 1 ? TR("1 SET", "1 セット") : TR("TIEBREAK", "タイブレーク"); break;
                     case MI_PG_RULES:  label = TR("Rules", "ルール"); value = TR("NET TOUCH, BODY SHOT", "ネットタッチ・ボディショット"); break;
                     case MI_RULE_NET:  label = TR("Net touch", "ネットタッチ"); value = gRuleNetTouch ? TR("ON (lose the point)", "あり（失点）") : TR("OFF", "なし"); break;
                     case MI_RULE_BODY: label = TR("Body shot", "ボディショット"); value = gRuleBodyShot ? TR("ON (point to the hitter)", "あり（打った方のポイント）") : TR("OFF", "なし"); break;
@@ -1815,7 +1859,11 @@ int main(void)
         if (!suggested && mode == MODE_MATCH && score.over && overNext) {
             if (tour.active) {   // 大会：結果を記録して組み合わせ表へ
                 { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); TourBeginReveal(&tour, r0); }
-                if (tour.champion && !autopilot && !matchAssisted) { gCareer.titles[tour.slam % SLAM_COUNT]++; CareerSave(); }   // 記録：優勝   // 結果を 1 試合ずつ見せる
+                if (tour.event >= 0) SeasonAfterMatch(score.sets[0] > score.sets[1] && !tour.retired, seasonPts, tour.event);   // シーズン：疲れ・育成
+                if (tour.champion && !autopilot && !matchAssisted) {
+                    int sl = tour.event < 0 ? tour.slam : tour.event == 1 ? 0 : tour.event == 9 ? 1 : tour.event == 12 ? 2 : tour.event == 15 ? 3 : -1;   // シーズンのグランドスラムも記録に
+                    if (sl >= 0) { gCareer.titles[sl % SLAM_COUNT]++; CareerSave(); }
+                }   // 記録：優勝   // 結果を 1 試合ずつ見せる
                 app = APP_BRACKET; bracketWait = 0.4f; mouseLocked = false; EnableCursor();
                 continue;
             }
@@ -1848,6 +1896,8 @@ int main(void)
             }
         }
         if (restart) {
+            seasonPts = 0;
+            gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             sugPending = 0;
             pointMsg = ""; scoreCall[0] = 0; serveMsg = ""; rageMsgT = 0.0f; toastT = 0.0f; hawkT = 10.0f; hawkPending = false;   // 前の試合のテロップを消す
             feedTimer = 0.5f;
@@ -1864,7 +1914,7 @@ int main(void)
             int lvl = ai.level, per = ai.persona;
             ai = (Opponent){ 0 };
             ai.level = lvl; ai.persona = per;
-            ai.boost = (tour.active && mode == MODE_MATCH) ? TourBoost(tour.round) : 0.0f;   // 大会：ラウンドごとに相手を強く
+            ai.boost = (tour.active && mode == MODE_MATCH) ? TourBoostT(&tour) : 0.0f;   // 大会：ラウンドごとに相手を強く
             ai.pos = AiHome();
             if (mode == MODE_RETURN) P.pos = ReturnPosVs(true, false, -0.6f);   // リターン練習：始めからレシーブの位置に（最初はデュースサイド。真ん中に立たない）
             ai.anim.swingT = -1.0f;
@@ -3116,6 +3166,15 @@ int main(void)
                 int gamesBefore = score.games[0] + score.games[1] + 6 * (score.sets[0] + score.sets[1]);
                 int setsBefore = score.nSetsDone;
                 AwardPoint(&score, winner);
+                if (tour.active && tour.event >= 0 && mode == MODE_MATCH && !autopilot) {   // シーズン：疲れ・けが
+                    seasonPts++;
+                    if (!score.over && SeasonInjuryRoll()) {   // けが：棄権（この試合は負け、次の大会から休む）
+                        tour.retired = true; SeasonInjured();
+                        score.over = true;
+                        if (score.sets[1] <= score.sets[0]) score.sets[1] = score.sets[0] + 1;
+                        snprintf(toast, sizeof(toast), "%s", TR("INJURY - you retire from the match", "けが - 棄権")); toastT = 4.0f;
+                    }
+                }
                 if (battle) {   // バトル：相手に決められた（ウィナー・エース・ボディショット）ときだけ体力が減る。自分のミスでは減らない。長いラリーは両方が疲れる
                     int lo = 1 - winner;
                     float dmg = endKind == 5 ? BATTLE_DMG_BODY : endKind == 1 ? BATTLE_DMG_ACE : endKind == 2 ? BATTLE_DMG_WINNER : 0.0f;
@@ -3736,7 +3795,7 @@ int main(void)
             ApplyLook(&P.anim, gYouPersona ? gYouPersona : -1); ApplyLook(&bot.anim, gYouPersona ? gYouPersona : -1);   // 自分が使う選手の見た目
             P.anim.lefty = bot.anim.lefty = YouPersonaP()->lefty;
             P.anim.oneHanded = bot.anim.oneHanded = YouPersonaP()->oneHanded;
-            Color youShirt = gYouPersona || CustomLookColor(CPL_SHIRT).a ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 };
+            Color youShirt = YouShirt();
             // サーブの構え（トスの前）：横向きに立ち、左手にボール
             P.anim.serveStance = P.anim.holdBall = playerServing && P.sv == SV_READY && P.anim.celebT <= 0.0f;   // ボールをついている間は構えない
             bot.anim.serveStance = bot.anim.holdBall = false;
@@ -4077,7 +4136,7 @@ int main(void)
         // 大会の名前とラウンド
         if (tour.active && mode == MODE_MATCH && hudLevel <= 2 && !(DEMO_ONLY && resultUp)) {
             int lgk = gLang; gLang = LANG_EN;   // 試合中のテロップは英語
-            const char *tl = TextFormat("%s  -  %s", TourName(tour.slam), TourRoundName(tour.round));
+            const char *tl = TextFormat("%s  -  %s", TourTitle(&tour), tour.qualOpp >= 0 ? TourRoundNameT(&tour, -1) : TourRoundNameT(&tour, tour.round));
             gLang = lgk;
             DrawText(tl, (int)fmaxf(520.0f, GetScreenWidth() / 2 - MeasureText(tl, 18) / 2), 8, 18, Fade(YELLOW, 0.85f));
         }
@@ -4591,7 +4650,7 @@ int main(void)
         EndDrawing();
         // リプレイ用に記録（試合中だけ。描いたままの姿勢で）
         if (mode == MODE_MATCH && app == APP_PLAY) {
-            RFrame f = { simDt, ball.pos, ball.active || ball.bounces > 0, P.pos, ai.pos, botControls ? bot.anim : P.anim, ai.anim, PersonaShirt(ai.persona), gYouPersona || CustomLookColor(CPL_SHIRT).a ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 } };
+            RFrame f = { simDt, ball.pos, ball.active || ball.bounces > 0, P.pos, ai.pos, botControls ? bot.anim : P.anim, ai.anim, PersonaShirt(ai.persona), YouShirt() };
             RecPush(&f);
         }
     }

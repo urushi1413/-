@@ -780,11 +780,11 @@ typedef struct {
     int    style;            // 難易度（0=REAL 1=CASUAL）
 } PlayLog;
 
-typedef enum { APP_TITLE, APP_PLAY, APP_PAUSE, APP_BRACKET } AppState;
+typedef enum { APP_TITLE, APP_PLAY, APP_PAUSE, APP_BRACKET, APP_SEASON } AppState;
 
 // 大会（グランドスラム）：16 人の勝ち抜き。ent[r][i] はラウンド r の i 番目の出場者（slot の番号）
-#define TOUR_SIZE   16
-#define TOUR_ROUNDS 4        // 4 回戦、準々決勝、準決勝、決勝
+#define TOUR_SIZE   32       // いちばん大きい組み合わせ（シーズンのグランドスラム・マスターズ）。グランドスラムだけのモードは 16 人
+#define TOUR_ROUNDS 5        // いちばん多いラウンドの数（32 人）
 #define SLAM_COUNT  4        // 全豪、全仏、ウィンブルドン、全米
 typedef struct {
     bool active, women, playerOut, champion;
@@ -800,8 +800,13 @@ typedef struct {
     int  ent[TOUR_ROUNDS + 1][TOUR_SIZE];        // ラウンドごとの出場者
     int  winner[TOUR_ROUNDS][TOUR_SIZE / 2];     // ラウンドごとの試合の勝者（出場者の番号。-1 = まだ）
     char score[TOUR_ROUNDS][TOUR_SIZE / 2][40];  // 試合のスコア（勝者から見た）
-    int  round;              // 今のラウンド（0 4 回戦 … 3 決勝、4 終わり）
+    int  round;              // 今のラウンド（0 = 1 回戦 … rounds-1 = 決勝、rounds = 終わり）
     int  outRound;           // 負けたラウンド
+    int  size, rounds;       // 出場人数（8 / 16 / 32）とラウンドの数
+    int  event;              // シーズンの大会の番号（-1 = グランドスラムだけのモード）
+    int  pool[TOUR_SIZE];    // シーズン：出場者の選手表の番号（-1 = 自分）
+    int  qualOpp;            // シーズン：予選の相手（選手表の番号。-1 = 予選なし・済み）
+    bool retired;            // 自分がけがで棄権した
 } Tournament;
 extern bool gAllWhite;       // ウィンブルドン：みんな白い服
 Color PersonaShirt(int persona);   // シャツの色（ウィンブルドンは白）
@@ -852,6 +857,59 @@ bool TourRevealActive(void);
 void TourRevealSkip(void);
 const char *TourName(int slam);
 const char *TourRoundName(int round);
+const char *TourTitle(const Tournament *t);            // 大会の名前（シーズンの大会・グランドスラム）
+const char *TourRoundNameT(const Tournament *t, int round);
+float TourBoostT(const Tournament *t);                 // 今のラウンドの相手の強さの上乗せ（決勝がいちばん上）
+void TourStartDraw(Tournament *t, bool women, int size, int surface, int setsToWin, const int *poolIdx, const int *persona, int n, int nSeeds, int youAt);
+void TourSimRest(Tournament *t);                       // 自分がいない残りの試合をすべて決める
+// ---- シーズン（season.c）：1 年・21 大会。ランキング・予選・疲れ・けが ----
+#define SEASON_EVENTS 21
+#define SEASON_POOL   48     // ツアーの選手の数（自分・選手たち・架空の選手）
+enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_WON = 20, SR_ROUND0 = 0 };
+typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; } SeasonPlayer;
+typedef struct {
+    bool active, women, finished;
+    int  lengthMode;         // 試合の長さ：0 現実、1 1 セット、2 タイブレーク
+    int  week;               // 次の大会（0〜20。21 = 終わり）
+    int  youPersona;
+    int  n;
+    SeasonPlayer pl[SEASON_POOL];   // 0 番が自分
+    signed char myRes[SEASON_EVENTS];   // 自分の結果（SR_*。0〜4 = そのラウンドで負け）
+    short myPts[SEASON_EVENTS];
+    float fatigue;           // 0〜100
+    int  injuryLeft;         // けが：あと何大会休むか
+    int  titles, slams;
+} Season;
+extern Season gSeason;
+extern float gFatigueK;      // 今の試合の疲れの効き（0〜1）
+void SeasonNew(bool women, int lengthMode);
+bool SeasonLoad(void);
+void SeasonSave(void);
+bool SeasonSaveExists(void);
+void SeasonDelete(void);
+const char *SeasonPlayerName(int pi);
+float SeasonPlayerStr(int pi, int surface);
+int  SeasonPlayerPersona(int pi);
+const char *SeasonEventName(int ev);
+const char *SeasonEventCourt(int ev);
+const char *SeasonEventPlace(int ev);
+int  SeasonEventTier(int ev);
+int  SeasonEventSurface(int ev);
+int  SeasonSetsToWin(int ev);
+int  SeasonPointsForResult(const Tournament *t);
+int  SeasonEntryStatus(int ev);
+bool SeasonEnter(Tournament *t);
+void SeasonSkip(void);
+void SeasonFinishEvent(Tournament *t);
+void SeasonAfterMatch(bool won, int pointsPlayed, int ev);
+float SeasonFatigueK(void);
+bool SeasonInjuryRoll(void);
+void SeasonInjured(void);
+int  SeasonScreen(int W, int H, float time);
+int  SeasonRank(int pi);
+int  SeasonYou(void);
+int  SeasonTotal(int pi);
+float TourPersonaStrength(int p, int surf);
 
 typedef enum { MODE_MATCH, MODE_RALLY, MODE_RETURN, MODE_SERVE, MODE_COUNT } PracticeMode;
 
@@ -907,9 +965,12 @@ extern const Persona PERSONAS[PERSONA_COUNT];
 #define CP_POINTS 30        // 配れる点数の合計（全部 5 で 30）
 enum { CP_TYPE_BASE, CP_TYPE_TOP, CP_TYPE_SLICE, CP_TYPE_RISE, CP_TYPE_NET, CP_TYPE_COUNT };   // 型：ベースライン・トップスピン・スライス・ライジング・ネット
 enum { CPL_SKIN, CPL_HAIR, CPL_SHIRT, CPL_SHORTS, CPL_SHOES, CPL_COUNT };   // 見た目（色）の項目
-typedef struct { int lv[CP_STATS]; int heightCm; int type; bool lefty, oneHanded; int look[CPL_COUNT]; } CustomPlayer;
+typedef struct { int lv[CP_STATS]; int heightCm; int type; bool lefty, oneHanded; int look[CPL_COUNT]; int xp, bonus; } CustomPlayer;   // xp・bonus：育成（シーズンの試合で増える能力の点数）
+int  CpPointsMax(void);   // 割り振れる点数（30 ＋ 育成の分。最大 45）
+void CustomAddXp(int xp);
 int CustomLookCount(int item);
-Color CustomLookColor(int item);   // a == 0 なら標準
+Color CustomLookColor(int item);
+Color YouShirt(void);   // 自分のシャツの色   // a == 0 なら標準
 const char *CustomLookName(int item);
 extern CustomPlayer gCustom;
 extern Persona gCustomPersona;     // gCustom から作った癖（CustomRebuild）

@@ -31,6 +31,19 @@ static const char *QUAL_WOMEN[] = { "Anna Kowalik", "Lea Fournier", "Mia Lindgre
 static struct { bool on; int n; int r[TOUR_SIZE], m[TOUR_SIZE]; double t0; } gRev;
 const char *TourName(int slam) { return SLAM_NAME[((slam % SLAM_COUNT) + SLAM_COUNT) % SLAM_COUNT]; }
 int TourSlamSurface(int slam) { return SLAM_SURF[((slam % SLAM_COUNT) + SLAM_COUNT) % SLAM_COUNT]; }
+const char *TourTitle(const Tournament *t) { return t->event >= 0 ? SeasonEventName(t->event) : TourName(t->slam); }
+// ラウンドの名前：決勝から数える（32 人：1 回戦・2 回戦・準々決勝・準決勝・決勝、16 人：1 回戦・準々決勝…、8 人：準々決勝…）
+const char *TourRoundNameT(const Tournament *t, int round)
+{
+    if (t->event < 0) return TourRoundName(round);
+    if (round < 0) return TR("QUALIFYING", "予選");
+    int left = t->rounds - round;
+    if (left == 1) return TR("FINAL", "決勝");
+    if (left == 2) return TR("SEMIFINAL", "準決勝");
+    if (left == 3) return TR("QUARTERFINAL", "準々決勝");
+    if (round == 0) return TR("FIRST ROUND", "1 回戦");
+    return TR("SECOND ROUND", "2 回戦");
+}
 const char *TourRoundName(int round)
 {
     if (gLang == LANG_JA) return round == 0 ? "4 回戦" : round == 1 ? "準々決勝" : round == 2 ? "準決勝" : round == 3 ? "決勝" : "";
@@ -40,13 +53,16 @@ const char *TourEntrantName(const Tournament *t, int e)
 {
     if (e < 0) return "";
     if (t->slot[e] < 0) return YouName();
+    if (t->event >= 0) return SeasonPlayerName(t->pool[e]);
     if (t->slot[e] == 0) return t->women ? QUAL_WOMEN[t->qual[e]] : QUAL_MEN[t->qual[e]];
     return PERSONAS[t->slot[e]].name;
 }
+float TourPersonaStrength(int p, int surf) { return TOUR_STR[((p % PERSONA_COUNT) + PERSONA_COUNT) % PERSONA_COUNT][surf % 3]; }
 static float EntrantStr(const Tournament *t, int e)
 {
     int p = t->slot[e];
     if (p < 0) return 50.0f;
+    if (t->event >= 0) return SeasonPlayerStr(t->pool[e], t->surface);
     if (p == 0) return t->qstr[e];
     return TOUR_STR[p][t->surface];
 }
@@ -54,7 +70,8 @@ static float EntrantStr(const Tournament *t, int e)
 static float RankStr(int p) { return (TOUR_STR[p][0] + TOUR_STR[p][1] + TOUR_STR[p][2]) / 3.0f; }
 
 // 大会のラウンドごとの相手の強さの上乗せ（4 回戦・準々決勝・準決勝・決勝）。1 回戦はやさしめ、決勝は一段上へ
-float TourBoost(int round) { static const float B[TOUR_ROUNDS] = { -0.5f, -0.2f, 0.15f, 0.35f }; return B[round < 0 ? 0 : round >= TOUR_ROUNDS ? TOUR_ROUNDS - 1 : round]; }
+float TourBoostT(const Tournament *t) { return TourBoost(4 - (t->rounds - t->round)); }   // 決勝から数えて同じ上乗せ（決勝 = 最後の値）
+float TourBoost(int round) { static const float B[4] = { -0.5f, -0.2f, 0.15f, 0.35f }; return B[round < 0 ? 0 : round > 3 ? 3 : round]; }
 
 void TourStart(Tournament *t, bool women, int slam, int setsToWin)
 {
@@ -64,6 +81,9 @@ void TourStart(Tournament *t, bool women, int slam, int setsToWin)
     gRev.on = false;
     if (season) { t->season = true; t->seasonTitles = titles; memcpy(t->seasonWon, won, sizeof(won)); }
     t->active = true; t->women = women; t->slam = slam; t->surface = TourSlamSurface(slam); t->setsToWin = setsToWin;
+    t->size = 16; t->rounds = 4; t->event = -1; t->qualOpp = -1;
+    #undef TOUR_SIZE
+    #define TOUR_SIZE 16   // グランドスラムだけのモードは 16 人
     // 出る選手：そのツアーの選手を全員（強い順に並べる）
     int pool[TOUR_SIZE], np = 0;
     for (int i = 0; i < TourPersonaCount(women) && np < TOUR_SIZE - 1; i++)
@@ -96,6 +116,34 @@ void TourStart(Tournament *t, bool women, int slam, int setsToWin)
         if (rest[i] == 0) { t->qual[e] = qorder[qi++ % nq]; t->qstr[e] = RandRange(44.0f, 56.0f); }
     }
     for (int i = 0; i < TOUR_SIZE; i++) t->ent[0][i] = i;
+    for (int r = 0; r < 4; r++) for (int m = 0; m < TOUR_SIZE / 2; m++) t->winner[r][m] = -1;
+    #undef TOUR_SIZE
+    #define TOUR_SIZE 32
+}
+
+// シーズン：出場者（強い順）を組み合わせ表に入れる。シードは決まった位置、ほかはくじ。youAt：自分の順番（-1 = 出ない）
+void TourStartDraw(Tournament *t, bool women, int size, int surface, int setsToWin, const int *poolIdx, const int *persona, int n, int nSeeds, int youAt)
+{
+    memset(t, 0, sizeof(*t));
+    gRev.on = false;
+    t->active = true; t->women = women; t->slam = 0; t->surface = surface; t->setsToWin = setsToWin;
+    t->size = size; t->rounds = size == 32 ? 5 : size == 16 ? 4 : 3; t->event = -1; t->qualOpp = -1;
+    for (int i = 0; i < size; i++) { t->slot[i] = -2; t->pool[i] = -1; }
+    // シードの位置（0 始まり）：1 は一番上、2 は一番下、3・4 は四分の一の境目、5〜8 は八分の一の境目（くじ）
+    int pos[8] = { 0, size - 1 }, np = 2;
+    if (size >= 16) { int a = size / 4, b = size - 1 - size / 4; if (size == 16) { a = 4; b = 11; } if (GetRandomValue(0, 1)) { int x = a; a = b; b = x; } pos[np++] = a; pos[np++] = b; }
+    if (size >= 32) { int q[4] = { 7, 15, 16, 24 }; for (int i = 3; i > 0; i--) { int j = GetRandomValue(0, i); int x = q[i]; q[i] = q[j]; q[j] = x; } for (int i = 0; i < 4; i++) pos[np++] = q[i]; }
+    if (nSeeds > np) nSeeds = np;
+    if (nSeeds > n) nSeeds = n;
+    for (int s2 = 0; s2 < nSeeds; s2++) { int e = pos[s2]; t->slot[e] = persona[s2]; t->pool[e] = poolIdx[s2]; t->seed[e] = s2 + 1; }
+    int freeS[TOUR_SIZE], nf = 0;
+    for (int i = 0; i < size; i++) if (t->slot[i] == -2) freeS[nf++] = i;
+    for (int i = nf - 1; i > 0; i--) { int j = GetRandomValue(0, i); int x = freeS[i]; freeS[i] = freeS[j]; freeS[j] = x; }
+    int k = 0;
+    for (int s2 = nSeeds; s2 < n && k < nf; s2++, k++) { int e = freeS[k]; t->slot[e] = persona[s2]; t->pool[e] = poolIdx[s2]; }
+    (void)youAt;
+    for (int i = 0; i < size; i++) if (t->slot[i] == -2) { t->slot[i] = 0; t->pool[i] = -2; }   // 足りない枠（ないはず）
+    for (int i = 0; i < size; i++) t->ent[0][i] = i;
     for (int r = 0; r < TOUR_ROUNDS; r++) for (int m = 0; m < TOUR_SIZE / 2; m++) t->winner[r][m] = -1;
 }
 
@@ -117,8 +165,8 @@ bool TourNextSlam(Tournament *t)
 // 自分の今の試合の相手（選手の番号。0 = 予選上がり）。もう試合がなければ -1
 static int OpponentEntrant(const Tournament *t)
 {
-    if (!t->active || t->playerOut || t->champion || t->round >= TOUR_ROUNDS) return -1;
-    int n = TOUR_SIZE >> t->round;
+    if (!t->active || t->playerOut || t->champion || t->round >= t->rounds) return -1;
+    int n = t->size >> t->round;
     for (int i = 0; i < n; i++) {
         int e = t->ent[t->round][i];
         if (t->slot[e] < 0) return t->ent[t->round][i ^ 1];
@@ -127,11 +175,13 @@ static int OpponentEntrant(const Tournament *t)
 }
 int TourOpponent(const Tournament *t)
 {
+    if (t->active && t->qualOpp >= 0) return SeasonPlayerPersona(t->qualOpp);   // シーズンの予選
     int e = OpponentEntrant(t);
     return e < 0 ? -1 : t->slot[e];
 }
 const char *TourOpponentName(const Tournament *t)
 {
+    if (t->active && t->qualOpp >= 0) return SeasonPlayerName(t->qualOpp);
     int e = OpponentEntrant(t);
     return e < 0 ? "" : TourEntrantName(t, e);
 }
@@ -163,8 +213,16 @@ static int SimMatch(const Tournament *t, int ea, int eb, char *score, int n)
 // 自分の試合が終わった：結果を記録して、同じラウンドのほかの試合を決め、次のラウンドへ
 void TourRecordPlayerMatch(Tournament *t, bool playerWon, const Score *s)
 {
-    if (!t->active || t->round >= TOUR_ROUNDS) return;
-    int r = t->round, n = TOUR_SIZE >> r;
+    if (!t->active || t->round >= t->rounds) return;
+    if (t->qualOpp >= 0) {   // シーズンの予選：勝てば本戦（予選上がりの枠へ）、負ければ大会はここまで
+        int me = -1;
+        for (int i = 0; i < t->size; i++) if (t->slot[i] < 0) me = i;
+        if (!playerWon && me >= 0) { t->slot[me] = SeasonPlayerPersona(t->qualOpp); t->pool[me] = t->qualOpp; }   // 予選の相手が本戦へ
+        t->qualOpp = -1;
+        if (!playerWon) { t->playerOut = true; t->outRound = -1; TourSimRest(t); }
+        return;
+    }
+    int r = t->round, n = t->size >> r;
     for (int m = 0; m < n / 2; m++) {
         int ea = t->ent[r][2 * m], eb = t->ent[r][2 * m + 1];
         bool mine = t->slot[ea] < 0 || t->slot[eb] < 0;
@@ -180,23 +238,31 @@ void TourRecordPlayerMatch(Tournament *t, bool playerWon, const Score *s)
     if (!playerWon) {
         t->playerOut = true;
         // 残りのラウンドも決めて、優勝者まで出す
-        for (int rr = r + 1; rr < TOUR_ROUNDS; rr++) {
-            int nn = TOUR_SIZE >> rr;
-            for (int m = 0; m < nn / 2; m++) {
-                t->winner[rr][m] = SimMatch(t, t->ent[rr][2 * m], t->ent[rr][2 * m + 1], t->score[rr][m], sizeof(t->score[rr][m]));
-                t->ent[rr + 1][m] = t->winner[rr][m];
-            }
-        }
-        t->round = TOUR_ROUNDS;
         t->outRound = r;
+        t->round = r + 1;
+        TourSimRest(t);
         return;
     }
-    if (r == TOUR_ROUNDS - 1) {
-        t->champion = true; t->round = TOUR_ROUNDS;
+    if (r == t->rounds - 1) {
+        t->champion = true; t->round = t->rounds;
         if (t->season && !t->seasonWon[t->slam]) { t->seasonWon[t->slam] = true; t->seasonTitles++; }
         return;
     }
     t->round++;
+}
+
+// 自分がいない残りの試合（今のラウンドから決勝まで）をすべて決める
+void TourSimRest(Tournament *t)
+{
+    for (int rr = t->round; rr < t->rounds; rr++) {
+        int nn = t->size >> rr;
+        for (int m = 0; m < nn / 2; m++) {
+            if (t->winner[rr][m] >= 0) continue;
+            t->winner[rr][m] = SimMatch(t, t->ent[rr][2 * m], t->ent[rr][2 * m + 1], t->score[rr][m], sizeof(t->score[rr][m]));
+            t->ent[rr + 1][m] = t->winner[rr][m];
+        }
+    }
+    t->round = t->rounds;
 }
 
 // 組み合わせ表
@@ -227,8 +293,8 @@ static float StepLen(int r) { return r >= 2 ? 1.25f : 0.95f; }   // 準決勝と
 void TourBeginReveal(const Tournament *t, int fromRound)
 {
     gRev.n = 0;
-    for (int r = fromRound; r < TOUR_ROUNDS; r++) {
-        int n = TOUR_SIZE >> r;
+    for (int r = fromRound; r < t->rounds; r++) {
+        int n = t->size >> r;
         int mine = -1;
         for (int m = 0; m < n / 2; m++) if (t->slot[t->ent[r][2 * m]] < 0 || t->slot[t->ent[r][2 * m + 1]] < 0) mine = m;
         if (mine >= 0 && t->winner[r][mine] >= 0) { gRev.r[gRev.n] = r; gRev.m[gRev.n++] = mine; }   // 自分の試合を最初に
@@ -266,6 +332,15 @@ static Color MixColor(Color a, Color b, float k)
 const char *TourEndMessage(const Tournament *t)
 {
     const char *msg;
+    if (t->event >= 0) {   // シーズンの大会
+        int pts = SeasonPointsForResult(t);
+        if (t->champion) msg = TextFormat(TR("CHAMPION!  +%d points   Enter: calendar", "優勝！  +%d ポイント   Enter：予定表へ"), pts);
+        else if (t->playerOut && t->retired) msg = TextFormat(TR("Retired injured (%s).  +%d points   Enter: calendar", "けがで棄権（%s）  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
+        else if (t->playerOut) msg = TextFormat(TR("You lost in the %s.  +%d points   Enter: calendar", "%sで負けた  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
+        else if (t->qualOpp >= 0) msg = TextFormat(TR("Qualifying: vs %s   -   Enter: play", "予選：対 %s   -   Enter：試合開始"), TourOpponentName(t));
+        else msg = TextFormat(TR("Next: %s vs %s   -   Enter: play", "次：%s  対 %s   -   Enter：試合開始"), TourRoundNameT(t, t->round), TourOpponentName(t));
+        return msg;
+    }
     if (t->champion) {
         if (t->season && t->slam < SLAM_COUNT - 1) msg = TextFormat(TR("CHAMPION!   Enter: next slam (%s)", "優勝！   Enter：次の大会（%s）"), SLAM_NAME[t->slam + 1]);
         else if (t->season && t->seasonTitles == SLAM_COUNT) msg = TR("CALENDAR GRAND SLAM!!   Enter: back to title", "年間グランドスラム達成！！   Enter：タイトルに戻る");
@@ -288,15 +363,17 @@ const char *TourEndMessage(const Tournament *t)
 
 void TourDraw(const Tournament *t, int W, int H, float time)
 {
-    ClearBackground(SlamColor(t->slam));
-    Color accent = t->slam == 2 ? (Color){ 200, 170, 230, 255 } : YELLOW;   // ウィンブルドンは紫
-    const char *title = TourName(t->slam);
-    DrawText(title, W / 2 - MeasureText(title, 44) / 2, 18, 44, accent);
-    const char *sub = TextFormat("%s  -  %s  -  %s", SLAM_PLACE[t->slam], t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"),
-                                 t->surface == SURF_CLAY ? TR("CLAY", "クレー") : t->surface == SURF_GRASS ? TR("GRASS (all white)", "芝（服は白だけ）") : TR("HARD", "ハード"));
-    DrawText(sub, W / 2 - MeasureText(sub, 18) / 2, 66, 18, LIGHTGRAY);
+    bool ev = t->event >= 0;
+    ClearBackground(ev ? (t->surface == SURF_CLAY ? SlamColor(1) : t->surface == SURF_GRASS ? SlamColor(2) : SlamColor(0)) : SlamColor(t->slam));
+    Color accent = (ev ? t->surface == SURF_GRASS && SeasonEventTier(t->event) == 0 : t->slam == 2) ? (Color){ 200, 170, 230, 255 } : YELLOW;   // ウィンブルドンは紫
+    const char *title = TourTitle(t);
+    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 18, 44, accent);
+    const char *surfName = t->surface == SURF_CLAY ? TR("CLAY", "クレー") : t->surface == SURF_GRASS ? (gAllWhite ? TR("GRASS (all white)", "芝（服は白だけ）") : TR("GRASS", "芝")) : TR("HARD", "ハード");
+    const char *sub = ev ? TextFormat("%s  -  %s  -  %s  -  %s", SeasonEventPlace(t->event), SeasonEventCourt(t->event), t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"), surfName)
+                         : TextFormat("%s  -  %s  -  %s", SLAM_PLACE[t->slam], t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"), surfName);
+    UiDrawText(sub, W / 2 - UiMeasureText(sub, 18) / 2, 66, 18, LIGHTGRAY);
     // シーズン：4 大会の結果
-    if (t->season) {
+    if (t->season && !ev) {
         int x = W / 2 - 2 * 150;
         for (int k = 0; k < SLAM_COUNT; k++) {
             Color c = t->seasonWon[k] ? (Color){ 235, 190, 60, 255 } : k == t->slam ? RAYWHITE : k < t->slam ? GRAY : (Color){ 120, 130, 140, 255 };
@@ -306,16 +383,17 @@ void TourDraw(const Tournament *t, int W, int H, float time)
     }
     bool revealing = TourRevealActive();
     // 列：4 回戦 / 準々決勝 / 準決勝 / 決勝 / 優勝
-    int cols = TOUR_ROUNDS + 1;
-    int colW = (W - 60) / cols, top = 140, h = H - top - 100;
+    int cols = t->rounds + 1;
+    int colW = (W - 60) / cols, top = t->size >= 32 ? 118 : 140, h = H - top - (t->size >= 32 ? 76 : 100);
     #define BOX_X(r)     (30 + (r) * colW)
-    #define BOX_Y(r, i)  (top + ((float)h / (TOUR_SIZE >> (r))) * ((i) + 0.5f))
-    #define BOX_H(r)     ((int)fminf(30.0f, (float)h / (TOUR_SIZE >> (r)) - 4.0f))
+    #define BOX_Y(r, i)  (top + ((float)h / (t->size >> (r))) * ((i) + 0.5f))
+    #define BOX_H(r)     ((int)fminf(30.0f, (float)h / (t->size >> (r)) - ((t->size >> (r)) >= 32 ? 2.0f : ((r) > 0 && (t->size >> (r)) >= 16) ? 15.0f : 4.0f)))   // スコアを下に書く列は、その分あける
+    #define BOX_FS(bh)   ((bh) >= 24 ? 16 : (bh) >= 16 ? 14 : 12)
     // 名前（シード・予選上がりの印つき）
-    #define ENT_NAME(e)  (t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : t->slot[e] == 0 ? TextFormat("(Q) %s", TourEntrantName(t, e)) : TourEntrantName(t, e))
+    #define ENT_NAME(e)  (t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : (t->slot[e] == 0 && t->event < 0) ? TextFormat("(Q) %s", TourEntrantName(t, e)) : TourEntrantName(t, e))
     // 勝ち上がりの線（勝者が決まって見せ終わった線は明るく）
-    for (int r = 0; r < TOUR_ROUNDS; r++) {
-        int n = TOUR_SIZE >> r;
+    for (int r = 0; r < t->rounds; r++) {
+        int n = t->size >> r;
         for (int m = 0; m < n / 2; m++) {
             float ya = BOX_Y(r, 2 * m), yb = BOX_Y(r, 2 * m + 1), yn = BOX_Y(r + 1, m);
             int xr = BOX_X(r) + colW - 16, xm = BOX_X(r) + colW - 8, xn = BOX_X(r + 1);
@@ -334,18 +412,18 @@ void TourDraw(const Tournament *t, int W, int H, float time)
             }
         }
     }
-    for (int r = 0; r <= TOUR_ROUNDS; r++) {
-        int n = TOUR_SIZE >> r, x = BOX_X(r);
-        const char *rn = r < TOUR_ROUNDS ? TourRoundName(r) : TR("CHAMPION", "優勝");
-        DrawText(rn, x + 4, top - 22, 16, (r == t->round && !t->playerOut && !t->champion && !revealing) ? accent : LIGHTGRAY);
+    for (int r = 0; r <= t->rounds; r++) {
+        int n = t->size >> r, x = BOX_X(r);
+        const char *rn = r < t->rounds ? TourRoundNameT(t, r) : TR("CHAMPION", "優勝");
+        UiDrawText(rn, x + 4, top - 22, 16, (r == t->round && !t->playerOut && !t->champion && !revealing) ? accent : LIGHTGRAY);
         int bh = BOX_H(r);
-        int fs = bh >= 24 ? 16 : 14;
+        int fs = BOX_FS(bh);
         for (int i = 0; i < n; i++) {
             float y = BOX_Y(r, i);
             int e = t->ent[r][i];
             float inPh = r > 0 ? RevPhase(r - 1, i) : 2.0f;   // この枠に入る勝者を見せている途中か
             if (r > 0 && (t->winner[r - 1][i] < 0 || inPh < 0.75f)) e = -1;   // まだ決まっていない（見せていない）
-            float myPh = r < TOUR_ROUNDS ? RevPhase(r, i / 2) : 2.0f;     // この枠の人の試合
+            float myPh = r < t->rounds ? RevPhase(r, i / 2) : 2.0f;     // この枠の人の試合
             bool active = myPh >= 0.0f && myPh < 1.0f;
             Color box = (e >= 0 && t->slot[e] < 0) ? (Color){ 60, 110, 200, 255 } : (Color){ 30, 35, 45, 255 };
             DrawRectangle(x, (int)y - bh / 2, colW - 16, bh, Fade(box, 0.9f));
@@ -354,11 +432,11 @@ void TourDraw(const Tournament *t, int W, int H, float time)
                 DrawRectangleLinesEx((Rectangle){ (float)x - 1, y - bh / 2 - 1, (float)colW - 14, (float)bh + 2 }, 2.0f, Fade(accent, 0.5f + 0.5f * pulse * (1.0f - Clamp01((myPh - 0.4f) * 3.0f))));
             }
             if (e >= 0) {
-                bool decided = r < TOUR_ROUNDS && t->winner[r][i / 2] >= 0 && myPh >= 0.4f;
+                bool decided = r < t->rounds && t->winner[r][i / 2] >= 0 && myPh >= 0.4f;
                 bool lost = decided && t->winner[r][i / 2] != e;
                 Color nc = lost ? GRAY : RAYWHITE;
                 if (lost && myPh < 1.0f) nc = MixColor(RAYWHITE, GRAY, Ease((myPh - 0.4f) / 0.2f));
-                if (r == TOUR_ROUNDS && inPh < 1.0f) nc = accent;   // 優勝者の登場
+                if (r == t->rounds && inPh < 1.0f) nc = accent;   // 優勝者の登場
                 DrawText(ENT_NAME(e), x + 6, (int)y - fs / 2, fs, nc);
                 if (lost) DrawLine(x + 6, (int)y, x + 6 + (int)(MeasureText(ENT_NAME(e), fs) * (myPh >= 1.0f ? 1.0f : Ease((myPh - 0.4f) / 0.25f))), (int)y, Fade(GRAY, 0.8f));   // 負けた人に線
             }
@@ -377,7 +455,7 @@ void TourDraw(const Tournament *t, int W, int H, float time)
             int from = t->ent[r][2 * m] == w ? 2 * m : 2 * m + 1;
             float k = Ease((ph - 0.4f) / 0.35f);
             float x0 = (float)BOX_X(r), y0 = BOX_Y(r, from), x1 = (float)BOX_X(r + 1), y1 = BOX_Y(r + 1, m);
-            int fs = BOX_H(r + 1) >= 24 ? 16 : 14;
+            int fs = BOX_FS(BOX_H(r + 1));
             Vector2 p = { x0 + (x1 - x0) * k + 6, y0 + (y1 - y0) * k - fs / 2 - 10.0f * sinf(PI * k) };
             DrawText(ENT_NAME(w), (int)p.x, (int)p.y, fs, accent);
         }
@@ -385,6 +463,7 @@ void TourDraw(const Tournament *t, int W, int H, float time)
     #undef BOX_Y
     #undef BOX_H
     #undef ENT_NAME
+    #undef BOX_FS
     if (revealing) {
         const char *sk = TR("Results coming in...   Enter: skip", "ほかの試合の結果   Enter：飛ばす");
         DrawText(sk, W / 2 - MeasureText(sk, 22) / 2, H - 56, 22, LIGHTGRAY);
