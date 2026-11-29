@@ -6,6 +6,18 @@
 #include <emscripten.h>   // ブラウザ版：窓の大きさ、マウスの固定
 #endif
 
+// 製品版のページ（itch.io）。体験版のタイトルの「製品版を見る」から開く
+#define FULL_GAME_URL "https://yuweringo.itch.io/sweetspot"
+static void OpenFullGamePage(void)
+{
+#ifdef __EMSCRIPTEN__
+    // ブラウザは、クリック・タップの直後でないと新しいタブを開かせない。ここ（次の描画のとき）で開ければ開き、
+    //   止められたときは、指・マウスを離した瞬間（まだクリックの続きとして扱われる）にもう一度開く（shell_mobile.html の openPending）
+    EM_ASM({ var u = UTF8ToString($0); var w = null; try { w = window.open(u, '_blank'); if (w) w.opener = null; } catch (e) {} if (!w) window.openPending = u; }, FULL_GAME_URL);
+#else
+    OpenURL(FULL_GAME_URL);
+#endif
+}
 static const char *MODE_NAMES[MODE_COUNT] = { "MATCH", "RALLY", "RETURN", "SERVE" };   // 記録用（英語のまま）
 static const char *ModeName(int m)   // 表示用
 {
@@ -49,9 +61,10 @@ static const Vector2 TARGETS[] = { { -3.0f, -10.2f }, { 3.0f, -10.2f }, { 0.0f, 
 static int NextTarget(int cur) { int t = GetRandomValue(0, N_TARGETS - 2); return t >= cur ? t + 1 : t; }   // 同じ所が 2 回続かない
 
 // 記録の「新記録！」の知らせ。前の記録が 0（初めての記録）なら出さない（最初の 1 球ごとに出るとうるさい）
+static bool gRecordToast = false;   // 設定「記録の知らせ」：新記録のたびに出す（初めは出さない。試合中の文字を減らす）
 static void NewRecordToast(char *toast, int n, float *toastT, float old, const char *what, const char *value)
 {
-    if (old <= 0.0f) return;
+    if (old <= 0.0f || !gRecordToast) return;
     snprintf(toast, n, TR("NEW RECORD!  %s  %s", "新記録！  %s  %s"), what, value); *toastT = 2.5f; SfxOoh(0.5f);
 }
 
@@ -201,14 +214,15 @@ static bool DefensiveVoice(const Contact *c, ShotType t, float distFromNet, floa
 }
 
 // 設定の保存（sweetspot_settings.txt）：メニューで変えた設定を次に起動したときも使う
-typedef struct { int sets, women, you, opp, level, style, court, assist, feed, lanes, cam, hud, guides; float sens, vol; int lang, tod, wx, look, slide, bounce, ruleNet, ruleBody, hintReal, feedback, tempo, shake, bodyModel, modelOutline; } Settings;
+typedef struct { int sets, women, you, opp, level, style, court, assist, feed, lanes, cam, hud, guides; float sens, vol; int lang, tod, wx, look, slide, bounce, ruleNet, ruleBody, hintReal, feedback, tempo, shake, bodyModel, modelOutline, records; } Settings;
 static const char *SETTINGS_FILE = "sweetspot_settings.txt";
 static void SaveSettingsFile(const Settings *s)
 {
     FILE *f = fopen(SETTINGS_FILE, "w");
     if (!f) return;
     fprintf(f, "hint_real=%d\n", s->hintReal);
-    fprintf(f, "feedback=%d\n", s->feedback);
+    fprintf(f, "shot_feedback=%d\n", s->feedback);   // 0 なし・1 かんたん（目盛り）・2 詳しく（前の "feedback" は 0 かんたん・1 詳しくで、読まない）
+    fprintf(f, "record_toast=%d\n", s->records);
     fprintf(f, "tempo=%d\n", s->tempo);
     fprintf(f, "hit_shake=%d\n", s->shake);
     fprintf(f, "body_model=%d\n", s->bodyModel);
@@ -256,7 +270,8 @@ static bool LoadSettingsFile(Settings *s)
         else if (!strcmp(key, "body_model")) s->bodyModel = iv;
         else if (!strcmp(key, "hit_shake")) s->shake = iv;
         else if (!strcmp(key, "tempo")) s->tempo = iv;
-        else if (!strcmp(key, "feedback")) s->feedback = iv;
+        else if (!strcmp(key, "shot_feedback")) s->feedback = iv;
+        else if (!strcmp(key, "record_toast")) s->records = iv;
         else if (!strcmp(key, "hint_real")) s->hintReal = iv;
         else if (!strcmp(key, "rule_net_touch")) s->ruleNet = iv;
         else if (!strcmp(key, "rule_body_shot")) s->ruleBody = iv;
@@ -298,7 +313,7 @@ static const char *ControlsLine(void)
 static const char *PersonaBlurb(int p)
 {
     static const char *EN[PERSONA_COUNT] = {
-        "No special traits. A solid all-round player.",
+        "Your own player. Set the abilities and style in \"Create your player\".",
         PN("Elegant all-court genius. One-handed backhand, great slice and volleys. Loves grass.", "All-court player. One-handed backhand, good slice and volleys. Likes fast courts."),
         PN("The best defender and returner. Rubber-band sliding, ice cold on big points.", "Strong defender and returner. Slides well and stays calm on big points."),
         PN("Left-handed. Huge topspin forehand. King of clay, never gives up. Total emotional control: never smashes a racket.", "Left-handed. Heavy topspin forehand. Strong on clay and never gives up. Keeps his emotions in check: never smashes a racket."),
@@ -317,7 +332,7 @@ static const char *PersonaBlurb(int p)
         PN("Slice backhand and volleys. Varied and clever. Loves grass.", "Slice backhand and volleys. Varied and clever. Likes fast courts."),
     };
     static const char *JA[PERSONA_COUNT] = {
-        "癖のない、バランスのいい選手。",
+        "自分で作った選手。「自分の選手を作る」で能力と型を決められる。",
         PN("優雅なオールラウンダー。片手バック、キレのあるスライスとボレー。芝が得意。", "オールラウンダー。片手バック、スライスとボレーがうまい。速いコートが得意。"),
         PN("守備とリターンが一番。よく滑って拾い、大事なポイントに一番強い。", "守備とリターンがうまい。よく滑って拾い、大事なポイントで落ち着いている。"),
         PN("左利き。強烈なトップスピンのフォア。クレーの王者で、最後まであきらめない。感情をコントロールでき、ラケットを壊さない。", "左利き。回転の強いフォア。クレーに強く、最後まであきらめない。感情をコントロールでき、ラケットを壊さない。"),
@@ -364,7 +379,7 @@ static void PersonaRadar(int p, float out[RADAR_N])
         ready = true;
     }
     float v[RADAR_N]; RAW(p, v);
-    for (int a = 0; a < RADAR_N; a++) out[a] = p == 0 ? 6.0f : 3.0f + 7.0f * (hi[a] > lo[a] ? (v[a] - lo[a]) / (hi[a] - lo[a]) : 0.5f);   // 癖なしは真ん中
+    for (int a = 0; a < RADAR_N; a++) out[a] = p == 0 ? (float)gCustom.lv[a] : 3.0f + 7.0f * (hi[a] > lo[a] ? (v[a] - lo[a]) / (hi[a] - lo[a]) : 0.5f);   // 0 は自分の選手（作った能力）
     #undef RAW
 }
 static void DrawRadar(float cx, float cy, float r, const float val[RADAR_N], Color col)
@@ -611,7 +626,7 @@ static void DrawCeremony(const Tournament *t, int youP, Color youShirt, float tm
     const char *ch = TR("CHAMPION", "優勝");
     DrawText(ch, W / 2 - MeasureText(ch, 72) / 2 + 4, 34 + 4, 72, Fade(BLACK, 0.5f));
     DrawText(ch, W / 2 - MeasureText(ch, 72) / 2, 34, 72, (Color){ 255, 215, 70, 255 });
-    const char *nm = TextFormat("%s  -  %s  -  %s", TourName(t->slam), t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"),
+    const char *nm = TextFormat("%s  -  %s  -  %s", TourTitle(t), t->women ? TR("WOMEN'S SINGLES", "女子シングルス") : TR("MEN'S SINGLES", "男子シングルス"),
                                 youP ? PERSONAS[youP].name : YouName());
     DrawText(nm, W / 2 - MeasureText(nm, 24) / 2, 118, 24, RAYWHITE);
     const char *msg = TourEndMessage(t);
@@ -667,9 +682,15 @@ static float AiServePrep(Opponent *ai, int serveNo)
     return wait;
 }
 
+#ifdef WEB_AUTO
+int gMobileUI = 0;   // ブラウザの体験版：指で触る画面なら 1（スマホ版の操作）
+#endif
 int main(void)
 {
-    SetConfigFlags(FLAG_MSAA_4X_HINT | (MOBILE_ONLY ? 0 : FLAG_WINDOW_RESIZABLE));   // スマホ版は 1280×720 のまま（ページの方で縮めて出す）
+#ifdef WEB_AUTO
+    gMobileUI = EM_ASM_INT({ try { return (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1 : 0; } catch (e) { return 0; } });
+#endif
+    SetConfigFlags(FLAG_MSAA_4X_HINT | (WEB_FIT720 ? 0 : FLAG_WINDOW_RESIZABLE));   // スマホ版は 1280×720 のまま（ページの方で縮めて出す）
     InitWindow(1280, 720, "SWEET SPOT");
     SfxInit();
     UiFontInit();   // 日本語フォント
@@ -759,6 +780,7 @@ int main(void)
     int   retServer = 0;
     MatchStats ms[2] = { 0 };          // 試合の統計（マッチサマリー）
     bool  netFlag[2] = { false };      // このポイントでネットに出たか
+    int   seasonPts = 0;               // シーズン：この試合のポイント数（疲れの計算）
     int   setsToWin = 0;               // 試合の長さ：0=タイブレークだけ（7 点先取） 1=1 セット 2=3 セットマッチ 3=5 セットマッチ 4=ショートセット（4 ゲーム先取、4-4 でタイブレーク）
     bool  setBreak = false;
     float crowdExcite = 0.0f;            // 観客の盛り上がり（0〜1）
@@ -846,7 +868,7 @@ int main(void)
     // 当たりの説明（かんたん）の目盛りに使う、直近 5 回の振り：タイミングのずれ（ms、プラス＝遅い）、体からの距離、質、その位置での最高の質、空振りの理由
     typedef struct { float off, side, q, bestQ; int miss; bool timed; } ShotNote;
     ShotNote notes[5] = { 0 }; int nNotes = 0, noteHead = 0;
-    int   feedbackLevel = 0;   // 当たりの説明：0 = かんたん（直すことを 1 つ、言葉で）、1 = 詳しく（数字）
+    int   feedbackLevel = 0;   // 当たりの説明：0 = なし（初め。試合中の文字を減らす）、1 = かんたん（左下の目盛りと一言）、2 = 詳しく（数字）
     float lastShotT = 99.0f;   // 最後に自分が打ってからの時間（すっきりでは、打ってから 3 秒だけ当たりの分析を出す）
     // ガイド（コートの上の印）：0 ALL 1 AIM ONLY（狙いの印だけ）2 OFF
     int guideLevel = 0;
@@ -872,15 +894,16 @@ int main(void)
     // 設定：前回の設定を読む（なければ今の初期値）
     KeysReset();
 #define SaveSettings() do { Settings s_ = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, (int)gSurface, assistLevel, proFeed, aimLanes, \
-                                            camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline }; SaveSettingsFile(&s_); } while (0)
+                                            camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast }; SaveSettingsFile(&s_); } while (0)
     {
         Settings s = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, (int)gSurface, assistLevel, proFeed, aimLanes,
-                       camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline };
+                       camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast };
         bool loaded = LoadSettingsFile(&s);
         firstRun = !loaded;   // 設定ファイルがない＝初めての起動
+        if (!loaded) gLang = SystemLangIsJapanese() ? LANG_JA : LANG_EN;   // 初めての起動は、パソコン・ブラウザの言語に合わせる（前は日本語に決め打ちで、海外の人に読めない画面を出していた）
         if (firstRun && !MOBILE_ONLY) menuSel = 1;   // タイトルで「はじめての人へ」を選んだ状態にする
         if (loaded) {
-            setsToWin = DEMO_ONLY ? 1 : Clamp(s.sets, 0, 4); gWomen = s.women != 0;   // 体験版は 1 セットだけ
+            setsToWin = DEMO_ONLY ? 0 : Clamp(s.sets, 0, 4); gWomen = s.women != 0;   // 体験版はタイブレークだけ
             gYouPersona = (s.you > 0 && s.you < PERSONA_COUNT && PERSONAS[s.you].female == gWomen) ? s.you : 0;
             ai.persona = (s.opp > 0 && s.opp < PERSONA_COUNT && PERSONAS[s.opp].female == gWomen) ? s.opp : TourPersonaAt(gWomen, 0);
             ai.level = Clamp(s.level, 0, 2); style = (PlayStyle)Clamp(s.style, 0, STYLE_COUNT - 1); gSurface = (SurfaceType)Clamp(s.court, 0, SURF_COUNT - 1);
@@ -897,13 +920,18 @@ int main(void)
             gBodyModel = Clamp(s.bodyModel, 0, 2);
             gImpact = Clamp(s.shake, 0, 2);   // 前に保存した 1（あり）は「止まるだけ」として読む
             gTempo = Clamp(s.tempo, 0, 2);
-            feedbackLevel = Clamp(s.feedback, 0, 1);
+            feedbackLevel = Clamp(s.feedback, 0, 2);
+            gRecordToast = s.records != 0;
             hintRealDone = s.hintReal != 0;
         }
         AtmosNewMatch();
     }
     CareerLoad();   // 記録（通算成績・自己ベスト）
-    if (MOBILE_ONLY) { setsToWin = 0; mode = MODE_MATCH; style = STYLE_CASUAL; hudLevel = 1; }   // スマホ版：タイブレークの試合、かんたん、説明の行なし
+    CustomLoad();   // 自分の選手（選手作成）
+    if (MOBILE_ONLY) {   // スマホ版：タイブレークの試合、説明の行なし。難しさは初めての起動だけかんたん（前は毎回かんたんに戻していて、選んだリアルが次の起動で消えていた）
+        setsToWin = 0; mode = MODE_MATCH; hudLevel = 1;
+        if (firstRun) style = STYLE_CASUAL;
+    }
 
     // 直前のフレームの物理ステップごとのボールの状態。
     // キー入力はフレーム単位（1/60 秒）でしか取れないので、「離したのはこのフレームの間のどこか」として
@@ -913,6 +941,7 @@ int main(void)
     // ボディショット：振ろうとしていた（押している・振る瞬間を待っている）自分の体に球が来たら、その場で振らせて 1 フレーム待つ
     //   （自分の振りは前のフレームの球の動きから打点を選ぶ）。打てたら打った方、空振りなら体に当たった。待つ間、球は体に触れた所で止めておく
     bool bodyPend = false; Ball bodyPendBall = { 0 };
+    bool svVolleyPend = false;   // レシーバー（自分）が、バウンド前のサーブをラケットで打った：次の判定でサーバーのポイント（ネットに触れたサーブならレット）
     int netTouchWho = -1, netTouchHow = 0;   // このポイントで、打った瞬間にネットに触れた選手（0=自分 1=AI）と、触れ方（1 ラケット 2 体）
 
     // バウンドの目印
@@ -930,10 +959,21 @@ int main(void)
 #ifdef __EMSCRIPTEN__
         {   // ブラウザ版：ページの大きさが変わったら、ゲームの画面も合わせる
             int iw = EM_ASM_INT({ return window.innerWidth; }), ih = EM_ASM_INT({ return window.innerHeight; });
-            if (!MOBILE_ONLY && iw > 0 && ih > 0 && (iw != GetScreenWidth() || ih != GetScreenHeight())) SetWindowSize(iw, ih);
+            if (!WEB_FIT720 && iw > 0 && ih > 0 && (iw != GetScreenWidth() || ih != GetScreenHeight())) SetWindowSize(iw, ih);
+            if (WEB_FIT720 && iw > 0 && ih > 0) {   // スマホ版：高さは 720 のまま、横幅をページの縦横の比に合わせる（横長のスマホ・ブラウザの横長の枠で左右に帯が出ないように。高さの 16/9〜32/9 倍）
+                //   体験版を PC で開いたとき：画面の細かさ（devicePixelRatio）に合わせて高さ 1080 まで細かく描く（720 のまま引き伸ばすと、全画面でぼやけた）。スマホはメモリと文字の大きさのため 720 のまま
+                int mh = 720;
+                if (!MOBILE_ONLY) {
+                    double dpr = EM_ASM_DOUBLE({ return window.devicePixelRatio || 1; });
+                    mh = (int)fminf(fmaxf(roundf((float)(ih * dpr)), 720.0f), 1080.0f);
+                }
+                int mw = (int)fminf(fmaxf(roundf((float)mh * (float)iw / (float)ih), mh * 16.0f / 9.0f), mh * 32.0f / 9.0f);
+                if (mw != GetScreenWidth() || mh != GetScreenHeight()) SetWindowSize(mw, mh);
+            }
         }
 #endif
         float frameDt = fminf(GetFrameTime(), 0.1f);
+        gSurfK = style == STYLE_CASUAL ? 0.6f : 1.0f;   // かんたんモードはコートの差を弱める
         float simDt = frameDt * (slowMo ? 0.25f : 1.0f);
         if (hitStopT > 0.0f) { hitStopT -= frameDt; simDt = 0.0f; }   // 芯：ほんの一瞬だけ時間を止める（入力の時間は止めない）
         crowdExcite = fmaxf(crowdExcite - frameDt * 0.35f, 0.0f);
@@ -960,10 +1000,21 @@ int main(void)
         if (bot.anim.splitT > 0.0f) bot.anim.splitT -= simDt;
         if (ai.anim.splitT > 0.0f)  ai.anim.splitT  -= simDt;
 
-        gAllWhite = tour.active && tour.slam == 2;   // ウィンブルドンは白い服
+        gAllWhite = tour.active && (tour.event >= 0 ? (SeasonEventTier(tour.event) == 0 && tour.surface == SURF_GRASS) : tour.slam == 2);   // ウィンブルドンは白い服
         snprintf(gOppName, sizeof(gOppName), "%s", OPP_SHORT);   // 相手の名前（テロップ用）
         ApplyHumanTraits();                          // 自分が使う選手の癖（足、回転、ミス、サーブ、身長、利き手）
         // ================= 大会の組み合わせ表 =================
+        if (app == APP_SEASON) {   // シーズンの予定表
+            SfxCrowd(false, 0.0f);
+            int act = SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+            if (act == 1) {
+                gWomen = gSeason.women;
+                if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
+            } else if (act == 2) SeasonSkip();
+            else if (act == 3) { app = APP_TITLE; menuSel = 0; }
+            else if (act == 4) { SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            continue;
+        }
         if (app == APP_BRACKET) {
             SfxCrowd(false, 0.0f);
             bool goKey = IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (autopilot && IsKeyPressed(KEY_SPACE));
@@ -971,15 +1022,20 @@ int main(void)
             if (goKey && TourRevealActive()) { TourRevealSkip(); goKey = false; }   // 結果を見せている途中：飛ばすだけ
             if (goKey) {
                 int op = TourOpponent(&tour);
-                if (op < 0 && TourNextSlam(&tour)) {
+                if (op < 0 && tour.event >= 0) {   // シーズンの大会が終わった：ポイントを入れて予定表へ
+                    SeasonFinishEvent(&tour);
+                    app = APP_SEASON;
+                } else if (op < 0 && TourNextSlam(&tour)) {
                     // シーズン：次の大会の組み合わせ表へ
                 } else if (op >= 0) {
                     {   // 予選上がりは名字を大文字で
                         const char *nm = TourOpponentName(&tour), *sp = strrchr(nm, ' ');
                         snprintf(oppShort, sizeof(oppShort), "%s", sp ? sp + 1 : nm);
+                        gOppLookSeed = op == 0 ? NameSeed(nm) : -1;   // 架空の選手：名前ごとの見た目
                         for (char *c = oppShort; *c; c++) *c = (char)toupper((unsigned char)*c);
                     }
                     ai.persona = op; gWomen = tour.women; gSurface = (SurfaceType)tour.surface; setsToWin = tour.setsToWin;
+                    if (tour.event >= 0) { ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style; }   // シーズン：始めるときに決めた強さ・難しさ
                     mode = MODE_MATCH; forceRestart = true; app = APP_PLAY; inputLockT = INPUT_LOCK;
                     mouseLocked = true; DisableCursor(); skipMouseDelta = true;
                 } else {
@@ -992,7 +1048,7 @@ int main(void)
             if (!tour.champion) showDraw = false;
             BeginDrawing();
             if (tour.champion && !TourRevealActive() && !showDraw)
-                DrawCeremony(&tour, gYouPersona, gYouPersona ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 }, (float)GetTime());
+                DrawCeremony(&tour, gYouPersona, YouShirt(), (float)GetTime());
             else
                 TourDraw(&tour, GetScreenWidth(), GetScreenHeight(), (float)GetTime());
             EndDrawing();
@@ -1005,45 +1061,62 @@ int main(void)
         if (app != APP_PLAY) {
             SfxCrowd(false, 0.0f);   // メニューの間は観客の音を止める
             enum { MI_PLAY, MI_TOURNAMENT, MI_MODE, MI_SETS, MI_TOUR, MI_PLAYER, MI_OPP, MI_AI, MI_STYLE, MI_COURT, MI_ASSIST, MI_FEED, MI_SENS, MI_AIM, MI_SOUND, MI_CAMERA, MI_HUD, MI_GUIDES, MI_LANG, MI_RESTART, MI_TITLE, MI_QUIT,
-                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_KEY0 };
+                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
             static int keyCap = -1;   // キー設定：押されたキーを待っている操作（-1 = 待っていない）
             static bool quitAsk = false;   // 「ゲームを終了しますか？」を聞いている（タイトルに戻るつもりで押す人が多いので確認する）
             static char keyMsg[96] = ""; static float keyMsgT = 0.0f;
             static bool nameEdit = false;   // 名前を入力している
             // ページ：0 = タイトル / 一時停止、1 = 選手と試合、2 = 設定、3 = グランドスラムの準備（大会・選手・強さ・試合の長さを決めて始める）、4 = クレジット、5 = キー設定、7 = ルール（6 は改善レビューの「提案のページ」用に空けておく）
             static int menuPage = 0; static AppState lastMenuApp = APP_PLAY;
+            static bool seasonHasSave = false, seasonEditBack = false; static int seasonLen = 0;   // シーズン：保存があるか・試合の長さ
             static int selWant = -1;   // 次に項目を並べたとき、この項目を選ぶ（-1 = そのまま）
             if (app != lastMenuApp) { menuPage = 0; lastMenuApp = app; keyCap = -1; }
             if (menuPageReq >= 0) { menuPage = menuPageReq; menuPageReq = -1; menuSel = 0; }
             int items[32], n = 0;
             if (menuPage == 0 && MOBILE_ONLY) {   // スマホ版：タイブレークの試合だけ。キーボードを使う項目はなし
                 items[n++] = MI_PLAY; if (app == APP_PAUSE) items[n++] = MI_PG_MATCH; items[n++] = MI_PG_SETTINGS;
+                if (app == APP_TITLE) items[n++] = MI_LANG;   // 言語はタイトルでも変えられる（設定の奥まで行かなくても）
+                if (app == APP_TITLE && DEMO_ONLY) items[n++] = MI_FULLGAME;   // 体験版：製品版のページ（itch.io）を開く
                 if (app == APP_PAUSE) { items[n++] = MI_RESTART; items[n++] = MI_TITLE; }
                 if (app == APP_TITLE) items[n++] = MI_CREDITS;
             } else if (menuPage == 1 && MOBILE_ONLY) {
-                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_OPP; items[n++] = MI_AI;
+                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; if (gYouPersona == 0 && !youRandom) items[n++] = MI_CP_EDIT; items[n++] = MI_OPP; items[n++] = MI_AI;
                 items[n++] = MI_COURT; items[n++] = MI_TIME; items[n++] = MI_WEATHER; items[n++] = MI_STYLE; items[n++] = MI_START; items[n++] = MI_BACK;
             } else if (menuPage == 2 && MOBILE_ONLY) {
-                items[n++] = MI_ASSIST; items[n++] = MI_FEEDBACK; items[n++] = MI_SENS; items[n++] = MI_SOUND; items[n++] = MI_LOOK; items[n++] = MI_BODY; if (gBodyModel == 1) items[n++] = MI_OUTLINE; items[n++] = MI_SHAKE; items[n++] = MI_HUD; items[n++] = MI_LANG; items[n++] = MI_PG_RULES; items[n++] = MI_BACK;
+                items[n++] = MI_ASSIST; items[n++] = MI_FEEDBACK; items[n++] = MI_RECORDS; items[n++] = MI_SENS; items[n++] = MI_SOUND; items[n++] = MI_LOOK; items[n++] = MI_BODY; if (gBodyModel == 1) items[n++] = MI_OUTLINE; items[n++] = MI_SHAKE; items[n++] = MI_HUD; items[n++] = MI_LANG; items[n++] = MI_PG_RULES; items[n++] = MI_BACK;
+            } else if (menuPage == 8) {   // 自分の選手を作る
+                if (!MOBILE_ONLY) items[n++] = MI_NAME;
+                for (int a = 0; a < CP_STATS; a++) items[n++] = MI_CP_LV0 + a;
+                items[n++] = MI_CP_HEIGHT; items[n++] = MI_CP_HAND; items[n++] = MI_CP_BH; items[n++] = MI_CP_TYPE;
+                for (int a = 0; a < CPL_COUNT; a++) items[n++] = MI_CP_LOOK0 + a;
+                items[n++] = MI_BACK;
             } else if (menuPage == 6) {   // ひとつ提案（はい／いいえ）
                 items[n++] = MI_SUG_YES; items[n++] = MI_SUG_NO;
                 if (suggestKind != 3) items[n++] = MI_SUG_STATS;   // 試合の後の提案：スタッツを見てから決められる
+            } else if (menuPage == 9) {   // シーズン：続きから・新しく・試合の長さ
+                if (seasonHasSave) items[n++] = MI_SEA_CONT;   // 続きから（設定は保存したときのまま）
+                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_AI; items[n++] = MI_STYLE; items[n++] = MI_SEA_LEN;   // 新しく始める：先に設定を決める
+                items[n++] = MI_SEA_NEW; items[n++] = MI_BACK;
             } else if (menuPage == 7) {   // ルール
                 items[n++] = MI_RULE_NET; items[n++] = MI_RULE_BODY; items[n++] = MI_BACK;
             } else if (menuPage == 0) {
                 items[n++] = MI_PLAY;
                 if (app == APP_TITLE) items[n++] = MI_TUTORIAL;
                 if (app == APP_TITLE && !DEMO_ONLY) items[n++] = MI_TOURNAMENT;   // 体験版はグランドスラムなし
+                if (app == APP_TITLE && !DEMO_ONLY) items[n++] = MI_SEASON;       // シーズン（製品版だけ）
                 if (app == APP_PAUSE) items[n++] = MI_PG_MATCH;   // タイトルでは「プレイ」から選手と試合へ
                 items[n++] = MI_PG_SETTINGS;
+                if (app == APP_TITLE) items[n++] = MI_LANG;   // 言語はタイトルでも変えられる（設定の奥まで行かなくても）
+                if (app == APP_TITLE && DEMO_ONLY) items[n++] = MI_FULLGAME;   // 体験版：製品版のページ（itch.io）を開く
                 if (app == APP_PAUSE) { items[n++] = MI_RESTART; items[n++] = MI_TITLE; }
                 if (app == APP_TITLE) items[n++] = MI_CREDITS;
 #ifndef __EMSCRIPTEN__
                 items[n++] = MI_QUIT;   // ブラウザ版は終わる項目なし（ページを閉じる）
 #endif
             } else if (menuPage == 1) {
-                items[n++] = MI_MODE; items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_OPP; items[n++] = MI_AI;
-                items[n++] = MI_COURT; items[n++] = MI_TIME; items[n++] = MI_WEATHER; if (mode == MODE_MATCH) items[n++] = MI_SETS; items[n++] = MI_STYLE; items[n++] = MI_START; items[n++] = MI_BACK;   // 練習では試合の長さは出さない
+                if (!DEMO_ONLY) items[n++] = MI_MODE;   // 体験版は試合だけ（モード・試合の長さは選べない）
+                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; if (gYouPersona == 0 && !youRandom) items[n++] = MI_CP_EDIT; items[n++] = MI_OPP; items[n++] = MI_AI;
+                items[n++] = MI_COURT; items[n++] = MI_TIME; items[n++] = MI_WEATHER; if (mode == MODE_MATCH && !DEMO_ONLY) items[n++] = MI_SETS; items[n++] = MI_STYLE; items[n++] = MI_START; items[n++] = MI_BACK;   // 練習では試合の長さは出さない
             } else if (menuPage == 4) {
                 items[n++] = MI_BACK;
             } else if (menuPage == 5) {
@@ -1053,7 +1126,7 @@ int main(void)
                 items[n++] = MI_TOURNAMENT; items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_AI; items[n++] = MI_SETS;
                 items[n++] = MI_STYLE; items[n++] = MI_TIME; items[n++] = MI_WEATHER; items[n++] = MI_SLAM_GO; items[n++] = MI_BACK;
             } else {
-                items[n++] = MI_NAME; items[n++] = MI_ASSIST; items[n++] = MI_FEEDBACK; items[n++] = MI_AIM; items[n++] = MI_SENS; items[n++] = MI_KEYS; items[n++] = MI_PG_RULES; items[n++] = MI_SLIDE; items[n++] = MI_BOUNCE; items[n++] = MI_TEMPO; items[n++] = MI_FEED; items[n++] = MI_SOUND;
+                items[n++] = MI_NAME; items[n++] = MI_ASSIST; items[n++] = MI_FEEDBACK; items[n++] = MI_RECORDS; items[n++] = MI_AIM; items[n++] = MI_SENS; items[n++] = MI_KEYS; items[n++] = MI_PG_RULES; items[n++] = MI_SLIDE; items[n++] = MI_BOUNCE; items[n++] = MI_TEMPO; items[n++] = MI_FEED; items[n++] = MI_SOUND;
                 items[n++] = MI_LOOK; items[n++] = MI_BODY; if (gBodyModel == 1) items[n++] = MI_OUTLINE; items[n++] = MI_SHAKE; items[n++] = MI_HUD; items[n++] = MI_GUIDES; items[n++] = MI_LANG; items[n++] = MI_BACK;
             }
             if (selWant >= 0) { for (int q = 0; q < n; q++) if (items[q] == selWant) menuSel = q; selWant = -1; }   // 前のページへ戻ったとき、開いた項目を選ぶ
@@ -1066,7 +1139,7 @@ int main(void)
             bool titleMain = app == APP_TITLE && menuPage == 0;
             // 並べ方：タイトルは左に大きく、選手と試合は左のパネル（右に選手）、それ以外は真ん中のパネル
             int pw, rowH, fs, px, py, ph, rowY0;
-            if (titleMain) { pw = 520; rowH = n >= 7 ? 46 : 54; fs = n >= 7 ? 28 : 30; px = 70; rowY0 = n >= 7 ? H / 2 - 50 : H / 2 - 30; py = rowY0 - 20; ph = n * rowH + 40; }   // 項目が多いときは詰める
+            if (titleMain) { pw = 520; rowH = n >= 8 ? 40 : n >= 7 ? 46 : 54; fs = n >= 8 ? 26 : n >= 7 ? 28 : 30; px = 70; rowY0 = n >= 8 ? H / 2 - 62 : n >= 7 ? H / 2 - 50 : H / 2 - 30; py = rowY0 - 20; ph = n * rowH + 40; }   // 項目が多いときは詰める
             else if (menuPage == 4) { pw = Clamp(W - 120, 600, 1100); rowH = 40; fs = 22; px = W / 2 - pw / 2; py = 30; ph = H - 60; rowY0 = py + ph - 60; }
             else if (menuPage == 5) { pw = 760; rowH = Clamp((H - 190) / n, 24, 40); fs = rowH >= 32 ? 20 : 18; ph = 96 + n * rowH + 44; px = W / 2 - pw / 2; py = H / 2 - ph / 2; rowY0 = py + 90; }
             else if (menuPage == 6) { pw = Clamp(W - 80, 600, 860); rowH = 48; fs = 24; ph = 200 + n * rowH + 30; px = W / 2 - pw / 2; py = H / 2 - ph / 2; rowY0 = py + 190; }   // 提案：見出しの下に 2 行の説明
@@ -1132,30 +1205,43 @@ int main(void)
                     if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { menuSel = i; change = -1; }
                 }
             }
-            if (IsKeyPressed(KEY_ESCAPE) && !nameEditing && menuPage == 5) {   // キー設定から設定へ戻る
+            // Esc：1 回押すと 1 ページだけ戻る（同じ Esc が続くフレームでも押されたままに見えることがあり、ページを飛ばしてタイトルまで戻っていた）
+            static double lastMenuEsc = -1.0;
+            bool escMenu = IsKeyPressed(KEY_ESCAPE) && GetTime() - lastMenuEsc > 0.25;
+            if (escMenu) lastMenuEsc = GetTime();
+            if (escMenu && !nameEditing && menuPage == 5) {   // キー設定から設定へ戻る
                 menuPage = 2; selWant = MI_KEYS; n = 0; activate = false; change = 0;
             } else if (IsKeyPressed(KEY_TAB) && menuPage == 6 && suggestKind != 3) {   // 提案：Tab で試合のスタッツへ
                 for (int q = 0; q < n; q++) if (items[q] == MI_SUG_STATS) menuSel = q;
                 activate = true; change = 0;
-            } else if (IsKeyPressed(KEY_ESCAPE) && !nameEditing && menuPage == 6) {   // 提案：Esc は「いいえ」と同じ
+            } else if (escMenu && !nameEditing && menuPage == 6) {   // 提案：Esc は「いいえ」と同じ
                 for (int q = 0; q < n; q++) if (items[q] == MI_SUG_NO) menuSel = q;
                 activate = true; change = 0;
-            } else if (IsKeyPressed(KEY_ESCAPE) && !nameEditing && menuPage == 7) {   // ルールから設定へ戻る
+            } else if (escMenu && !nameEditing && menuPage == 8) {   // 自分の選手から選手と試合へ戻る
+                menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; n = 0; activate = false; change = 0;
+            } else if (escMenu && !nameEditing && menuPage == 9) {   // シーズンからタイトルへ
+                menuPage = 0; selWant = MI_SEASON; n = 0; activate = false; change = 0;
+            } else if (escMenu && !nameEditing && menuPage == 7) {   // ルールから設定へ戻る
                 menuPage = 2; selWant = MI_PG_RULES; n = 0; activate = false; change = 0;
-            } else if (IsKeyPressed(KEY_ESCAPE) && !nameEditing && !keyWaiting) {
+            } else if (escMenu && !nameEditing && !keyWaiting) {
                 if (menuPage != 0) { int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;   // 前のページへ
-                    int m0[8], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
+                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
                     n = 0; activate = false; change = 0; }
                 else if (app == APP_PAUSE) { activate = true; menuSel = 0; }   // Esc でそのまま戻る
             }
             if (nameEditing) { change = 0; activate = false; }
             int it = n > 0 ? items[menuSel] : MI_BACK;
-            bool action = it == MI_PLAY || (it == MI_TOURNAMENT && menuPage == 0) || it == MI_SLAM_GO || it == MI_CREDITS || it == MI_RESTART || it == MI_TITLE || it == MI_QUIT || it == MI_PG_MATCH || it == MI_PG_SETTINGS || it == MI_BACK || it == MI_NAME || it == MI_KEYS || it == MI_KEYRESET || it == MI_TUTORIAL || it == MI_START || it == MI_PG_RULES || it == MI_SUG_YES || it == MI_SUG_NO || it == MI_SUG_STATS || it >= MI_KEY0;
+            bool action = it == MI_PLAY || it == MI_FULLGAME || it == MI_CP_EDIT || (it == MI_TOURNAMENT && menuPage == 0) || it == MI_SLAM_GO || it == MI_CREDITS || it == MI_RESTART || it == MI_TITLE || it == MI_QUIT || it == MI_PG_MATCH || it == MI_PG_SETTINGS || it == MI_BACK || it == MI_NAME || it == MI_KEYS || it == MI_KEYRESET || it == MI_TUTORIAL || it == MI_START || it == MI_PG_RULES || it == MI_SEASON || it == MI_SEA_CONT || it == MI_SEA_NEW || it == MI_SUG_YES || it == MI_SUG_NO || it == MI_SUG_STATS || it >= MI_KEY0;
             if (activate && !action) { change = +1; activate = false; }
+            if (change != 0 && n > 0 && it >= MI_CP_LV0 && it <= MI_CP_LV5) {   // 能力：1〜10。点数の合計は CpPointsMax() まで（足りなければ上げられない）
+                int a = it - MI_CP_LV0, v = gCustom.lv[a] + change;
+                if (v >= CP_LV_MIN && v <= CP_LV_MAX && (change < 0 || CustomPointsUsed() < CpPointsMax())) { gCustom.lv[a] = v; CustomRebuild(); CustomSave(); }
+                change = 0;
+            }
             if (change != 0 && n > 0) {
                 switch (it) {
-                    case MI_PLAY:   if (app != APP_TITLE || MOBILE_ONLY) break;   // タイトル：←→でモード（試合・バトル・練習）。Enter で選手と試合へ   // タイトル：←→でモード（試合・バトル・練習）。スマホ版はタイブレークの試合だけ
+                    case MI_PLAY:   if (app != APP_TITLE || MOBILE_ONLY || DEMO_ONLY) break;   // タイトル：←→でモード（試合・バトル・練習）。Enter で選手と試合へ   // タイトル：←→でモード（試合・バトル・練習）。スマホ版はタイブレークの試合だけ
                     /* fall through */
                     case MI_MODE: {   // 並び：試合 → バトル → ラリー練習 → …（バトルは「試合＋体力」）
                         int idx = targetChal ? MODE_COUNT + 1 : battle ? 1 : (mode == MODE_MATCH ? 0 : (int)mode + 1);   // 最後に「的あて（60 秒）」
@@ -1175,12 +1261,26 @@ int main(void)
                         forceRestart = true;
                     } break;
                     case MI_HUD:    hudLevel = (hudLevel + 4 + change) % 4; break;
+                    case MI_CP_HEIGHT: {   // 身長：標準（0）か、男子 165〜205・女子 155〜195 cm
+                        int lo = gWomen ? 155 : 165, hi = gWomen ? 195 : 205, h = gCustom.heightCm ? gCustom.heightCm : (gWomen ? 175 : 185);
+                        h = h + change; if (h > hi) h = lo; if (h < lo) h = hi;
+                        gCustom.heightCm = h; CustomRebuild(); CustomSave();
+                    } break;
+                    case MI_CP_HAND:  gCustom.lefty = !gCustom.lefty; CustomRebuild(); CustomSave(); break;
+                    case MI_CP_BH:    gCustom.oneHanded = !gCustom.oneHanded; CustomRebuild(); CustomSave(); break;
+                    case MI_CP_TYPE:  gCustom.type = (gCustom.type + CP_TYPE_COUNT + change) % CP_TYPE_COUNT; CustomRebuild(); CustomSave(); break;
                     case MI_LOOK:   gLook = (gLook + 3 + change) % 3; break;
+                    case MI_SEA_LEN: seasonLen = (seasonLen + 3 + change) % 3; break;
+                    case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
+                        int k = it - MI_CP_LOOK0, cnt = CustomLookCount(k);
+                        gCustom.look[k] = (gCustom.look[k] + cnt + change) % cnt; CustomSave();
+                    } break;
                     case MI_BODY:   gBodyModel = (gBodyModel + 3 + change) % 3; break;
                     case MI_OUTLINE: gModelOutline = !gModelOutline; break;
                     case MI_SLIDE:  gSlideOn = !gSlideOn; break;
                     case MI_BOUNCE: gBounceRit = !gBounceRit; break;
-                    case MI_FEEDBACK:  feedbackLevel = 1 - feedbackLevel; break;
+                    case MI_FEEDBACK:  feedbackLevel = (feedbackLevel + 3 + change) % 3; break;
+                    case MI_RECORDS:   gRecordToast = !gRecordToast; break;
                     case MI_TEMPO:     gTempo = (gTempo + 3 + change) % 3; break;
                     case MI_SHAKE:     gImpact = (gImpact + 3 + change) % 3; break;
                     case MI_RULE_NET:  gRuleNetTouch = !gRuleNetTouch; break;
@@ -1220,16 +1320,18 @@ int main(void)
             }
             if (activate && n > 0) {
                 if (it == MI_PLAY && app == APP_TITLE) {   // タイトルの「プレイ」：選手と試合を決めて、「試合を始める」で始める
-                    menuPage = 1; menuSel = MOBILE_ONLY ? 8 : (mode == MODE_MATCH ? 10 : 9);   // 「試合を始める」を選んだ状態で開く
+                    menuPage = 1; menuSel = 0; selWant = MI_START;   // 「試合を始める」を選んだ状態で開く
                 } else if (it == MI_TUTORIAL) {   // はじめての人への練習：ラリー練習で動く・打つ・狙う、サーブ練習でサーブ
                     tut = 0; tutT = 0.0f; tutL = tutR = false; tutLastShot = -1;
                     mode = MODE_RALLY; battle = false; targetChal = false; assistLevel = 2;
                     forceRestart = true; app = APP_PLAY; inputLockT = INPUT_LOCK;
                     mouseLocked = true; DisableCursor(); skipMouseDelta = true;
                 } else if (it == MI_START) {   // 選手と試合：この設定で始める（タイトルからでも、試合の途中からでも新しく）
+                    if (DEMO_ONLY || MOBILE_ONLY) { mode = MODE_MATCH; battle = false; targetChal = false; }   // モードを選べない版：「はじめての人へ」の練習のあとも試合に戻す
                     forceRestart = true; app = APP_PLAY; inputLockT = INPUT_LOCK;
                     if (!MOBILE_ONLY) { mouseLocked = true; DisableCursor(); skipMouseDelta = true; }
                 } else if (it == MI_PLAY || it == MI_RESTART) {
+                    if ((DEMO_ONLY || MOBILE_ONLY) && tut < 0) { mode = MODE_MATCH; battle = false; targetChal = false; }
                     if (app == APP_TITLE || it == MI_RESTART) forceRestart = true;
                     app = APP_PLAY; inputLockT = INPUT_LOCK;
                     mouseLocked = true; DisableCursor(); skipMouseDelta = true;
@@ -1256,7 +1358,7 @@ int main(void)
                 }
                 else if (it == MI_SUG_YES || it == MI_SUG_NO) {   // 提案のページ：はい／いいえ
                     bool yes = it == MI_SUG_YES;
-                    if (suggestKind == 1 && yes) style = STYLE_REAL;
+                    if (suggestKind == 1 && yes) { style = STYLE_REAL; if (DEMO_ONLY && ai.level < 1) ai.level = 1; }   // 体験版：チャレンジの条件にそろえる
                     if (suggestKind == 2 && yes) style = STYLE_CASUAL;
                     menuPage = 0; menuSel = 0;
                     if (suggestKind == 3 && !yes) { mode = MODE_MATCH; app = APP_TITLE; SaveSettings(); }   // 初めての試合はやめてタイトルへ
@@ -1269,14 +1371,36 @@ int main(void)
                     suggestKind = 0;
                 }
                 else if (it == MI_BACK && menuPage == 7) { menuPage = 2; selWant = MI_PG_RULES; }
+                else if (it == MI_BACK && menuPage == 8) { menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; }
+                else if (it == MI_BACK && menuPage == 9) { menuPage = 0; selWant = MI_SEASON; }
                 else if (it == MI_PG_MATCH) { menuPage = 1; menuSel = 0; }
                 else if (it == MI_PG_SETTINGS) { menuPage = 2; menuSel = 0; }
                 else if (it == MI_CREDITS) { menuPage = 4; menuSel = 0; }
                 else if (it == MI_BACK) {
                     int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;
-                    int m0[8], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
+                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
+                } else if (it == MI_CP_EDIT) {   // 自分の選手を作る
+                    menuPage = 8; menuSel = 0;
+                } else if (it == MI_FULLGAME) {
+                    OpenFullGamePage();
+                } else if (it == MI_SEASON) {
+                    seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0; selWant = seasonHasSave ? MI_SEA_CONT : MI_AI;   // 新しく始めるときは、強さから決めてもらう
+                } else if (it == MI_SEA_NEW || it == MI_SEA_CONT) {   // シーズンを始める・続ける
+                    bool ok = true;
+                    if (it == MI_SEA_CONT) {
+                        ok = SeasonLoad();
+                        if (ok) { gWomen = gSeason.women; gYouPersona = gSeason.youPersona; youRandom = false; ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style; if (PERSONAS[gYouPersona % PERSONA_COUNT].female != gWomen) gYouPersona = 0; }
+                    } else {
+                        if (youRandom) { youRandom = false; gYouPersona = 0; }
+                        SeasonNew(gWomen, seasonLen, ai.level, (int)style);
+                    }
+                    if (ok) { app = APP_SEASON; tour.active = false; mouseLocked = false; EnableCursor(); }
                 } else if (it == MI_TITLE) {
+                    if (tour.active && tour.event >= 0) {   // シーズンの大会の途中：この試合は負け（棄権）にして、大会を終える
+                        if (tour.qualOpp >= 0 || !tour.playerOut) TourRecordPlayerMatch(&tour, false, &score);
+                        SeasonFinishEvent(&tour);
+                    }
                     tour.active = false;   // 大会の途中なら、やめる
                     tut = -1;              // 練習の途中なら、やめる
                     app = APP_TITLE; menuSel = 0;
@@ -1288,7 +1412,7 @@ int main(void)
 
             BeginDrawing();
             // ---- 背景 ----
-            Color youShirtM = gYouPersona ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 };
+            Color youShirtM = YouShirt();
             Vector2 youScr = { 0 }, oppScr = { 0 };
             if (titleMain || menuPage == 1 || menuPage == 3) {
                 SurfaceType keepSurf = gSurface;
@@ -1314,27 +1438,32 @@ int main(void)
                                         CareerWon(), CareerPlayed() - CareerWon(), gCareer.bestServeKmh, CareerTitles()), px + 4, ty0 + (firstRun ? 26 : 0), 18, (Color){ 200, 220, 255, 255 });
                 if (DEMO_ONLY) {
                     int left = DEMO_MATCHES - DemoMatchesUsed(); if (left < 0) left = 0;
-                    DrawText(left > 0 ? TextFormat(TR("DEMO  -  1-set matches: %d left. Practice is unlimited.", "体験版  -  1 セットの試合はあと %d 回。練習は何度でも"), left)
-                                      : TR("DEMO  -  No matches left. Practice is unlimited. Get the full game for more!", "体験版  -  試合はここまで。練習は何度でも。続きは製品版で"),
+                    DrawText(DEMO_MATCHES == 0 ? TR("DEMO  -  Tiebreak matches. Grand Slam & full matches in the full game.", "体験版  -  タイブレークの試合。グランドスラムなどは製品版で")
+                             : left > 0 ? TextFormat(TR("DEMO  -  Tiebreak matches: %d left.", "体験版  -  タイブレークの試合はあと %d 回"), left)
+                                      : TR("DEMO  -  No matches left. Get the full game for more!", "体験版  -  試合はここまで。続きは製品版で"),
                              px + 4, 232, 20, (Color){ 120, 220, 255, 255 });
-                    DrawText(TR("CHALLENGE: beat AI NORMAL or PRO on REAL and get the full game free", "チャレンジ：AI「ふつう」か「プロ」に「リアル」で勝つと、製品版が無料"), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
+                    const char *dc = DemoLastCode();
+                    if (dc[0]) DrawText(TextFormat(TR("CHALLENGE CLEARED!  Your code: %s", "チャレンジ達成！ あなたのコード：%s"), dc), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
+                    else DrawText(TR("CHALLENGE: beat AI NORMAL or PRO on REAL and get the full game free", "チャレンジ：AI「ふつう」か「プロ」に「リアル」で勝つと、製品版が無料"), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
                 }
             } else {
                 bool leftPanel = menuPage == 1 || menuPage == 3;
                 if (!leftPanel) { DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.75f)); DrawRectangleLines(px, py, pw, ph, Fade(RAYWHITE, 0.4f)); }
                 else DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.55f));
                 const char *title = menuPage == 1 ? TR("PLAYERS & MATCH", "選手と試合") : menuPage == 2 ? TR("SETTINGS", "設定") : menuPage == 3 ? TR("GRAND SLAM", "グランドスラム")
-                                  : menuPage == 4 ? TR("CREDITS", "クレジット") : menuPage == 5 ? TR("KEYS", "キー設定") : menuPage == 7 ? TR("RULES", "ルール") : menuPage == 6 ? TR("ONE SUGGESTION", "ひとつ提案") : TR("PAUSED", "一時停止");
+                                  : menuPage == 4 ? TR("CREDITS", "クレジット") : menuPage == 5 ? TR("KEYS", "キー設定") : menuPage == 7 ? TR("RULES", "ルール") : menuPage == 8 ? TR("YOUR PLAYER", "自分の選手") : menuPage == 9 ? TR("SEASON", "シーズン") : menuPage == 6 ? TR("ONE SUGGESTION", "ひとつ提案") : TR("PAUSED", "一時停止");
                 int tx = leftPanel ? px + 24 : W / 2 - MeasureText(title, 46) / 2;
                 DrawText(title, tx, py + 22, 46, YELLOW);
                 const char *sub = menuPage == 0 ? TR("Esc: resume", "Esc：戻る") : menuPage == 6 ? TR("Esc: no", "Esc：いいえ") : TR("Esc: back", "Esc：戻る");
+                if (menuPage == 8) sub = TextFormat(TR("Esc: back     Points left: %d (lower one to raise another)", "Esc：戻る     残りの点数：%d（ほかを下げると上げられる）"), CpPointsMax() - CustomPointsUsed());
                 if (menuPage == 5) sub = keyCap >= 0 ? TR("Press a key  (Esc: cancel)", "割り当てるキーを押す（Esc：やめる）") : TR("Enter / click: change key   Esc: back", "Enter / クリック：キーを変える   Esc：戻る");
                 DrawText(sub, leftPanel ? px + 26 : W / 2 - MeasureText(sub, 18) / 2, py + 72, 18, LIGHTGRAY);
                 if (menuPage == 6) {   // 提案の説明（2 行）
                     const char *l1 = "", *l2 = "";
-                    if (suggestKind == 1) { l1 = TR("You won with assist ON. Try REAL (no assist)?", "補助ありで勝ちました。補助なし（リアル）に挑戦しますか？");
-                                            l2 = DEMO_ONLY ? TR("Win on REAL vs NORMAL to get the full game free!", "リアルで「ふつう」に勝つと製品版が無料！")
-                                                           : TR("Same opponent and settings, only the style changes.", "相手と設定はそのまま、難しさだけ変わります"); }
+                    if (suggestKind == 1 && DEMO_ONLY) { l1 = TR("Take the CHALLENGE?", "チャレンジに挑戦しますか？");
+                                            l2 = TR("Win on REAL vs AI NORMAL or PRO and get the full game free!", "難しさ「リアル」で AI「ふつう」以上に勝つと、製品版が無料！"); }
+                    else if (suggestKind == 1) { l1 = TR("You won with assist ON. Try REAL (no assist)?", "補助ありで勝ちました。補助なし（リアル）に挑戦しますか？");
+                                            l2 = TR("Same opponent and settings, only the style changes.", "相手と設定はそのまま、難しさだけ変わります"); }
                     else if (suggestKind == 2) { l1 = TextFormat(TR("Tough run - %d losses in a row.", "%d 連敗中です"), sugLosses);
                                                  l2 = TR("Assist ON: no side outs, +50cm reach, timing help. Switch?", "補助あり：横にアウトしない・届く範囲 +50cm・タイミングに余裕。切り替えますか？"); }
                     else if (suggestKind == 3) { l1 = TR("Nice! Ready for your first match?", "おつかれさま！ 初めての試合をしてみましょう");
@@ -1393,7 +1522,16 @@ int main(void)
                     else DrawRectangle(px + 20, ry, pw - 40, rowH - 4, Fade(YELLOW, 0.18f));
                 }
                 const char *label = "", *value = "";
-                if (items[i] >= MI_KEY0) {   // キー設定の 1 行：操作の名前と、今のキー
+                if (items[i] >= MI_CP_LV0 && items[i] <= MI_CP_LV5) {   // 自分の選手の能力：名前と、■の並び
+                    static const char *EN[CP_STATS] = { "Serve", "Power", "Speed & defense", "Consistency", "Net play", "Clutch" };
+                    static const char *JA[CP_STATS] = { "サーブ", "強打", "足と守備", "安定", "ネット", "勝負強さ" };
+                    int a = items[i] - MI_CP_LV0;
+                    label = gLang == LANG_JA ? JA[a] : EN[a];
+                    static char bar[CP_STATS][64]; int k = 0;
+                    for (int q = 1; q <= CP_LV_MAX; q++) { const char *c = q <= gCustom.lv[a] ? "#" : "-"; bar[a][k++] = c[0]; }
+                    bar[a][k] = 0;
+                    value = TextFormat("%s  %d", bar[a], gCustom.lv[a]);
+                } else if (items[i] >= MI_KEY0) {   // キー設定の 1 行：操作の名前と、今のキー
                     int a = items[i] - MI_KEY0;
                     Color lc2 = sel ? YELLOW : RAYWHITE;
                     DrawText(ActionName(a), px + 40, ry + (rowH - 4 - fs) / 2, fs, lc2);
@@ -1403,12 +1541,13 @@ int main(void)
                 }
                 switch (items[i]) {
                     case MI_PLAY:    label = app == APP_TITLE ? TR("PLAY", "プレイ") : TR("RESUME", "続ける");
-                                     if (app == APP_TITLE && !MOBILE_ONLY) value = (battle && mode == MODE_MATCH) ? TR("BATTLE", "バトル") : targetChal ? TR("TARGET 60s", "的あて（60 秒）") : ModeName(mode);
+                                     if (app == APP_TITLE && !MOBILE_ONLY && !DEMO_ONLY) value = (battle && mode == MODE_MATCH) ? TR("BATTLE", "バトル") : targetChal ? TR("TARGET 60s", "的あて（60 秒）") : ModeName(mode);
 
                                      break;
                     case MI_TOURNAMENT: label = menuPage == 3 ? TR("Tournament", "大会") : TR("GRAND SLAM", "グランドスラム"); value = slamSel == SLAM_COUNT ? TR("SEASON: ALL 4", "シーズン：4 大会") : TourName(slamSel); break;
                     case MI_SLAM_GO:    label = TR("START TOURNAMENT", "大会を始める"); break;
                     case MI_CREDITS:    label = TR("CREDITS", "クレジット"); break;
+                    case MI_FULLGAME:   label = TR("GET THE FULL GAME (itch.io)", "製品版を見る（itch.io）"); break;
                     case MI_PG_MATCH:    label = TR("PLAYERS & MATCH", "選手と試合"); break;
                     case MI_PG_SETTINGS: label = TR("SETTINGS", "設定"); break;
                     case MI_BACK:    label = TR("BACK", "戻る"); break;
@@ -1417,7 +1556,7 @@ int main(void)
                     case MI_MODE:    label = TR("Mode", "モード");            value = (battle && mode == MODE_MATCH) ? TR("BATTLE", "バトル") : targetChal ? TR("TARGET 60s", "的あて（60 秒）") : ModeName(mode); break;
                     case MI_SETS:    label = TR("Match length", "試合の長さ");    value = setsToWin == 0 ? TR("TIEBREAK (first to 7)", "タイブレーク（7 点先取）") : setsToWin == 4 ? TR("SHORT SET (first to 4 games)", "ショートセット（4 ゲーム先取）") : setsToWin == 1 ? TR("1 SET", "1 セット") : (setsToWin == 2 ? TR("BEST OF 3", "3 セットマッチ") : TR("BEST OF 5", "5 セットマッチ")); break;
                     case MI_TOUR:    label = TR("Tour", "ツアー");            value = gWomen ? TR("WOMEN", "女子") : TR("MEN", "男子"); break;
-                    case MI_PLAYER:  label = TR("Play as", "使う選手");         value = youRandom ? TR("RANDOM", "ランダム") : gYouPersona ? PERSONAS[gYouPersona].name : TextFormat(TR("%s (no traits)", "%s（癖なし）"), gPlayerName); break;
+                    case MI_PLAYER:  label = TR("Play as", "使う選手");         value = youRandom ? TR("RANDOM", "ランダム") : gYouPersona ? PERSONAS[gYouPersona].name : TextFormat(TR("%s (your player)", "%s（自分の選手）"), gPlayerName[0] ? gPlayerName : "PLAYER"); break;
                     case MI_OPP:     label = TR("Opponent", "相手");        value = oppRandom ? TR("RANDOM", "ランダム") : PERSONAS[ai.persona].name; break;
                     case MI_HUD:     label = TR("Screen info (F1)", "画面の表示（F1）"); value = HUD_NAMES[hudLevel]; break;
                     case MI_GUIDES:  label = TR("Guides (F2)", "ガイド（F2）");     value = GUIDE_NAMES[guideLevel]; break;
@@ -1440,9 +1579,9 @@ int main(void)
                     case MI_AIM:     label = TR("Aim", "狙い方");             value = aimLanes ? TR("LANES (5 spots)", "5 か所から選ぶ") : TR("CURVE (free, never wide)", "曲線（自由、サイドアウトしない）"); break;
                     case MI_KEYS:    label = TR("Keys", "キー設定"); value = TR("CHANGE", "変える"); break;
                     case MI_START:   label = mode == MODE_MATCH ? TR("START MATCH", "試合を始める") : TR("START PRACTICE", "練習を始める"); break;
-                    case MI_SUG_YES: label = suggestKind == 1 ? TR("Play next match on REAL", "リアルで次の試合") : suggestKind == 2 ? TR("Switch to assist ON", "補助ありにする") : TR("Start the match", "試合を始める"); break;
+                    case MI_SUG_YES: label = (suggestKind == 1 && DEMO_ONLY) ? TR("Take the challenge (REAL, AI NORMAL+)", "チャレンジに挑戦（リアル・AI ふつう以上）") : suggestKind == 1 ? TR("Play next match on REAL", "リアルで次の試合") : suggestKind == 2 ? TR("Switch to assist ON", "補助ありにする") : TR("Start the match", "試合を始める"); break;
                     case MI_SUG_STATS: label = TR("See match stats first (Tab)", "先に試合のスタッツを見る（Tab）"); break;
-                    case MI_SUG_NO:  label = suggestKind == 1 ? TR("Keep assist (don't ask again)", "このまま（もう聞かない）") : suggestKind == 2 ? TR("Keep REAL (don't ask again)", "リアルのまま（もう聞かない）") : TR("Back to title", "タイトルへ"); break;
+                    case MI_SUG_NO:  label = (suggestKind == 1 && DEMO_ONLY) ? TR("Not now", "今はしない") : suggestKind == 1 ? TR("Keep assist (don't ask again)", "このまま（もう聞かない）") : suggestKind == 2 ? TR("Keep REAL (don't ask again)", "リアルのまま（もう聞かない）") : TR("Back to title", "タイトルへ"); break;
                     case MI_BODY:      label = TR("Player body", "選手の体");
                                        value = gBodyModel == 0 ? TR("SHAPES (code)", "図形（今まで）")
                                              : gBodyModel == 1 ? (PartsModelReady() ? TR("PARTS MODEL (Blender)", "パーツモデル（Blender）") : TR("MODEL NOT FOUND", "モデルが見つからない"))
@@ -1450,7 +1589,22 @@ int main(void)
                     case MI_OUTLINE:   label = TR("Model outline", "モデルの輪郭線"); value = gModelOutline ? TR("ON", "あり") : TR("OFF", "なし"); break;
                     case MI_SHAKE:     label = TR("Hit impact", "芯の手応え"); value = gImpact == 0 ? TR("OFF", "なし") : gImpact == 1 ? TR("PAUSE ONLY", "一瞬止まるだけ") : TR("PAUSE + SHAKE", "止まる＋画面が揺れる"); break;
                     case MI_TEMPO:     label = TR("Pace between points", "ポイント間のテンポ"); value = gTempo == 0 ? TR("FAST", "速い") : gTempo == 1 ? TR("NORMAL", "ふつう") : TR("TV", "中継"); break;
-                    case MI_FEEDBACK:  label = TR("Shot feedback", "当たりの説明"); value = feedbackLevel ? TR("DETAILED", "詳しく") : TR("SIMPLE", "かんたん"); break;
+                    case MI_FEEDBACK:  label = TR("Shot feedback", "当たりの説明"); value = feedbackLevel == 2 ? TR("DETAILED (numbers)", "詳しく（数字）") : feedbackLevel == 1 ? TR("SIMPLE (gauge)", "かんたん（目盛り）") : TR("OFF", "なし"); break;
+                    case MI_RECORDS:   label = TR("New record alerts", "記録の知らせ"); value = gRecordToast ? TR("ON", "あり") : TR("OFF", "なし"); break;
+                    case MI_CP_EDIT:   label = TR("Create your player", "自分の選手を作る"); value = TextFormat(TR("%d / %d points", "能力 %d / %d 点"), CustomPointsUsed(), CpPointsMax()); break;
+                    case MI_CP_HEIGHT: label = TR("Height", "身長"); value = gCustom.heightCm ? TextFormat("%d cm", gCustom.heightCm) : TextFormat(TR("STANDARD (%d cm)", "標準（%d cm）"), gWomen ? 175 : 185); break;
+                    case MI_CP_HAND:   label = TR("Plays", "利き手"); value = gCustom.lefty ? TR("LEFT", "左") : TR("RIGHT", "右"); break;
+                    case MI_CP_BH:     label = TR("Backhand", "バックハンド"); value = gCustom.oneHanded ? TR("ONE-HANDED", "片手") : TR("TWO-HANDED", "両手"); break;
+                    case MI_CP_TYPE: { static const char *EN[CP_TYPE_COUNT] = { "BASELINE", "HEAVY TOPSPIN", "SLICE", "ON THE RISE", "NET RUSHER" };
+                                       static const char *JA[CP_TYPE_COUNT] = { "ベースライン", "トップスピン", "スライス", "ライジング", "ネットに出る" };
+                                       label = TR("Style of play", "型"); value = gLang == LANG_JA ? JA[gCustom.type] : EN[gCustom.type]; } break;
+                    case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
+                        static const char *EN[CPL_COUNT] = { "Skin", "Hair color", "Shirt", "Shorts", "Shoes" }, *JA[CPL_COUNT] = { "肌", "髪の色", "シャツ", "ショーツ", "靴" };
+                        int k = items[i] - MI_CP_LOOK0; label = gLang == LANG_JA ? JA[k] : EN[k]; value = CustomLookName(k); } break;
+                    case MI_SEASON:   label = TR("SEASON", "シーズン"); value = TR("21 events, ranking, 1 year", "21 大会・ランキング・1 年"); break;
+                    case MI_SEA_CONT: label = TR("CONTINUE SEASON", "シーズンを続ける"); value = TR("saved", "保存したところから"); break;
+                    case MI_SEA_NEW:  label = TR("START NEW SEASON with these settings", "この設定で新しいシーズンを始める"); value = seasonHasSave ? TR("(replaces saved)", "（保存は消える）") : ""; break;
+                    case MI_SEA_LEN:  label = TR("Match length", "試合の長さ"); value = seasonLen == 0 ? TR("REAL (Slams best of 5 for men)", "現実（男子のグランドスラムは 5 セット）") : seasonLen == 1 ? TR("1 SET", "1 セット") : TR("TIEBREAK", "タイブレーク"); break;
                     case MI_PG_RULES:  label = TR("Rules", "ルール"); value = TR("NET TOUCH, BODY SHOT", "ネットタッチ・ボディショット"); break;
                     case MI_RULE_NET:  label = TR("Net touch", "ネットタッチ"); value = gRuleNetTouch ? TR("ON (lose the point)", "あり（失点）") : TR("OFF", "なし"); break;
                     case MI_RULE_BODY: label = TR("Body shot", "ボディショット"); value = gRuleBodyShot ? TR("ON (point to the hitter)", "あり（打った方のポイント）") : TR("OFF", "なし"); break;
@@ -1572,7 +1726,7 @@ int main(void)
                 DrawText(keyMsg, W / 2 - mw / 2, py + ph - 32, 20, ORANGE);
             }
             if ((titleMain || menuPage == 0) && MOBILE_ONLY) {
-                DrawText(TR("Tap to choose. In a match you run to the ball automatically: press a button to swing, slide your finger to aim.", "タップで選ぶ。試合では球の所へ自動で走る。ボタンを押して離すと打つ、押したまま指を動かすと狙い"),
+                DrawText(MOBILE_AUTORUN ? TR("Tap to choose. In a match you run to the ball automatically: press a button to swing, slide your finger to aim.", "タップで選ぶ。試合では球の所へ自動で走る。ボタンを押して離すと打つ、押したまま指を動かすと狙い") : TR("Tap to choose. Left half of the screen: move. Press a button to swing, slide your finger to aim.", "タップで選ぶ。画面の左半分で動く。ボタンを押して離すと打つ、押したまま指を動かすと狙い"),
                          titleMain ? px : px + 30, H - 58, 16, Fade(LIGHTGRAY, 0.85f));
             } else if (titleMain || menuPage == 0) {
                 DrawText(TextFormat(TR("In game: %s move, mouse aim + click to hit (keys only: %s/%s/%s)   Change keys: SETTINGS > Keys", "試合中：%s 移動、マウスで狙ってクリックで打つ（キーだけなら %s/%s/%s）   キーは 設定 → キー設定 で変えられる"),
@@ -1666,7 +1820,7 @@ int main(void)
         if (mode == MODE_RALLY && targetChal && chalOver && IsKeyPressed(KEY_ENTER)) forceRestart = true;   // 的あて：もう一度
         bool restart = forceRestart;
         forceRestart = false;
-        if (IsKeyPressed(KEY_G)) {
+        if (IsKeyPressed(KEY_G) && !DEMO_ONLY) {   // 体験版は試合だけ
             if (matchLock) MATCH_LOCKED_TOAST();
             else { mode = (PracticeMode)((mode + 1) % MODE_COUNT); targetChal = false; restart = true; }
         }
@@ -1674,15 +1828,28 @@ int main(void)
             if (matchLock) MATCH_LOCKED_TOAST();
             else { ai.level = k; restart = true; }
         }
+        // スマホ版：試合の結果の表が出ている間は、画面のタップを Enter の代わりにする（キーがないので次の試合へ進めなかった）。一時停止のボタンは除く
+        // 試合の終わり：最初の Enter は結果の表（スタッツ・体験版のコード）を出すだけ。表が 1 秒出てからの Enter で次へ（ポイント間を飛ばす Enter の連打で、表を見ずに次の試合へ進まないように）
+        static float overShownT = 0.0f;
+        bool overKey = IsKeyPressed(KEY_ENTER);
+        if (mode == MODE_MATCH && score.over && phaseTimer > 0.0f && overKey) { phaseTimer = 0.0f; overKey = false; overShownT = 0.0f; }
+        if (mode == MODE_MATCH && score.over && phaseTimer <= 0.0f) overShownT += frameDt; else overShownT = 0.0f;
+        bool overNext = overKey && phaseTimer <= 0.0f && overShownT > 1.0f;
+        if (MOBILE_ONLY && mode == MODE_MATCH && score.over && phaseTimer <= 0.0f && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            Vector2 pc; float pr; TouchButtonRect(TB_PAUSE, &pc, &pr);
+            if (Vector2Distance(GetMousePosition(), pc) > pr * 1.15f && overShownT > 1.0f) overNext = true;
+        }
         bool suggested = false;   // 試合の後の提案のページを開いた（このフレームは次の試合にしない。continue は入力の更新を飛ばすので使わない）
-        if (mode == MODE_MATCH && score.over && IsKeyPressed(KEY_ENTER) && !tour.active && !battle && sugPending) {   // スタッツを見終わった：さっきの提案をもう一度
+        if (mode == MODE_MATCH && score.over && overNext && !tour.active && !battle && sugPending) {   // スタッツを見終わった：さっきの提案をもう一度
             suggestKind = sugPending; sugPending = 0; suggested = true;
             app = APP_PAUSE; menuPageReq = 6; menuSel = 0; mouseLocked = false; EnableCursor();
         }
-        else if (mode == MODE_MATCH && score.over && IsKeyPressed(KEY_ENTER) && !tour.active && !battle) {
+        else if (mode == MODE_MATCH && score.over && overNext && !tour.active && !battle) {
             // 提案：補助ありで（補助を使わずに）勝ったら、リアルを 1 回だけ勧める
-            if (!hintRealDone && style == STYLE_CASUAL && score.sets[0] > score.sets[1] && !matchAssisted) {
-                hintRealDone = true; SaveSettings();
+            //   体験版：勝ち負けに関係なく、チャレンジの条件（リアル・AI ふつう以上）でなければ、1 回目の試合の後にチャレンジを勧める
+            bool demoNotChal = DEMO_ONLY && !(style == STYLE_REAL && ai.level >= 1);
+            if (DEMO_ONLY ? demoNotChal : (!hintRealDone && style == STYLE_CASUAL && score.sets[0] > score.sets[1] && !matchAssisted)) {   // 体験版：チャレンジの条件でなければ毎回聞く
+                if (!DEMO_ONLY) { hintRealDone = true; SaveSettings(); }
                 suggestKind = 1; suggested = true;
             }
             // 提案：リアルで 3 連敗したら、補助ありを 1 回だけ勧める（押しつけない。断ったらもう聞かない）
@@ -1692,10 +1859,14 @@ int main(void)
             }
             if (suggested) { app = APP_PAUSE; menuPageReq = 6; menuSel = 0; mouseLocked = false; EnableCursor(); }
         }
-        if (!suggested && mode == MODE_MATCH && score.over && IsKeyPressed(KEY_ENTER)) {
+        if (!suggested && mode == MODE_MATCH && score.over && overNext) {
             if (tour.active) {   // 大会：結果を記録して組み合わせ表へ
                 { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); TourBeginReveal(&tour, r0); }
-                if (tour.champion && !autopilot && !matchAssisted) { gCareer.titles[tour.slam % SLAM_COUNT]++; CareerSave(); }   // 記録：優勝   // 結果を 1 試合ずつ見せる
+                if (tour.event >= 0) SeasonAfterMatch(score.sets[0] > score.sets[1] && !tour.retired, seasonPts, tour.event);   // シーズン：疲れ・育成
+                if (tour.champion && !autopilot && !matchAssisted) {
+                    int sl = tour.event < 0 ? tour.slam : tour.event == 1 ? 0 : tour.event == 9 ? 1 : tour.event == 12 ? 2 : tour.event == 15 ? 3 : -1;   // シーズンのグランドスラムも記録に
+                    if (sl >= 0) { gCareer.titles[sl % SLAM_COUNT]++; CareerSave(); }
+                }   // 記録：優勝   // 結果を 1 試合ずつ見せる
                 app = APP_BRACKET; bracketWait = 0.4f; mouseLocked = false; EnableCursor();
                 continue;
             }
@@ -1722,12 +1893,15 @@ int main(void)
         bot.level = ai.level;
         if (restart && DEMO_ONLY) {
             demoCounted = false;
-            if (mode == MODE_MATCH && DemoMatchesUsed() >= DEMO_MATCHES) {   // 体験版の試合はここまで。練習はできる
-                mode = MODE_RALLY; battle = false; app = APP_TITLE; menuSel = 0;
+            if (DEMO_MATCHES > 0 && mode == MODE_MATCH && DemoMatchesUsed() >= DEMO_MATCHES) {   // 体験版の試合はここまで。タイトルに戻るだけ（体験版は試合だけ）
+                mode = MODE_MATCH; battle = false; app = APP_TITLE; menuSel = 0;
                 mouseLocked = false; EnableCursor();
             }
         }
         if (restart) {
+            seasonPts = 0;
+            if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
+            gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             sugPending = 0;
             pointMsg = ""; scoreCall[0] = 0; serveMsg = ""; rageMsgT = 0.0f; toastT = 0.0f; hawkT = 10.0f; hawkPending = false;   // 前の試合のテロップを消す
             feedTimer = 0.5f;
@@ -1744,7 +1918,7 @@ int main(void)
             int lvl = ai.level, per = ai.persona;
             ai = (Opponent){ 0 };
             ai.level = lvl; ai.persona = per;
-            ai.boost = (tour.active && mode == MODE_MATCH) ? TourBoost(tour.round) : 0.0f;   // 大会：ラウンドごとに相手を強く
+            ai.boost = (tour.active && mode == MODE_MATCH) ? (tour.event >= 0 ? TourOpponentBoost(&tour) : TourBoostT(&tour)) : 0.0f;   // 大会：ラウンドごとに相手を強く
             ai.pos = AiHome();
             if (mode == MODE_RETURN) P.pos = ReturnPosVs(true, false, -0.6f);   // リターン練習：始めからレシーブの位置に（最初はデュースサイド。真ん中に立たない）
             ai.anim.swingT = -1.0f;
@@ -1760,7 +1934,7 @@ int main(void)
             AtmosNewMatch();   // 時間帯と天気（おまかせなら試合ごとに変わる）
             gUmpSide = -1; changePending = changeActive = false;   // 審判台は自分から見て左から
             SfxSetLineJudges(false);   // アウトのコールはどのコートでも同じ声に（クレーだけ線審の叫び声だったのをそろえた）
-            if (MOBILE_ONLY) setsToWin = 0;   // スマホ版はいつもタイブレーク
+            if (MOBILE_ONLY || DEMO_ONLY) setsToWin = 0;   // スマホ版・体験版はいつもタイブレーク
             score.setsToWin = LenSets(setsToWin); score.setGames = LenGames(setsToWin);
             if (setsToWin == 0) { score.tbOnly = true; score.tiebreak = true; }   // タイブレークだけの試合：最初からタイブレーク
             ai.tilt = 0.0f;
@@ -1789,7 +1963,7 @@ int main(void)
             needSetup = false;
             if (hlPending) { RecSaveHighlight(pointStart, hlCap, hlScore); hlPending = false; }   // 前のポイント（喜ぶところまで）
             mlPoint++; mlShot = 0; mlBefore = score; youMinDist = 99.0f;
-            netTouchWho = -1; netTouchHow = 0;
+            netTouchWho = -1; netTouchHow = 0; svVolleyPend = false;
             pointStart = RecTotal();
             ai.anim.smashT = 0.0f; ai.anim.broken = 0.0f;   // 新しいラケットに替える
             ai.anim.celebT = 0.0f;
@@ -1904,8 +2078,9 @@ int main(void)
         if (MOBILE_ONLY) {
             ReadTouch(&in, aimSens);   // 右手のボタン・狙い、左手のスティック
             if (TouchPauseTapped()) { app = APP_PAUSE; menuSel = 0; P.chargingShot = -1; P.chargingServe = -1; }
-            // 自動で走る：スティックを使っていなければ、来る球を打つ場所へ（球がなければ真ん中の後ろへ戻る）
-            if (!botControls && Vector2Length(in.move) < 0.01f && P.downT <= 0.0f && (phase == PH_PLAY || mode != MODE_MATCH)) {
+            // 自動で走る：スティックを使っていなければ、来る球を打つ場所へ（球がなければ真ん中の後ろへ戻る）。
+            //   今は切っている（MOBILE_AUTORUN 0）：左手のスティックで自分で動く方が遊びやすかった
+            if (MOBILE_AUTORUN && !botControls && Vector2Length(in.move) < 0.01f && P.downT <= 0.0f && (phase == PH_PLAY || mode != MODE_MATCH)) {
                 static AssistPlan mp; static float mpAge = 1e9f;
                 Vector3 tgt = { 0.0f, 0.0f, HALF_LEN + 0.6f };
                 bool incoming = ball.active && ball.lastHitter == HITTER_OPP && ball.pos.z < HALF_LEN + 3.0f;
@@ -2070,7 +2245,52 @@ int main(void)
                     P.aimX = Clamp(P.aimX, x0 + 0.2f, x1 - 0.2f);
                     P.aimDepth = Clamp(P.aimDepth, -SERVICE_Z + 0.2f, -3.0f);
                 }
-                for (int s = 0; s < SERVE_COUNT; s++) {
+            }
+            // アンダーサーブ：Ctrl（ドロップのキー）を押しながらサーブ。スマホはスライスのボタンを押したまま下へ払って離す（トスは取りやめ）。
+            //   下からすくって短く落とす。相手がベースラインのずっと後ろにいると効く（AI のアンダーサーブと同じ球）
+            bool underSwipe = MOBILE_ONLY && TouchUnderSwipe();
+            bool underReq = (P.sv == SV_READY && in.serve >= 0 && in.shot == SHOT_DROP) || (underSwipe && P.sv == SV_TOSS);
+            if (underReq && quietT <= 0.0f && mode != MODE_SERVE) {
+                {
+                    if (P.anim.celebKind == RIT_BOUNCE) P.anim.celebT = 0.0f;
+                    SfxStopApplause();
+                    float x0, x1;
+                    ServiceBox(P.pos.x, -1, &x0, &x1);
+                    Vector3 contact = { P.pos.x + handS * 0.45f, 0.45f, P.pos.z - 0.30f };
+                    Vector3 target = { Clamp(P.aimX, x0 + 0.3f, x1 - 0.3f) + RandRange(-0.3f, 0.3f), 0.0f, -RandRange(1.6f, 2.6f) };
+                    float kmh = RandRange(55.0f, 70.0f);
+                    Vector3 spin = { -900.0f, gLefty ? -1200.0f : 1200.0f, 0.0f };   // 逆回転と横回転：弾んでから止まって横へ逃げる
+                    Vector3 dir; float pitch;
+                    SolveServe(contact, target, kmh / 3.6f, spin, &dir, &pitch);
+                    dir = Vector3RotateByAxisAngle(dir, (Vector3){ 0, 1, 0 }, RandNormal() * 1.0f * DEG2RAD);
+                    ball = MakeServeBall(contact, dir, kmh / 3.6f, pitch + RandNormal() * 0.4f * DEG2RAD, spin);
+                    ball.boxX0 = x0; ball.boxX1 = x1;
+                    ball.lastHitter = HITTER_PLAYER;
+                    ball.shotId = ++plog.shotSerial;
+                    P.lastServeType = SERVE_SLICE; P.lastServeKmh = kmh; P.lastServeQ = 0.8f; P.lastServeH = contact.y;
+                    P.lastContactPos = contact;
+                    P.anim.lastContact = (Contact){ .overhead = false, .forehand = true, .quality = 0.8f, .height = contact.y };
+                    P.anim.smash = false; P.anim.slice = true; P.anim.windup = 0.0f;
+                    P.anim.contactLocal = (Vector3){ contact.x - P.pos.x, contact.y, P.pos.z - contact.z };
+                    P.anim.swingT = 0.0f;
+                    speedBoardKmh = (int)roundf(kmh);
+                    SfxServe(0.6f, kmh, false, Vector3Distance(cam.position, contact));
+                    ai.anim.splitT = SPLIT_TIME; ai.anim.celebT = 0.0f;
+                    if (mode == MODE_MATCH) MLogShot(mlPoint, ++mlShot, false, "UNDERARM", kmh, 0.8f, false, false, false, false, P.pos, contact.y, ai.pos, Vector3Length(ai.vel));
+                    rallyHits = 1;
+                    P.lastAimTarget = target;
+                    P.aimX = 0.0f; P.aimSlide = 0.0f;
+                    plog.serves++;
+                    trailColor = SERVES[SERVE_SLICE].color; trailCount = 0;
+                    serveAce = false; serveMsg = "";
+                    snprintf(toast, sizeof(toast), "%s", TL("UNDERARM SERVE!", "アンダーサーブ！")); toastT = 1.6f;
+                    P.chargingServe = -1;
+                    P.sv = SV_FLIGHT;
+                    if (mode == MODE_MATCH) { phase = PH_PLAY; serveJudged = false; }
+                }
+            }
+            if (P.sv == SV_READY) {
+                for (int s = 0; s < SERVE_COUNT && P.sv == SV_READY; s++) {
                     if (in.serve != s || quietT > 0.0f) continue;
                     if (P.anim.celebKind == RIT_BOUNCE) P.anim.celebT = 0.0f;   // ボールつきの途中でも、押したらトスへ   // 主審が観客を静かにさせている間はトスを上げない
                     P.chargeSrc = in.source;
@@ -2374,6 +2594,21 @@ int main(void)
                                       (hc.miss != MISS_NONE && c.miss != MISS_NONE);
                         if (better) { c = hc; bestIdx = h; }
                     }
+                    // バウンド前のサーブを打った（ノーバウンドで取った）：現実のルールでサーバーのポイント。
+                    //   バウンド後の球で打てなかったときだけ調べる（試合とリターン練習だけ。ほかの練習は今まで通り振っても当たらない）
+                    if (c.miss != MISS_NONE && ((mode == MODE_MATCH && phase == PH_PLAY) || (mode == MODE_RETURN && retPhase == RET_LIVE))) {
+                        for (int h = 0; h < historyCount; h++) {
+                            const Ball *hb = &history[h];
+                            if (!(hb->active && hb->lastHitter == HITTER_OPP && hb->isServe && hb->bounces == 0 && hb->pos.z > 0.0f && !hb->hitNet)) continue;
+                            Contact vc = EvaluateContact(P.pos, hb, type, swingCharge, 0.0f, P.sliding ? SLIDE_REACH : 0.0f);
+                            if (vc.miss != MISS_NONE) continue;
+                            ball = *hb; bestIdx = h;
+                            c = vc; c.miss = MISS_NO_BALL;   // 打球にはしない（下の打つ処理・記録を通らない）
+                            svVolleyPend = true;
+                            SfxHit(0.3f, 60.0f, false, false, false, Vector3Distance(cam.position, hb->pos));
+                            break;
+                        }
+                    }
                     if (bestIdx >= 0 && c.miss == MISS_NONE) ball = history[bestIdx];
                     c.stepIn = -P.vel.z;
                     // 早く振ってラケットが合わせにいった分：タイミングの質を落とし、引っ張り気味にする
@@ -2457,9 +2692,9 @@ int main(void)
 
                     if (c.miss != MISS_NONE && c.miss != MISS_NO_BALL) SfxWhiff();
                     if (c.miss == MISS_NONE) {
-                        if (c.volley) c.quality += (1.0f - c.quality) * 0.25f * PERSONAS[gYouPersona].volleySkill;   // ボレーのうまい選手は当たりの悪さを少し取り戻す
+                        if (c.volley) c.quality += (1.0f - c.quality) * 0.25f * YouPersonaP()->volleySkill;   // ボレーのうまい選手は当たりの悪さを少し取り戻す
                         gHumanShot = true;
-                        ball = PlayerShot(&c, ball.pos, target, type, (HOLD_POWER_BASE + (HOLD_POWER_MAX - HOLD_POWER_BASE) * swingCharge) * (1.0f + YOU_RAGE_POWER * gYouRage),   // 燃えていると少し強い
+                        ball = PlayerShot(&c, ball.pos, target, type, (HOLD_POWER_BASE + (HOLD_POWER_MAX - HOLD_POWER_BASE) * swingCharge) * (1.0f + YOU_RAGE_POWER * gYouRage) * YouPowerMul(),   // 燃えていると少し強い
                                           &P.lastKmh, &P.lastRpm, &P.lastAngle);
                         gHumanShot = false;
                         if (c.tweener) { snprintf(toast, sizeof(toast), "%s", TR("TWEENER!", "股抜き！")); toastT = 1.8f; crowdExcite = fmaxf(crowdExcite, 0.9f); TraceLog(LOG_INFO, "TWEENER by YOU q=%.2f", c.quality); }
@@ -2537,6 +2772,8 @@ int main(void)
 
         // ---- 物理（固定ステップ）----
         int bodyVictim = -1;   // このフレームで、打った球が体に当たった選手（0=自分 1=AI）。ボディショット
+        bool svVolley = false; // このフレームで、自分がバウンド前のサーブを打った（ボディショットと同じ扱いで、サーバーのポイント）
+        if (svVolleyPend) { svVolleyPend = false; bodyPend = false; bodyVictim = 0; svVolley = true; }
         if (bodyPend) {        // 前のフレームで自分の体に当たりかけた：今のフレームの振りで打てていなければ、体に当たった
             bodyPend = false;
             bool live = (mode == MODE_MATCH && phase == PH_PLAY) || (mode == MODE_RETURN && retPhase == RET_LIVE);
@@ -2769,16 +3006,20 @@ int main(void)
                     phase = PH_BETWEEN;
                     phaseTimer = fmaxf(0.8f, 1.5f * TempoK());
                 } else {
-                    winner = hitter; endKind = 5;
+                    winner = hitter; endKind = svVolley ? 1 : 5;   // ノーバウンドで取ったサーブは「返されなかったサーブ」として数える
                     if (ball.isServe) {   // サーブが体に当たった：返されなかったサーブ。バウンド前ならサーブは入った扱いで数える
                         if (svPre) { mst[hitter][serveNo == 1 ? 0 : 2]++; mst[hitter][serveNo == 1 ? 1 : 3]++; serveJudged = true; }
                         mst[hitter][4]++;
                     }
                     retPending = false;
-                    if (battle) pointMsg = hitter == 0 ? TL("Your BODY SHOT!", "自分のボディショット！") : TL("AI BODY SHOT!", "相手のボディショット！");
+                    if (svVolley) pointMsg = TL("Return before the bounce: point to the server", "ノーバウンドでリターン：サーバーのポイント");
+                    else if (battle) pointMsg = hitter == 0 ? TL("Your BODY SHOT!", "自分のボディショット！") : TL("AI BODY SHOT!", "相手のボディショット！");
                     else if (ball.isServe) pointMsg = hitter == 0 ? TL("Your serve hits the receiver", "自分のサーブがレシーバーに当たった") : TL("AI serve hits the receiver", "相手のサーブがレシーバーに当たった");
                     else pointMsg = hitter == 0 ? TL("Your body shot", "自分のボディショット") : TL("AI body shot", "相手のボディショット");
-                    if (battle) {   // バトル：当たった方は倒れる
+                    if (svVolley) {   // ノーバウンドで取った：体には当たっていないので、倒れない・謝らない
+                        SfxCallFault();
+                        TraceLog(LOG_INFO, "SERVE VOLLEYED by the receiver -> point to %s", hitter == 0 ? "YOU" : "AI");
+                    } else if (battle) {   // バトル：当たった方は倒れる
                         if (v == 1) { ai.downTimer = DIVE_DOWN_TIME * 1.5f; ai.anim.downT = DIVE_DOWN_TIME * 1.5f; ai.vel = (Vector3){ 0 }; }
                         else if (botControls) { bot.downTimer = DIVE_DOWN_TIME * 1.5f; bot.anim.downT = DIVE_DOWN_TIME * 1.5f; bot.vel = (Vector3){ 0 }; }
                         else { P.downT = DIVE_DOWN_TIME * 1.5f; P.vel = (Vector3){ 0 }; }
@@ -2929,6 +3170,15 @@ int main(void)
                 int gamesBefore = score.games[0] + score.games[1] + 6 * (score.sets[0] + score.sets[1]);
                 int setsBefore = score.nSetsDone;
                 AwardPoint(&score, winner);
+                if (tour.active && tour.event >= 0 && mode == MODE_MATCH && !autopilot) {   // シーズン：疲れ・けが
+                    seasonPts++;
+                    if (!score.over && SeasonInjuryRoll()) {   // けが：棄権（この試合は負け、次の大会から休む）
+                        tour.retired = true; SeasonInjured();
+                        score.over = true;
+                        if (score.sets[1] <= score.sets[0]) score.sets[1] = score.sets[0] + 1;
+                        snprintf(toast, sizeof(toast), "%s", TR("INJURY - you retire from the match", "けが - 棄権")); toastT = 4.0f;
+                    }
+                }
                 if (battle) {   // バトル：相手に決められた（ウィナー・エース・ボディショット）ときだけ体力が減る。自分のミスでは減らない。長いラリーは両方が疲れる
                     int lo = 1 - winner;
                     float dmg = endKind == 5 ? BATTLE_DMG_BODY : endKind == 1 ? BATTLE_DMG_ACE : endKind == 2 ? BATTLE_DMG_WINNER : 0.0f;
@@ -3070,6 +3320,7 @@ int main(void)
                         DemoMakeCode(demoCode, sizeof(demoCode), ai.level, (int)style, ai.persona,
                                      score.nSetsDone ? score.setScore[0][0] : score.games[0], score.nSetsDone ? score.setScore[0][1] : score.games[1], ms[0].points, ms[1].points);
                     else demoTried = true;
+                    if (demoCode[0]) DemoSaveCode(demoCode);
                 }
                 if (score.over && mode == MODE_MATCH && !battle && !autopilot && !slowMo && !matchAssisted) {   // 記録：勝敗・相手ごと・連敗（補助を使った試合は数えない）
                     int lv = Clamp(ai.level, 0, 2), st = style == STYLE_CASUAL ? 1 : 0, pe = ai.persona % PERSONA_COUNT;
@@ -3302,7 +3553,7 @@ int main(void)
                     bool letBody = srv && ball.bounces == 0 && ball.netCord;   // ネットに触れたサーブがバウンド前に当たった：レット
                     BodyDeflect(&ball, false); trailCount = 0;
                     res = letBody ? 2 : bodyVictim == 0 ? 3 : 4;
-                    if (!letBody) { SfxHit(0.15f, 50.0f, false, false, false, 4.0f); SfxOoh(0.4f); }
+                    if (!letBody && !svVolley) { SfxHit(0.15f, 50.0f, false, false, false, 4.0f); SfxOoh(0.4f); }
                 } else if (srv) {
                     if (ball.hitNet || (ball.bounces >= 1 && ball.result != RESULT_IN)) res = 1;
                     else if (ball.bounces >= 1 && ball.netCord) res = 2;
@@ -3327,6 +3578,7 @@ int main(void)
                     int winner = (res == 4 || res == 1) ? 0 : 1;   // リターンが入った・ダブルフォールトは自分、入らない・返せないはサーバー
                     if (res == 1) { pointMsg = TL("Double fault", "ダブルフォールト"); SfxCallFault(); }
                     else if (retBody && res == 4) { snprintf(retMsg, sizeof(retMsg), TL("%s body shot", "%s のボディショット"), YouName()); pointMsg = retMsg; }
+                    else if (svVolley) { pointMsg = TL("Return before the bounce: point to the server", "ノーバウンドでリターン：サーバーのポイント"); SfxCallFault(); TraceLog(LOG_INFO, "SERVE VOLLEYED by the receiver (return practice)"); }
                     else if (retBody) { snprintf(retMsg, sizeof(retMsg), TL("%s serve hits the receiver", "%s のサーブがレシーバーに当たった"), gOppName); pointMsg = retMsg; }
                     else if (res == 4) { snprintf(retMsg, sizeof(retMsg), TL("%s return IN", "%s リターンが入った"), YouName()); pointMsg = retMsg; }
                     else if (srv) { snprintf(retMsg, sizeof(retMsg), TL("%s ace / unreturned serve", "%sのサービスエース"), gOppName); pointMsg = retMsg; }
@@ -3545,9 +3797,9 @@ int main(void)
 
             // プレイヤー（-z 向き）と AI（+z 向き）
             ApplyLook(&P.anim, gYouPersona ? gYouPersona : -1); ApplyLook(&bot.anim, gYouPersona ? gYouPersona : -1);   // 自分が使う選手の見た目
-            P.anim.lefty = bot.anim.lefty = PERSONAS[gYouPersona].lefty;
-            P.anim.oneHanded = bot.anim.oneHanded = PERSONAS[gYouPersona].oneHanded;
-            Color youShirt = gYouPersona ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 };
+            P.anim.lefty = bot.anim.lefty = YouPersonaP()->lefty;
+            P.anim.oneHanded = bot.anim.oneHanded = YouPersonaP()->oneHanded;
+            Color youShirt = YouShirt();
             // サーブの構え（トスの前）：横向きに立ち、左手にボール
             P.anim.serveStance = P.anim.holdBall = playerServing && P.sv == SV_READY && P.anim.celebT <= 0.0f;   // ボールをついている間は構えない
             bot.anim.serveStance = bot.anim.holdBall = false;
@@ -3888,7 +4140,7 @@ int main(void)
         // 大会の名前とラウンド
         if (tour.active && mode == MODE_MATCH && hudLevel <= 2 && !(DEMO_ONLY && resultUp)) {
             int lgk = gLang; gLang = LANG_EN;   // 試合中のテロップは英語
-            const char *tl = TextFormat("%s  -  %s", TourName(tour.slam), TourRoundName(tour.round));
+            const char *tl = TextFormat("%s  -  %s", TourTitle(&tour), tour.qualOpp >= 0 ? TourRoundNameT(&tour, -1) : TourRoundNameT(&tour, tour.round));
             gLang = lgk;
             DrawText(tl, (int)fmaxf(520.0f, GetScreenWidth() / 2 - MeasureText(tl, 18) / 2), 8, 18, Fade(YELLOW, 0.85f));
         }
@@ -3931,25 +4183,26 @@ int main(void)
             if (P.lastServeKmh > 0.0f || serveMsg[0]) {
                 if (P.lastServeKmh > 0.0f) {
                     HudText(TextFormat("%s  %.0f km/h", ServeNameUI(P.lastServeType), P.lastServeKmh), 20, y, 18, SERVES[P.lastServeType].color); y += 22;
-                    if (feedbackLevel == 1) { HudText(TextFormat(TR("Contact height %.2f m (ideal %.2f+)  quality %.0f%%", "打点の高さ %.2f m（理想 %.2f 以上）  質 %.0f%%"), P.lastServeH, SERVE_IDEAL_H * HumanServeHeightK(), P.lastServeQ * 100.0f),
+                    if (feedbackLevel == 2) { HudText(TextFormat(TR("Contact height %.2f m (ideal %.2f+)  quality %.0f%%", "打点の高さ %.2f m（理想 %.2f 以上）  質 %.0f%%"), P.lastServeH, SERVE_IDEAL_H * HumanServeHeightK(), P.lastServeQ * 100.0f),
                              20, y, 18, QualityColor(P.lastServeQ)); y += 22; }
                 } else {
                     HudText(ServeNameUI(P.lastServeType), 20, y, 18, SERVES[P.lastServeType].color); y += 44;
                 }
-                if (ball.netClearance > -50.0f && feedbackLevel == 1)
+                if (ball.netClearance > -50.0f && feedbackLevel == 2)
                     HudText(TextFormat("Net clearance %+.2f m", ball.netClearance), 20, y, 18, RAYWHITE);
                 y += 22;
                 Color mc = (serveMsg[0] == 'I' || serveMsg[0] == 'A') ? GREEN : (serveMsg[0] == 'L' ? YELLOW : RED);
                 HudText(serveMsg, 20, y, 22, mc); y += 30;
             } else if (MOBILE_ONLY) {   // スマホ版のサーブの説明
                 HudText(TR("Press a button to toss, release at the top to hit.", "ボタンを押してトス、いちばん高い所で離して打つ"), 20, y, 18, RAYWHITE); y += 22;
-                HudText(TR("Kick = safe, Flat = fast. Slide your finger to aim.", "キック＝入りやすい、フラット＝速い。押したまま指を動かすと狙い"), 20, y, 18, RAYWHITE); y += 22;
+                HudText(TR("Kick = safe, Flat = fast, Under = underarm. Slide your finger to aim.", "キック＝入りやすい、フラット＝速い、アンダー＝下から。押したまま指で狙い"), 20, y, 18, RAYWHITE); y += 22;
             } else {
                 HudText(TR("A/D: position.  Mouse: left/right.  Later release = deeper", "A/D：立ち位置。マウス：左右。遅く離すほど深い"), 20, y, 18, RAYWHITE); y += 22;
                 HudText(TR("Hold L-click kick / R-click slice / Space+click flat", "左クリック キック / 右クリック スライス / Space＋クリック フラット"), 20, y, 18, RAYWHITE); y += 22;
                 HudText(TR("to toss, release to hit. Hold to let a bad toss drop.", "押してトス、離して打つ。悪いトスは押したままで見送る"), 20, y, 18, RAYWHITE); y += 22;
+                HudText(TR("Ctrl + serve: underarm serve", "Ctrl＋サーブ：アンダーサーブ"), 20, y, 18, RAYWHITE); y += 22;
             }
-        } else if (P.hasLast && feedbackLevel == 0) {   // 当たりの説明（かんたん）は、左下の目盛り（下）で出す
+        } else if (P.hasLast && feedbackLevel <= 1) {   // 当たりの説明：なし、またはかんたん（左下の目盛り（下）で出す）
         } else if (P.hasLast) {
             const Contact *c = &P.lastContact;
             if (c->miss != MISS_NONE) {
@@ -3997,7 +4250,7 @@ int main(void)
         }   // 左上のパネル
         // 当たりの説明（かんたん）：左下に、文字を読まなくてもわかる目盛り。タイミング（早い⇔遅い）と距離（近い⇔遠い）に、
         //   今の 1 球を大きな印、その前の 4 球を小さな点で。言葉は直近 5 球の傾向から 1 つ（傾向がなければ今の 1 球）。次に振るまで出しておく（3 秒で少し薄く）
-        bool gaugeOn = feedbackLevel == 0 && P.hasLast && nNotes > 0 && !showServeInfo && mode != MODE_SERVE && !botControls && hudLevel <= 1 && !summaryUp && tut < 0;
+        bool gaugeOn = feedbackLevel == 1 && P.hasLast && nNotes > 0 && !showServeInfo && mode != MODE_SERVE && !botControls && hudLevel <= 1 && !summaryUp && tut < 0;
         if (gaugeOn) {
             const Contact *c = &P.lastContact;
             int H = GetScreenHeight(), bw = 520, bh = 132, bx = 16, by = H - (hudLevel == 0 ? 110 : 56) - bh;
@@ -4181,7 +4434,8 @@ int main(void)
                     snprintf(subBuf, sizeof(subBuf), "%s%s%s", close, nTips > 0 ? "   " : "", nTips > 0 ? tips[0] : "");
                     sub = subBuf;
                 } else if (nTips > 0) sub = tips[0];
-                const char *next = tour.active ? TR("Enter: back to the draw    R: highlights", "Enter：組み合わせ表へ    R：ハイライト")
+                const char *next = MOBILE_ONLY ? ((lost && !oppRandom) ? TR("Tap: rematch (same opponent)", "タップ：もう一度（同じ相手）") : TR("Tap: new match", "タップ：次の試合"))
+                                 : tour.active ? TR("Enter: back to the draw    R: highlights", "Enter：組み合わせ表へ    R：ハイライト")
                                  : (lost && !oppRandom) ? TR("Enter: rematch (same opponent)   R: highlights   Esc: menu", "Enter：もう一度（同じ相手）   R：ハイライト   Esc：メニュー")
                                  : TR("Enter: new match    R: highlights", "Enter：次の試合    R：ハイライト");
                 DrawMatchSummary(!lost ? TextFormat(TR("MATCH SUMMARY - %s WINS", "試合の結果 - %s の勝ち"), YouName()) : TextFormat(TR("MATCH SUMMARY - %s WINS", "試合の結果 - %s の勝ち"), OPP_SHORT), sub,
@@ -4198,7 +4452,8 @@ int main(void)
                     const char *l1 = TextFormat(TR("CHALLENGE CLEARED!  %s", "チャレンジ達成！  %s"), demoCode);
                     int f1 = 26; while (f1 > 16 && MeasureText(l1, f1) > bw - 24) f1--;
                     DrawText(l1, W / 2 - MeasureText(l1, f1) / 2, by + 5, f1, (Color){ 255, 215, 70, 255 });
-                    const char *h2 = TR("Write it down (C: copy). Send it as the store page says to get the full game free.", "書き留めておく（C：コピー）。ストアページの案内のとおり送ると、製品版が無料でもらえる");
+                    const char *h2 = MOBILE_ONLY ? TR("Take a screenshot or write it down (it also stays on the title). Send it as the store page says.", "スクショか書き留めて（タイトルにも残る）。ストアページの案内のとおり送ると製品版が無料")
+                                                 : TR("Write it down (C: copy). Send it as the store page says to get the full game free.", "書き留めておく（C：コピー）。ストアページの案内のとおり送ると、製品版が無料でもらえる");
                     int f2 = 16; while (f2 > 12 && MeasureText(h2, f2) > bw - 30) f2--;
                     DrawText(h2, W / 2 - MeasureText(h2, f2) / 2, by + 34, f2, LIGHTGRAY);
                 } else {
@@ -4379,7 +4634,7 @@ int main(void)
                 case 2: ttl = TextFormat(TR("3/4  AIM  (left %s / right %s)", "3/4  狙う（左 %s / 右 %s）"), tutL ? "OK" : "-", tutR ? "OK" : "-");
                         l1 = TextFormat(TR("Move the mouse left / right to aim (keys: %s / %s). Land one ball on each side.", "マウスを左右に動かすと狙いが動く（キーなら %s / %s）。左と右に 1 球ずつ入れよう"), KeyName(gKeys[ACT_AIM_L]), KeyName(gKeys[ACT_AIM_R]));
                         l2 = TR("Right click = slice, Shift + click = lob, Ctrl + click = drop shot.", "右クリック＝スライス、Shift＋クリック＝ロブ、Ctrl＋クリック＝ドロップ"); break;
-                case 3: ttl = TextFormat(TR("4/4  SERVE  (%d/2 in)", "4/4  サーブ（%d/2 本）"), svIn - tutBase);
+                case 3: ttl = TextFormat(TR("4/4  SERVE  (%d/2 in)  -  %s", "4/4  サーブ（%d/2 本）  -  %s"), svIn - tutBase, deuceSide ? TR("from the RIGHT (deuce)", "右（デュースサイド）から") : TR("from the LEFT (ad)", "左（アドサイド）から"));
                         l1 = TR("Press to toss, RELEASE near the top of the toss. Get 2 serves in.", "押してトスを上げ、いちばん高い所で離す。2 本入れよう");
                         l2 = TR("L-click = kick (safe), R-click = slice, Space + click = flat (fast).", "左クリック＝キック（入りやすい）、右クリック＝スライス、Space＋クリック＝フラット（速い）"); break;
                 default: ttl = TR("ALL DONE!", "できた！");
@@ -4399,7 +4654,7 @@ int main(void)
         EndDrawing();
         // リプレイ用に記録（試合中だけ。描いたままの姿勢で）
         if (mode == MODE_MATCH && app == APP_PLAY) {
-            RFrame f = { simDt, ball.pos, ball.active || ball.bounces > 0, P.pos, ai.pos, botControls ? bot.anim : P.anim, ai.anim, PersonaShirt(ai.persona), gYouPersona ? PersonaShirt(gYouPersona) : (Color){ 240, 240, 245, 255 } };
+            RFrame f = { simDt, ball.pos, ball.active || ball.bounces > 0, P.pos, ai.pos, botControls ? bot.anim : P.anim, ai.anim, PersonaShirt(ai.persona), YouShirt() };
             RecPush(&f);
         }
     }

@@ -27,6 +27,95 @@ int gLang = LANG_JA;   // 表示の言語（初めは日本語）
 int   gYouPersona = 0;
 char  gPlayerName[16] = "PLAYER";
 char  gOppName[24] = "AI";
+// ---- 自分の選手（選手作成）----
+CustomPlayer gCustom = { { 5, 5, 5, 5, 5, 5 }, 0, CP_TYPE_BASE, false, false };   // 身長 0 = 標準（男子 185、女子 175）
+Persona gCustomPersona;
+static float CpX(int i) { return ((float)gCustom.lv[i] - 5.0f) / 5.0f; }   // 1〜10 を -0.8〜+1 に（5 が今までの「癖なし」）
+void CustomRebuild(void)
+{
+    Persona p = PERSONAS[0];
+    p.serveAdd = 12.0f * CpX(0);                       // サーブ：速さと安定
+    p.serveSkillAdd = 0.06f * CpX(0);
+    p.aggrAdd = 0.15f * CpX(1);                        // 強打（自分が打つ球の速さは YouPowerMul）
+    p.speedAdd = 0.45f * CpX(2);                       // 足と守備
+    p.reactionAdd = -0.03f * CpX(2);
+    p.errMul = 1.0f - 0.22f * CpX(3);                  // 安定：ぶれの大きさ
+    p.timingMul = 1.0f - 0.15f * CpX(3);
+    p.volleySkill = Clamp(0.5f * CpX(4), 0.0f, 0.6f);          // ネット（5 で今までと同じ 0）
+    p.netRushMul = 1.0f + 0.5f * CpX(4);
+    p.clutch = Clamp(PERSONAS[0].clutch + 0.4f * CpX(5), 0.0f, 1.0f);   // 勝負強さ
+    switch (gCustom.type) {
+        case CP_TYPE_TOP:   p.spinMul = 1.25f; break;
+        case CP_TYPE_SLICE: p.sliceEdge = 0.7f; p.backSlice = 0.6f; break;
+        case CP_TYPE_RISE:  p.risingPref = 0.7f; break;
+        case CP_TYPE_NET:   p.serveVolley = 0.5f; p.netRushMul += 0.5f; p.volleySkill = Clamp(p.volleySkill + 0.1f, 0.0f, 0.9f); break;
+        default: break;
+    }
+    p.lefty = gCustom.lefty; p.oneHanded = gCustom.oneHanded;
+    gCustomPersona = p;
+}
+#define CP_BONUS_MAX 15
+#define CP_XP_PER_POINT 8
+int CpPointsMax(void) { return CP_POINTS + (gCustom.bonus < 0 ? 0 : gCustom.bonus > CP_BONUS_MAX ? CP_BONUS_MAX : gCustom.bonus); }
+void CustomAddXp(int xp)   // 育成：経験値がたまると割り振れる点数が 1 増える（最大 +15）
+{
+    gCustom.xp += xp;
+    while (gCustom.xp >= CP_XP_PER_POINT && gCustom.bonus < CP_BONUS_MAX) { gCustom.xp -= CP_XP_PER_POINT; gCustom.bonus++; }
+    if (gCustom.bonus >= CP_BONUS_MAX) gCustom.xp = 0;
+    CustomSave();
+}
+int CustomPointsUsed(void) { int s = 0; for (int i = 0; i < CP_STATS; i++) s += gCustom.lv[i]; return s; }
+float YouPowerMul(void) { return gYouPersona ? 1.0f : 1.0f + 0.08f * CpX(1); }
+// 自分の選手の見た目（色）。0 番は標準
+static const struct { Color c; const char *en, *ja; } CP_LOOKS[CPL_COUNT][10] = {
+    { {{0},"STANDARD","標準"}, {{250,220,190,255},"FAIR","色白"}, {{236,196,158,255},"LIGHT","明るめ"}, {{210,160,120,255},"TAN","小麦色"},
+      {{170,120,85,255},"OLIVE","褐色"}, {{120,78,55,255},"BROWN","濃い褐色"}, {{80,52,38,255},"DARK","黒褐色"} },
+    { {{0},"STANDARD","標準"}, {{20,18,18,255},"BLACK","黒"}, {{70,45,30,255},"BROWN","茶"}, {{140,95,55,255},"LIGHT BROWN","明るい茶"},
+      {{220,190,120,255},"BLONDE","金"}, {{160,70,35,255},"RED","赤毛"}, {{200,200,205,255},"SILVER","銀"}, {{40,70,160,255},"BLUE","青"}, {{220,90,150,255},"PINK","ピンク"} },
+    { {{0},"STANDARD","標準"}, {{240,240,245,255},"WHITE","白"}, {{25,25,30,255},"BLACK","黒"}, {{35,60,140,255},"NAVY","紺"}, {{60,150,230,255},"SKY","水色"},
+      {{200,40,45,255},"RED","赤"}, {{250,200,40,255},"YELLOW","黄"}, {{50,150,80,255},"GREEN","緑"}, {{240,120,40,255},"ORANGE","オレンジ"}, {{140,70,180,255},"PURPLE","紫"} },
+    { {{0},"STANDARD","標準"}, {{245,245,248,255},"WHITE","白"}, {{25,25,30,255},"BLACK","黒"}, {{35,45,90,255},"NAVY","紺"}, {{130,130,140,255},"GREY","灰"},
+      {{200,40,45,255},"RED","赤"}, {{50,110,70,255},"GREEN","緑"}, {{90,140,220,255},"BLUE","青"} },
+    { {{0},"STANDARD","標準"}, {{25,25,30,255},"BLACK","黒"}, {{35,60,140,255},"NAVY","紺"}, {{200,40,45,255},"RED","赤"},
+      {{250,200,40,255},"YELLOW","黄"}, {{60,200,120,255},"NEON GREEN","蛍光緑"}, {{240,120,40,255},"ORANGE","オレンジ"} },
+};
+int CustomLookCount(int item) { int n = 1; while (n < 10 && CP_LOOKS[item][n].en) n++; return n; }
+Color CustomLookColor(int item) { int i = gCustom.look[item]; return (i > 0 && i < CustomLookCount(item)) ? CP_LOOKS[item][i].c : (Color){ 0 }; }
+const char *CustomLookName(int item) { int i = gCustom.look[item]; if (i < 0 || i >= CustomLookCount(item)) i = 0; return gLang == LANG_JA ? CP_LOOKS[item][i].ja : CP_LOOKS[item][i].en; }
+const Persona *YouPersonaP(void) { return gYouPersona ? &PERSONAS[gYouPersona % PERSONA_COUNT] : &gCustomPersona; }
+static const char *CUSTOM_FILE = "sweetspot_player.txt";
+void CustomLoad(void)
+{
+    StoreRestore(CUSTOM_FILE);
+    FILE *f = fopen(CUSTOM_FILE, "r");
+    if (f) {
+        char key[32]; int v;
+        while (fscanf(f, " %31[^=]=%d", key, &v) == 2) {
+            if (!strncmp(key, "lv", 2) && key[2] >= '0' && key[2] < '0' + CP_STATS) gCustom.lv[key[2] - '0'] = Clamp(v, CP_LV_MIN, CP_LV_MAX);
+            else if (!strcmp(key, "height")) gCustom.heightCm = v;
+            else if (!strcmp(key, "type")) gCustom.type = ((v % CP_TYPE_COUNT) + CP_TYPE_COUNT) % CP_TYPE_COUNT;
+            else if (!strcmp(key, "lefty")) gCustom.lefty = v != 0;
+            else if (!strcmp(key, "one_handed")) gCustom.oneHanded = v != 0;
+            else if (!strcmp(key, "xp")) gCustom.xp = v;
+            else if (!strcmp(key, "bonus")) gCustom.bonus = v;
+            else if (!strncmp(key, "look", 4) && key[4] >= '0' && key[4] < '0' + CPL_COUNT) gCustom.look[key[4] - '0'] = v >= 0 ? v : 0;
+        }
+        fclose(f);
+    }
+    if (CustomPointsUsed() > CpPointsMax()) for (int i = 0; i < CP_STATS; i++) gCustom.lv[i] = 5;   // 壊れた値は元に戻す
+    CustomRebuild();
+}
+void CustomSave(void)
+{
+    FILE *f = fopen(CUSTOM_FILE, "w");
+    if (!f) return;
+    for (int i = 0; i < CP_STATS; i++) fprintf(f, "lv%d=%d\n", i, gCustom.lv[i]);
+    fprintf(f, "height=%d\ntype=%d\nlefty=%d\none_handed=%d\n", gCustom.heightCm, gCustom.type, gCustom.lefty ? 1 : 0, gCustom.oneHanded ? 1 : 0);
+    for (int i = 0; i < CPL_COUNT; i++) fprintf(f, "look%d=%d\n", i, gCustom.look[i]);
+    fprintf(f, "xp=%d\nbonus=%d\n", gCustom.xp, gCustom.bonus);
+    fclose(f);
+    StorePersist(CUSTOM_FILE);
+}
 const char *YouName(void) { return gYouPersona ? PERSONAS[gYouPersona].shortName : (gPlayerName[0] ? gPlayerName : "PLAYER"); }
 float gYouRage = 0.0f;
 float gServeAdd = 0.0f, gServeErrMul = 1.0f, gServeSpeedK = 1.0f;
@@ -38,7 +127,7 @@ void RestoreHumanContact(void)
 }
 void ApplyHumanTraits(void)
 {
-    const Persona *pp = &PERSONAS[gYouPersona % PERSONA_COUNT];
+    const Persona *pp = YouPersonaP();
     gLefty = pp->lefty; gSpinMul = pp->spinMul; gSliceEdge = pp->sliceEdge;
     gRiseSkill = fmaxf(pp->risingPref, 0.0f);
     const Mental *mm = &MENTAL[gYouPersona % PERSONA_COUNT];
@@ -46,15 +135,17 @@ void ApplyHumanTraits(void)
     gErrMul = Clamp(pp->errMul * (1.0f - 0.40f * ck)                               // 勝負強い選手は大事なポイントでミスが減る（弱い選手は増える）
                     * Clamp(1.0f - 1.2f * pp->surfSpeed[gSurface], 0.5f, 1.6f),   // 得意なコートほどミスが減る
                     0.6f, 1.4f)                                                  // 自分が使うときは 0.6〜1.4 倍に収める
-             * (1.0f + YOU_RAGE_ERR * gYouRage);                                 // ラケットを叩きつけて燃えている：ミスが増える
+             * (1.0f + YOU_RAGE_ERR * gYouRage)                                  // ラケットを叩きつけて燃えている：ミスが増える
+             * (1.0f + 0.15f * gFatigueK);                                       // シーズン：疲れているとミスが増える
     gServeAdd = pp->serveAdd + YOU_RAGE_SERVE * gYouRage;
     gServeErrMul = Clamp(1.0f - 2.0f * pp->serveSkillAdd, 0.6f, 1.4f) * (1.0f + 0.8f * mm->dfNerves * gPointImportance);   // 緊張でサーブがぶれる
     RestoreHumanContact();
 }
 float PlayerRunSpeed(void)
 {
-    const Persona *pp = &PERSONAS[gYouPersona % PERSONA_COUNT];
-    return (PLAYER_SPEED + pp->speedAdd + pp->surfSpeed[gSurface] + RAGE_SPEED * gYouRage) * (1.0f - HEIGHT_SPEED_PER_CM * HeightDelta(gYouPersona));   // 燃えていると少し速い
+    const Persona *pp = YouPersonaP();
+    return (PLAYER_SPEED + pp->speedAdd + pp->surfSpeed[gSurface] + RAGE_SPEED * gYouRage) * (1.0f - HEIGHT_SPEED_PER_CM * HeightDelta(gYouPersona))   // 燃えていると少し速い
+           * (1.0f - 0.08f * gFatigueK);   // シーズン：疲れていると足が重い
 }
 float HumanServeHeightK(void) { return 1.0f + HeightDelta(gYouPersona) / 185.0f; }
 // ツアーごとの選手の並び
@@ -66,7 +157,7 @@ int TourPersonaIndex(bool women, int p) { for (int i = 0; i < TourPersonaCount(w
 float HeightDelta(int persona) { return persona < 0 ? 0.0f : PersonaHeight(persona) - (gWomen ? 175.0f : 185.0f); }
 float PersonaHeight(int persona)
 {
-    if (persona <= 0) return gWomen ? 175.0f : 185.0f;
+    if (persona <= 0) return (persona == 0 && gCustom.heightCm > 0) ? (float)gCustom.heightCm : (gWomen ? 175.0f : 185.0f);   // 0 = 自分の選手（身長を決めていれば）
     return PERSONA_HEIGHT[persona % PERSONA_COUNT];
 }   // 上がり際の球の跳ね上がりを面で抑える上手さ（0〜1）
 bool  gRuleNetTouch = true;   // ルール（設定 → ルール）
@@ -78,10 +169,15 @@ bool gCasual = false;     // 自分の打球を評価している間だけ、簡
 const Surface SURFACES[SURF_COUNT] = {
     //                       mu     e   めり込み 滑りの減速 滑れる速さ
     [SURF_HARD]  = { "HARD",  0.60f, 0.77f, 1.00f, 7.0f, 3.0f, { 40, 90, 160, 255 },  { 40, 110, 80, 255 },  { 245, 245, 245, 255 } },
-    [SURF_CLAY]  = { "CLAY",  0.80f, 0.80f, 0.88f, 4.5f, 2.0f, { 196, 98, 52, 255 },  { 170, 85, 45, 255 },   { 245, 240, 230, 255 } },
-    [SURF_GRASS] = { "GRASS", 0.38f, 0.70f, 1.00f, 9.0f, 3.5f, { 70, 140, 60, 255 },  { 55, 115, 50, 255 },   { 250, 250, 250, 255 } },
+    [SURF_CLAY]  = { "CLAY",  0.86f, 0.84f, 0.88f, 4.5f, 2.0f, { 196, 98, 52, 255 },  { 170, 85, 45, 255 },   { 245, 240, 230, 255 } },
+    [SURF_GRASS] = { "GRASS", 0.30f, 0.65f, 1.00f, 9.0f, 3.5f, { 70, 140, 60, 255 },  { 55, 115, 50, 255 },   { 250, 250, 250, 255 } },
 };
 
+float gSurfK = 1.0f;
+static float SurfLerp(float h, float v) { return h + (v - h) * gSurfK; }
+float SurfMu(void)   { return SurfLerp(SURFACES[SURF_HARD].mu, SURFACES[gSurface].mu); }
+float SurfE(void)    { return SurfLerp(SURFACES[SURF_HARD].e, SURFACES[gSurface].e); }
+float SurfKeep(void) { return SurfLerp(SURFACES[SURF_HARD].keep, SURFACES[gSurface].keep); }
 const char *STYLE_NAMES[STYLE_COUNT] = { "REAL", "CASUAL" };
 
 // 最後の 2 つ：タイミングの許容幅の倍率、リーチの上乗せ（m）
@@ -96,6 +192,44 @@ const ShotSpec SHOTS[SHOT_COUNT] = {
 };
 
 // 選手の見た目：髪、ショーツ、ヘッドバンド（なしは a=0）、優雅さ
+static void ApplyCustomColors(SwingAnim *a)   // 自分の選手：選んだ色（標準ならそのまま）
+{
+    Color c;
+    if ((c = CustomLookColor(CPL_SKIN)).a) a->skin = c;
+    if ((c = CustomLookColor(CPL_HAIR)).a) a->hair = c;
+    if ((c = CustomLookColor(CPL_SHORTS)).a && !gAllWhite) a->shorts = c;
+    if ((c = CustomLookColor(CPL_SHOES)).a) a->shoe = c;
+}
+int gOppLookSeed = -1;
+int NameSeed(const char *s) { unsigned h = 2166136261u; for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return (int)(h & 0x7fffffff); }   // 架空の相手の見た目の種（名前から。-1 = 使わない）
+// 架空の選手の見た目：名前の種から、肌・髪の色・髪型・服・靴・ヘッドバンド・ひげ・身長・体つきを決める
+static void ApplyOppLook(SwingAnim *a, int seed)
+{
+    unsigned h = (unsigned)seed * 2654435761u;
+    #define PICK(n) ((int)((h = h * 1103515245u + 12345u) >> 16) % (n))
+    static const Color SK[] = { { 250, 222, 196, 255 }, { 236, 196, 158, 255 }, { 214, 168, 128, 255 }, { 184, 132, 94, 255 }, { 140, 96, 66, 255 }, { 100, 66, 46, 255 } };
+    static const Color HR[] = { { 22, 18, 18, 255 }, { 60, 40, 28, 255 }, { 105, 72, 45, 255 }, { 150, 110, 70, 255 }, { 215, 185, 120, 255 }, { 165, 75, 40, 255 } };
+    static const Color SO[] = { { 245, 245, 248, 255 }, { 25, 25, 30, 255 }, { 35, 45, 90, 255 }, { 130, 130, 140, 255 } };
+    static const Color SHOE[] = { { 0 }, { 0 }, { 25, 25, 30, 255 }, { 35, 60, 140, 255 }, { 200, 40, 45, 255 }, { 60, 200, 120, 255 } };
+    a->skin = SK[PICK(6)];
+    a->hair = HR[PICK(6)];
+    if (!gAllWhite) a->shorts = SO[PICK(4)];
+    a->shoe = SHOE[PICK(6)];
+    a->headband = PICK(5) == 0 ? (Color){ 250, 250, 250, 255 } : (Color){ 0 };
+    if (a->female) { static const int HS[] = { HS_PONY, HS_PONY, HS_BUN }; a->hairStyle = HS[PICK(3)]; a->beard = 0.0f; }
+    else { static const int HS[] = { HS_SHORT, HS_SWEPT, HS_CURLY_SHORT, HS_FADE, HS_SPIKY, HS_CURLY }; a->hairStyle = HS[PICK(6)]; a->beard = PICK(4) == 0 ? 0.3f + 0.1f * PICK(4) : 0.0f; }
+    float hgt = (gWomen ? 165.0f : 175.0f) + PICK(26);   // 男子 175〜200、女子 165〜190 cm
+    a->scale = hgt / 185.0f;
+    a->bBulk = 0.92f + 0.04f * PICK(5); a->bArm = 0.94f + 0.03f * PICK(5); a->bLeg = a->bArm; a->bShoulder = 0.95f + 0.03f * PICK(4);
+    #undef PICK
+}
+Color OppShirtFor(int seed)
+{
+    static const Color SH[] = { { 240, 240, 245, 255 }, { 25, 25, 30, 255 }, { 35, 60, 140, 255 }, { 60, 150, 230, 255 }, { 200, 40, 45, 255 }, { 250, 200, 40, 255 },
+                                { 50, 150, 80, 255 }, { 240, 120, 40, 255 }, { 140, 70, 180, 255 }, { 230, 90, 150, 255 }, { 30, 130, 130, 255 }, { 120, 120, 130, 255 } };
+    if (gAllWhite) return (Color){ 248, 248, 250, 255 };
+    return SH[((unsigned)seed * 2246822519u >> 20) % 12];
+}
 void ApplyLook(SwingAnim *a, int persona)
 {
     static const struct { Color hair, shorts, band; float grace; int fhStyle; } LOOK[PERSONA_COUNT] = {
@@ -129,16 +263,17 @@ void ApplyLook(SwingAnim *a, int persona)
     a->scale = PersonaHeight(persona) / 185.0f;
     a->lookId = persona;
     if (persona < 0) {   // 人間：紺のショーツ
-        a->hair = (Color){ 40, 30, 25, 255 }; a->shorts = (Color){ 35, 45, 90, 255 }; a->headband = (Color){ 0 }; a->grace = 0.3f; a->fhStyle = 0; a->female = gWomen; a->skin = (Color){ 0 };
+        a->hair = (Color){ 40, 30, 25, 255 }; a->shorts = (Color){ 35, 45, 90, 255 }; a->headband = (Color){ 0 }; a->grace = 0.3f; a->fhStyle = 0; a->female = gWomen; a->skin = (Color){ 0 }; a->shoe = (Color){ 0 };
         if (gAllWhite) a->shorts = (Color){ 245, 245, 248, 255 };
         a->hairStyle = gWomen ? HS_PONY : HS_SHORT; a->beard = 0.0f; a->hat = 0;
         a->eyeCol = (Color){ 95, 62, 38, 255 }; a->faceH = a->faceW = a->jaw = a->noseK = 1.0f;
         a->bShoulder = a->bBulk = a->bArm = a->bLeg = a->bWaist = 1.0f;
+        ApplyCustomColors(a);
         return;
     }
     persona %= PERSONA_COUNT;
     a->female = PERSONAS[persona].female || (persona == 0 && gWomen);
-    a->hair = LOOK[persona].hair; a->shorts = LOOK[persona].shorts; a->headband = LOOK[persona].band; a->grace = LOOK[persona].grace; a->fhStyle = LOOK[persona].fhStyle; a->skin = SKIN[persona];
+    a->hair = LOOK[persona].hair; a->shorts = LOOK[persona].shorts; a->headband = LOOK[persona].band; a->grace = LOOK[persona].grace; a->fhStyle = LOOK[persona].fhStyle; a->skin = SKIN[persona]; a->shoe = (Color){ 0 };
     {   // 髪型・ひげ・かぶりもの（選手ごと）
         static const struct { int hs; float beard; int hat; } HAIR[PERSONA_COUNT] = {
             { HS_SHORT, 0.0f, 0 },        // 癖なし
@@ -223,5 +358,8 @@ void ApplyLook(SwingAnim *a, int persona)
         a->shorts = (Color){ 245, 245, 248, 255 };
         if (a->headband.a) a->headband = (Color){ 250, 250, 250, 255 };
     }
+    if (persona == 0 && gOppLookSeed >= 0) ApplyOppLook(a, gOppLookSeed);   // 架空の選手：名前ごとに見た目を変える
 }
-Color PersonaShirt(int persona) { return gAllWhite ? (Color){ 248, 248, 250, 255 } : PERSONAS[persona].shirt; }
+Color PersonaShirt(int persona) { if (persona == 0 && gOppLookSeed >= 0) return OppShirtFor(gOppLookSeed); return gAllWhite ? (Color){ 248, 248, 250, 255 } : PERSONAS[persona].shirt; }
+// 自分のシャツ：選手を使っていればその選手の色、自分の選手なら選んだ色（標準は白）
+Color YouShirt(void) { Color c; if (gYouPersona) return PersonaShirt(gYouPersona); if (gAllWhite) return (Color){ 248, 248, 250, 255 }; return (c = CustomLookColor(CPL_SHIRT)).a ? c : (Color){ 240, 240, 245, 255 }; }

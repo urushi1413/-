@@ -42,11 +42,13 @@ static void LitVertex(Vector3 p, Vector3 n, Color c)
 }
 void LitVertexExt(Vector3 p, Vector3 n, Color c) { LitVertex(p, n, c); }   // body_model.c・parts_model.c から
 bool LitOutlinePass(void) { return gOutline; }
+#define SKIN_NECK_K 0.41f    // スキニングのモデル：頭の付け根の位置（首の付け根 → 頭の中心の割合）。あご先〜襟ぐり（正面の真ん中）が頭の高さの約 0.30 倍になる値（実測：0.46 で 0.33、0.56 で 0.39）
 void LitGetParams(Vector3 *L, float *amb, float *diff, float *outlineW, Color *outlineCol)   // スキニングのシェーダーに、同じ光と輪郭線を渡す
 {
     *L = gLightL; *amb = gLightAmb; *diff = gLightDiff; *outlineW = OUTLINE_W; *outlineCol = OUTLINE_COL;
 }
-int  gBodyModel = 0;
+float gHbUp = 0.165f, gHbFwd = -0.010f, gHbRF = 0.124f, gHbRS = 0.108f, gHbH = 0.035f, gHbK = 0.89f;   // スキニングのヘッドバンドの位置・大きさ（頭の付け根から）
+int  gBodyModel = 2;   // 初めはスキニング（Blender のモデル）。読めなければ図形で描く。前は 0（図形）で、配った版を初めて起動すると古い見た目で、しかも重かった（図形は細かい形を毎フレーム 1 つずつ送るので遅い）
 bool gModelOutline = false;
 // 太さの変わる筒（側面とふた）
 void LitCylinderEx(Vector3 a, Vector3 b, float ra, float rb, int sl, Color col)
@@ -277,6 +279,10 @@ void LineAlongZ(float x, float z0, float z1)
 void DrawCourt(void)
 {
     const Surface *sf = &SURFACES[gSurface];
+    // 地面・コート・芝の縞・ラインは 1〜2mm しか離れていないので、奥行きの精度が低い GPU（スマホなど）では
+    //   遠くのコートに地面の色（緑）が透けて出ていた。この平らな層は奥行きを使わず、描く順（地面 → コート → 縞 → ライン）で重ねる。
+    //   DrawCourt は 3D の一番初めに呼ぶので、後から描く物（選手・スタンド・ネット）の隠れ方は変わらない
+    rlDrawRenderBatchActive(); rlDisableDepthTest();
     DrawPlane((Vector3){ 0, -0.001f, 0 }, (Vector2){ 40.0f, 60.0f }, sf->outside);
     DrawPlane((Vector3){ 0, 0.0f, 0 }, (Vector2){ DOUBLES_W, COURT_LEN }, sf->court);
     if (gSurface == SURF_GRASS) {
@@ -307,6 +313,7 @@ void DrawCourt(void)
     LineAlongZ(0.0f, -SERVICE_Z, SERVICE_Z);
     LineAlongZ(0.0f,  HALF_LEN - 0.10f,  HALF_LEN);   // センターマーク
     LineAlongZ(0.0f, -HALF_LEN, -HALF_LEN + 0.10f);
+    rlDrawRenderBatchActive(); rlEnableDepthTest();
 
     // ネット（たるみを再現するため細かく分けて描く）
     const int segs = 24;
@@ -1491,7 +1498,7 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
     float bSh = a->bShoulder > 0.0f ? a->bShoulder : 1.0f, bBu = a->bBulk > 0.0f ? a->bBulk : 1.0f;
     float bAr = a->bArm > 0.0f ? a->bArm : 1.0f, bLg = a->bLeg > 0.0f ? a->bLeg : 1.0f, bWa = a->bWaist > 0.0f ? a->bWaist : 1.0f;
     Color shorts = a->shorts.a ? a->shorts : (Color){ 245, 245, 248, 255 };
-    Color shoe = { 250, 250, 252, 255 }, sole = { 120, 120, 130, 255 }, sock = { 250, 250, 250, 255 };
+    Color shoe = a->shoe.a ? a->shoe : (Color){ 250, 250, 252, 255 }, sole = { 120, 120, 130, 255 }, sock = { 250, 250, 250, 255 };
     Color hair = a->hair.a ? a->hair : (Color){ 70, 50, 35, 255 };
     // 体をモデルで描く：図形は描かずに、関節の位置だけ集める。パーツモデルは頭（顔・髪）も、スキンの試作は首から下だけ
     bool partsM = gBodyModel == 1 && PartsModelReady();
@@ -2287,7 +2294,7 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
         bp.j[BJ_PELVIS] = pelvis; bp.j[BJ_WAIST] = waist; bp.j[BJ_CHEST] = chest; bp.j[BJ_NECK] = neckB;
         bp.j[BJ_HEAD] = head; bp.j[BJ_HEADTOP] = Vector3Add(head, Vector3Scale(uU, 0.12f));
         if (partsM || skinM) {   // パーツモデル・スキニング：首を短く（首の付け根から頭の中心までの 3 割で頭のパーツ）。頭の向きは顔の上
-            bp.j[BJ_HEADBASE] = Vector3Lerp(neckB, head, 0.30f);
+            bp.j[BJ_HEADBASE] = Vector3Lerp(neckB, head, skinM ? SKIN_NECK_K : 0.30f);   // スキニング：実測から決めた位置（あご〜肩線＝頭の高さの 0.4 倍）
             bp.j[BJ_HEADTOP] = Vector3Add(bp.j[BJ_HEADBASE], Vector3Scale(uU, 0.30f));
         }
         Vector3 hipR = { hcy, 0.0f, -hsy };
@@ -2326,6 +2333,30 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
         bp.thickArm = bAr; bp.thickLeg = bLg; bp.thickBody = bBu;
         bp.pos = pos; bp.facingNegZ = facingNegZ; bp.mx = MX; bp.sc = sc;
         if (partsM) DrawPartsModel(&bp); else DrawBodyModel(&bp);
+        if (skinM && a->headband.a && a->hat != 1) {   // スキニングのモデル：ヘッドバンド・バンダナはモデルにないので描き足す（頭の付け根から上へ、おでこの高さの輪）
+            Vector3 hc = Vector3Add(bp.j[BJ_HEADBASE], Vector3Scale(uU, gHbUp));   // 輪の中心（おでこの高さ）
+            Vector3 hcF = Vector3Add(hc, Vector3Scale(fF, gHbFwd));
+            float hk = a->hairStyle == HS_NADAL ? 1.0f : gHbK;   // 髪が頭に沿う選手は小さく（ナダルの髪はボリュームがある）
+            float rf = gHbRF * hk, rs = gHbRS * hk, hh = gHbH;
+            rlCheckRenderBatchLimit(24 * 12); rlBegin(RL_TRIANGLES);
+            for (int qi = 0; qi < 24; qi++) {
+                float q0 = 2 * PI * qi / 24, q1 = 2 * PI * (qi + 1) / 24;
+                Vector3 o0 = Vector3Add(Vector3Scale(fF, rf * cosf(q0)), Vector3Scale(rR, rs * sinf(q0)));
+                Vector3 o1 = Vector3Add(Vector3Scale(fF, rf * cosf(q1)), Vector3Scale(rR, rs * sinf(q1)));
+                Vector3 a0 = WV(Vector3Add(hcF, o0)), a1 = WV(Vector3Add(hcF, o1));
+                Vector3 b0 = WV(Vector3Add(Vector3Add(hcF, o0), Vector3Scale(uU, hh))), b1 = WV(Vector3Add(Vector3Add(hcF, o1), Vector3Scale(uU, hh)));
+                Vector3 n0 = Vector3Normalize(Vector3Subtract(WV(Vector3Add(hcF, o0)), WV(hcF))), n1 = Vector3Normalize(Vector3Subtract(WV(Vector3Add(hcF, o1)), WV(hcF)));
+                LitVertex(a0, n0, a->headband); LitVertex(b0, n0, a->headband); LitVertex(b1, n1, a->headband);
+                LitVertex(a0, n0, a->headband); LitVertex(b1, n1, a->headband); LitVertex(a1, n1, a->headband);
+            }
+            rlEnd();
+            if (a->hairStyle == HS_NADAL) {   // バンダナの結び目の端（後ろに 2 本垂れる）
+                float fl = 0.03f * sinf(ph) * move;
+                Vector3 knot = Vector3Add(Vector3Add(hcF, Vector3Scale(fF, -rf)), Vector3Scale(uU, hh * 0.5f));
+                DrawCylinderEx(WV(knot), WV(Vector3Add(Vector3Add(knot, Vector3Add(Vector3Scale(fF, -0.06f), Vector3Add(Vector3Scale(rR, 0.015f), Vector3Scale(uU, -0.075f)))), (Vector3){ fl, 0, 0 })), 0.018f * sc, 0.010f * sc, 5, a->headband);
+                DrawCylinderEx(WV(knot), WV(Vector3Add(Vector3Add(knot, Vector3Add(Vector3Scale(fF, -0.05f), Vector3Add(Vector3Scale(rR, -0.020f), Vector3Scale(uU, -0.095f)))), (Vector3){ fl, 0, 0 })), 0.016f * sc, 0.008f * sc, 5, a->headband);
+            }
+        }
     }
     Vector3 nW = Vector3Subtract(W(nrm.x, nrm.y, nrm.z), W(0, 0, 0));
     Vector3 dW = Vector3Subtract(WV(rdir), W(0, 0, 0));

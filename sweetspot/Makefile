@@ -35,14 +35,14 @@ GIT_DIRTY  := $(if $(shell git status --porcelain --untracked-files=no 2>/dev/nu
 BUILD_ID   := $(if $(GIT_ID),$(GIT_ID)$(GIT_DIRTY)  $(GIT_BRANCH),unknown)
 VERFLAGS    = -DBUILD_ID='"$(BUILD_ID)"'
 
-SRC = main.c body_model.c parts_model.c player.c input.c audio.c data.c physics.c shots.c serve.c render.c ai.c score.c assist.c playlog.c platform_ime.c tour.c replay.c matchlog.c lang.c demo.c events.c touch.c storage.c career.c coach.c
+SRC = main.c body_model.c parts_model.c player.c input.c audio.c data.c physics.c shots.c serve.c render.c ai.c score.c assist.c playlog.c platform_ime.c tour.c replay.c matchlog.c lang.c demo.c events.c touch.c storage.c career.c coach.c season.c
 
 $(TARGET): $(SRC) game.h ja_glyphs.h
 	$(CC) $(CFLAGS) $(VERFLAGS) $(SRC) -o $(TARGET) $(LIBS)
 
 clean:
 	rm -f sweetspot sweetspot.exe sweetspot_sale sweetspot_sale.exe ai_vs_ai
-	rm -rf web/out web/mobile
+	rm -rf web/out web/mobile web/mobile_demo web/demo build
 
 # AI 同士の試合でバランスを確認する（画面なし。raylib のヘッダだけ使う）
 RAYLIB_INC ?= /usr/local/include
@@ -69,15 +69,36 @@ web/demo_secret.txt:
 	python3 -c "import secrets; print(secrets.token_hex(16))" > web/demo_secret.txt
 web: $(SRC) game.h ja_glyphs.h web/shell.html web/demo_secret.txt
 	mkdir -p web/out
+	sh tools/stage_web_sounds.sh
 	emcc -std=gnu99 -O2 -Wall $(VERFLAGS) -DSALE_BUILD -DDEMO_BUILD -DDEMO_SECRET=\"$(shell cat web/demo_secret.txt 2>/dev/null)\" -DPLATFORM_WEB -I$(WEB_RAYLIB) $(SRC) $(WEB_RAYLIB)/libraylib.a -o web/out/index.html \
 	    -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=HEAPF32,FS \
-	    --shell-file web/shell.html --preload-file sounds --preload-file fonts --preload-file models --exclude-file models/players
+	    --shell-file web/shell.html --preload-file build/web_sounds@sounds --preload-file fonts --preload-file models --exclude-file models/players
 
 # スマホ版（ブラウザ）：make mobile。タイブレークの試合だけ、画面を触る操作、売る版の名前。web/mobile/ にできる
+#   メモリは始めから 160MB（128MB だと読み込みの途中で 154MB に増やしていた。途中で増やさない。前は効果音を 3 回ずつ丸ごと読んで 265MB まで増え、iPhone の Safari で落ちていたらしい）
 mobile: $(SRC) game.h ja_glyphs.h web/shell_mobile.html
 	mkdir -p web/mobile
+	sh tools/stage_web_sounds.sh
 	emcc -std=gnu99 -O2 -Wall $(VERFLAGS) -DSALE_BUILD -DMOBILE_BUILD -DPLATFORM_WEB -I$(WEB_RAYLIB) $(SRC) $(WEB_RAYLIB)/libraylib.a -o web/mobile/index.html \
-	    -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=HEAPF32,FS \
-	    --shell-file web/shell_mobile.html --preload-file sounds --preload-file fonts --preload-file models --exclude-file models/players
+	    -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=167772160 -sSTACK_SIZE=1048576 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=HEAPF32,FS \
+	    --shell-file web/shell_mobile.html --preload-file build/web_sounds@sounds --preload-file fonts --preload-file models --exclude-file models/players
 
-.PHONY: dist clean sim web mobile
+# ブラウザの体験版（itch.io などに置く）：make web-demo。開いた端末で操作を切り替える（指で触る画面ならスマホ版、マウスなら PC 版の操作）。
+#   体験版の制限と勝利の証明コードは make web と同じ（鍵は web/demo_secret.txt）。画面はスマホ版と同じ shell_mobile.html。web/demo/ にできる
+web-demo: $(SRC) game.h ja_glyphs.h web/shell_mobile.html web/demo_secret.txt
+	mkdir -p web/demo
+	sh tools/stage_web_sounds.sh
+	emcc -std=gnu99 -O2 -Wall $(VERFLAGS) -DSALE_BUILD -DWEB_AUTO -DDEMO_BUILD -DDEMO_SECRET=\"$(shell cat web/demo_secret.txt 2>/dev/null)\" -DPLATFORM_WEB -I$(WEB_RAYLIB) $(SRC) $(WEB_RAYLIB)/libraylib.a -o web/demo/index.html \
+	    -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=167772160 -sSTACK_SIZE=1048576 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=HEAPF32,FS \
+	    --shell-file web/shell_mobile.html --preload-file build/web_sounds@sounds --preload-file fonts --preload-file models --exclude-file models/player.blend
+
+# スマホ版の体験版（ブラウザ）：make mobile-demo。スマホ版に体験版の制限（タイブレークの試合 DEMO_MATCHES 回）と勝利の証明コードを入れる。web/mobile_demo/ にできる
+#   勝利の証明コードの鍵は make web と同じ web/demo_secret.txt（なくすとコードを確かめられないので保管する）
+mobile-demo: $(SRC) game.h ja_glyphs.h web/shell_mobile.html web/demo_secret.txt
+	mkdir -p web/mobile_demo
+	sh tools/stage_web_sounds.sh
+	emcc -std=gnu99 -O2 -Wall $(VERFLAGS) -DSALE_BUILD -DMOBILE_BUILD -DDEMO_BUILD -DDEMO_SECRET=\"$(shell cat web/demo_secret.txt 2>/dev/null)\" -DPLATFORM_WEB -I$(WEB_RAYLIB) $(SRC) $(WEB_RAYLIB)/libraylib.a -o web/mobile_demo/index.html \
+	    -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=167772160 -sSTACK_SIZE=1048576 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=HEAPF32,FS \
+	    --shell-file web/shell_mobile.html --preload-file build/web_sounds@sounds --preload-file fonts --preload-file models --exclude-file models/players
+
+.PHONY: dist clean sim web mobile mobile-demo web-demo

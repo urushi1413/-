@@ -116,27 +116,27 @@ float CelebDuration(int kind)
 const Persona PERSONAS[PERSONA_COUNT] = {
     //  name               short       左利き 片手  速さ   反応    ﾀｲﾐﾝｸﾞ 位置  強気   ｻｰﾌﾞ  安定   ｺｰｽ    回転  ﾊﾞｯｸｽﾗｲｽ ﾛﾌﾞ ﾄﾞﾛｯﾌﾟ ﾈｯﾄ  S&V   ﾊﾞｯｸ狙い ﾘﾀｰﾝ  ﾎﾞﾚｰ  ﾗｲｼﾞﾝｸﾞ ｽﾗｲｽ ﾌﾞﾚ   勝負強さ ｺｰﾄ(ﾊｰﾄﾞ,ｸﾚｰ,芝)
     { "AI",              "AI",       false, false, 0.00f,  0.00f, 1.00f, 1.00f, 0.00f,  0.0f, 0.00f,  0.00f, 1.00f, 0.00f, 0.35f, 0.00f, 1.0f, -1.0f, 0.00f, 0.0f, 0.00f, 0.00f, 0.00f, 1.00f, 0.00f, { 0.00f,  0.00f,  0.00f }, { 70, 90, 200, 255 } },
-    { PN("Rogerr Federerr", "Julien Varenne"), PN("FEDERERR", "VARENNE"), false, true,  0.10f, -0.01f, 0.59f, 0.63f, 0.05f, 8.0f, 0.09f, -0.06f, 0.90f, 0.25f, 0.30f, 0.08f, 1.6f,  0.20f, 0.20f, 0.3f, 0.60f, 0.80f, 1.00f, 0.82f, 0.30f, { -0.06f, -0.26f, 0.10f }, { 200, 40, 50, 255 } },
-    { PN("Novac Djokovik", "Stefan Lindqvist"), PN("DJOKOVIK", "LINDQVIST"), false, false, 0.35f, -0.05f, 0.62f, 0.62f, 0.00f, 4.0f, 0.10f, -0.03f, 1.05f, 0.08f, 0.30f, 0.04f, 0.7f,  0.03f, 0.25f, 0.9f, 0.30f, 0.40f, 0.20f, 0.70f, 1.00f, { -0.10f, -0.14f, -0.22f }, { 40, 60, 140, 255 } },
-    { PN("Rafa Nadar", "Leon Duvall"), PN("NADAR", "DUVALL"),    true,  false, 0.40f, -0.03f, 0.42f, 0.45f, 0.05f, -8.0f, 0.08f,  0.00f, 1.60f, 0.05f, 0.30f, 0.03f, 0.8f,  0.03f, 0.40f, 0.4f, 0.20f, 0.00f, 0.00f, 0.85f, 0.85f, { -0.22f, 0.40f, -0.15f }, { 240, 140, 40, 255 } },
-    { PN("Andie Murraye", "Hugo Brenner"), PN("MURRAYE", "BRENNER"),  false, false, 0.30f, -0.04f, 0.45f, 0.48f, 0.00f, 2.0f, 0.07f, -0.02f, 1.00f, 0.25f, 0.40f, 0.06f, 0.6f,  0.05f, 0.20f, 0.7f, 0.35f, 0.20f, 0.50f, 0.85f, 0.40f, { -0.16f, -0.30f, -0.24f }, { 30, 150, 140, 255 } },
+    { PN("Rogerr Federerr", "Reto Fassbind"), PN("FEDERERR", "FASSBIND"), false, true,  0.10f, -0.01f, 0.59f, 0.63f, 0.05f, 8.0f, 0.09f, -0.06f, 0.90f, 0.25f, 0.30f, 0.08f, 1.6f,  0.20f, 0.20f, 0.3f, 0.60f, 0.80f, 1.00f, 0.82f, 0.30f, { -0.10f, -0.25f, 0.12f }, { 200, 40, 50, 255 } },
+    { PN("Novac Djokovik", "Nikola Dragovic"), PN("DJOKOVIK", "DRAGOVIC"), false, false, 0.35f, -0.05f, 0.62f, 0.62f, 0.00f, 4.0f, 0.10f, -0.03f, 1.05f, 0.08f, 0.30f, 0.04f, 0.7f,  0.03f, 0.25f, 0.9f, 0.30f, 0.40f, 0.20f, 0.70f, 1.00f, { -0.13f, -0.19f, -0.15f }, { 40, 60, 140, 255 } },
+    { PN("Rafa Nadar", "Ruben Noguera"), PN("NADAR", "NOGUERA"),    true,  false, 0.40f, -0.03f, 0.42f, 0.45f, 0.05f, -8.0f, 0.08f,  0.00f, 1.60f, 0.05f, 0.30f, 0.03f, 0.8f,  0.03f, 0.40f, 0.4f, 0.20f, 0.00f, 0.00f, 0.85f, 0.85f, { -0.15f, 0.37f, -0.18f }, { 240, 140, 40, 255 } },
+    { PN("Andie Murraye", "Alec Mitchell"), PN("MURRAYE", "MITCHELL"),  false, false, 0.30f, -0.04f, 0.45f, 0.48f, 0.00f, 2.0f, 0.07f, -0.02f, 1.00f, 0.25f, 0.40f, 0.06f, 0.6f,  0.05f, 0.20f, 0.7f, 0.35f, 0.20f, 0.50f, 0.85f, 0.40f, { -0.21f, -0.38f, -0.11f }, { 30, 150, 140, 255 } },
     // ---- 男子（追加）----
-    { PN("Carlos Alcarazz", "Marco Ventura"), PN("ALCARAZZ", "VENTURA"), false, false, 0.45f, -0.05f, 0.56f, 0.56f, 0.15f, 6.0f, 0.07f, -0.03f, 1.25f, 0.08f, 0.30f, 0.12f, 1.2f,  0.05f, 0.25f, 0.6f, 0.45f, 0.30f, 0.30f, 0.90f, 0.70f, { -0.06f, -0.04f, -0.08f }, { 60, 170, 200, 255 } },
-    { PN("Jannik Sinnerr", "Niko Aaltonen"), PN("SINNERR", "AALTONEN"),  false, false, 0.30f, -0.04f, 0.55f, 0.55f, 0.12f, 6.0f, 0.08f, -0.03f, 0.95f, 0.03f, 0.25f, 0.02f, 0.6f,  0.02f, 0.20f, 0.9f, 0.25f, 0.50f, 0.00f, 0.80f, 0.65f, { 0.00f, -0.16f, -0.14f }, { 30, 90, 70, 255 } },
-    { PN("Daniil Medvedeb", "Samir Haddad"), PN("MEDVEDEB", "HADDAD"), false, false, 0.38f, -0.03f, 0.55f, 0.56f, 0.05f, 6.0f, 0.08f, -0.02f, 0.85f, 0.02f, 0.40f, 0.02f, 0.5f,  0.00f, 0.20f, 0.5f, 0.20f, -0.40f, 0.00f, 0.70f, 0.30f, { 0.14f, -0.16f, -0.06f }, { 90, 140, 200, 255 } },
-    { PN("Nick Kirgios", "Jake Wilder"), PN("KIRGIOS", "WILDER"),  false, false, 0.10f, -0.02f, 0.75f, 0.80f, 0.30f, 18.0f, 0.12f, -0.08f, 1.00f, 0.15f, 0.35f, 0.10f, 1.0f,  0.10f, 0.20f, 0.2f, 0.45f, 0.40f, 0.30f, 1.05f, -0.20f, { 0.02f, -0.18f, 0.12f }, { 25, 25, 30, 255 } },
+    { PN("Carlos Alcarazz", "Cristian Arroyo"), PN("ALCARAZZ", "ARROYO"), false, false, 0.45f, -0.05f, 0.56f, 0.56f, 0.15f, 6.0f, 0.07f, -0.03f, 1.25f, 0.08f, 0.30f, 0.12f, 1.2f,  0.05f, 0.25f, 0.6f, 0.45f, 0.30f, 0.30f, 0.90f, 0.70f, { -0.12f, 0.00f, -0.07f }, { 60, 170, 200, 255 } },
+    { PN("Jannik Sinnerr", "Julian Seiler"), PN("SINNERR", "SEILER"),  false, false, 0.30f, -0.04f, 0.55f, 0.55f, 0.12f, 6.0f, 0.08f, -0.03f, 0.95f, 0.03f, 0.25f, 0.02f, 0.6f,  0.02f, 0.20f, 0.9f, 0.25f, 0.50f, 0.00f, 0.80f, 0.65f, { 0.01f, -0.17f, -0.15f }, { 30, 90, 70, 255 } },
+    { PN("Daniil Medvedeb", "Dmitri Orlov"), PN("MEDVEDEB", "ORLOV"), false, false, 0.38f, -0.03f, 0.55f, 0.56f, 0.05f, 6.0f, 0.08f, -0.02f, 0.85f, 0.02f, 0.40f, 0.02f, 0.5f,  0.00f, 0.20f, 0.5f, 0.20f, -0.40f, 0.00f, 0.70f, 0.30f, { 0.19f, -0.22f, -0.05f }, { 90, 140, 200, 255 } },
+    { PN("Nick Kirgios", "Nate Kelly"), PN("KIRGIOS", "KELLY"),  false, false, 0.10f, -0.02f, 0.75f, 0.80f, 0.30f, 18.0f, 0.12f, -0.08f, 1.00f, 0.15f, 0.35f, 0.10f, 1.0f,  0.10f, 0.20f, 0.2f, 0.45f, 0.40f, 0.30f, 1.05f, -0.20f, { 0.04f, -0.25f, 0.16f }, { 25, 25, 30, 255 } },
     // ---- 女子 ----
-    { PN("Serenah Williamz", "Nadia Brooks"), PN("WILLIAMZ", "BROOKS"), false, false, 0.15f, -0.02f, 0.60f, 0.62f, 0.25f, 20.0f, 0.10f, -0.06f, 0.95f, 0.05f, 0.25f, 0.03f, 0.8f, 0.05f, 0.25f, 0.8f, 0.35f, 0.30f, 0.00f, 0.85f, 0.90f, { 0.00f, -0.20f, 0.04f }, { 230, 60, 140, 255 }, true },
-    { PN("Iga Swiontek", "Sofia Keller"), PN("SWIONTEK", "KELLER"), false, false, 0.35f, -0.04f, 0.55f, 0.56f, 0.12f, 4.0f, 0.08f, -0.03f, 1.45f, 0.03f, 0.25f, 0.03f, 0.6f, 0.02f, 0.25f, 0.8f, 0.25f, 0.40f, 0.00f, 0.80f, 0.50f, { -0.24f, 0.30f, -0.30f }, { 90, 110, 160, 255 }, true },
-    { PN("Aryna Sabalenco", "Vera Stahl"), PN("SABALENCO", "STAHL"), false, false, 0.15f, -0.02f, 0.60f, 0.62f, 0.30f, 12.0f, 0.05f, -0.05f, 1.00f, 0.03f, 0.20f, 0.04f, 0.7f, 0.02f, 0.20f, 0.7f, 0.30f, 0.30f, 0.00f, 1.00f, 0.00f, { 0.02f, -0.15f, -0.10f }, { 240, 240, 240, 255 }, true },
-    { PN("Coco Gauph", "Maya Carter"), PN("GAUPH", "CARTER"),    false, false, 0.45f, -0.06f, 0.60f, 0.58f, 0.00f, 8.0f, 0.06f, -0.03f, 1.05f, 0.05f, 0.35f, 0.03f, 0.7f, 0.02f, 0.20f, 0.6f, 0.30f, 0.10f, 0.00f, 0.88f, 0.20f, { -0.06f, -0.10f, -0.12f }, { 250, 180, 40, 255 }, true },
-    { PN("Maria Sharapowa", "Elena Sorel"), PN("SHARAPOWA", "SOREL"), false, false, -0.05f, -0.02f, 0.58f, 0.60f, 0.25f, 6.0f, 0.06f, -0.04f, 0.90f, 0.02f, 0.20f, 0.03f, 0.6f, 0.02f, 0.20f, 0.8f, 0.25f, 0.40f, 0.00f, 0.95f, 0.80f, { -0.08f, 0.10f, -0.15f }, { 255, 190, 210, 255 }, true },
-    { PN("Ash Bartie", "Kate Ashford"), PN("BARTIE", "ASHFORD"),   false, false, 0.25f, -0.04f, 0.58f, 0.58f, 0.05f, 6.0f, 0.08f, -0.04f, 1.05f, 0.60f, 0.30f, 0.08f, 1.3f, 0.10f, 0.25f, 0.5f, 0.60f, 0.40f, 0.90f, 0.85f, 0.40f, { -0.06f, -0.15f, 0.10f }, { 40, 120, 200, 255 }, true },
+    { PN("Serenah Williamz", "Sabrina Wells"), PN("WILLIAMZ", "WELLS"), false, false, 0.15f, -0.02f, 0.60f, 0.62f, 0.25f, 20.0f, 0.10f, -0.06f, 0.95f, 0.05f, 0.25f, 0.03f, 0.8f, 0.05f, 0.25f, 0.8f, 0.35f, 0.30f, 0.00f, 0.85f, 0.90f, { -0.01f, -0.19f, 0.03f }, { 230, 60, 140, 255 }, true },
+    { PN("Iga Swiontek", "Iwona Sadowska"), PN("SWIONTEK", "SADOWSKA"), false, false, 0.35f, -0.04f, 0.55f, 0.56f, 0.12f, 4.0f, 0.08f, -0.03f, 1.45f, 0.03f, 0.25f, 0.03f, 0.6f, 0.02f, 0.25f, 0.8f, 0.25f, 0.40f, 0.00f, 0.80f, 0.50f, { -0.11f, 0.19f, -0.31f }, { 90, 110, 160, 255 }, true },
+    { PN("Aryna Sabalenco", "Alina Stankevich"), PN("SABALENCO", "STANKEVICH"), false, false, 0.15f, -0.02f, 0.60f, 0.62f, 0.30f, 12.0f, 0.05f, -0.05f, 1.00f, 0.03f, 0.20f, 0.04f, 0.7f, 0.02f, 0.20f, 0.7f, 0.30f, 0.30f, 0.00f, 1.00f, 0.00f, { 0.02f, -0.12f, -0.14f }, { 240, 240, 240, 255 }, true },
+    { PN("Coco Gauph", "Chloe Grant"), PN("GAUPH", "GRANT"),    false, false, 0.45f, -0.06f, 0.60f, 0.58f, 0.00f, 8.0f, 0.06f, -0.03f, 1.05f, 0.05f, 0.35f, 0.03f, 0.7f, 0.02f, 0.20f, 0.6f, 0.30f, 0.10f, 0.00f, 0.88f, 0.20f, { -0.04f, -0.05f, -0.19f }, { 250, 180, 40, 255 }, true },
+    { PN("Maria Sharapowa", "Milena Sorokina"), PN("SHARAPOWA", "SOROKINA"), false, false, -0.05f, -0.02f, 0.58f, 0.60f, 0.25f, 6.0f, 0.06f, -0.04f, 0.90f, 0.02f, 0.20f, 0.03f, 0.6f, 0.02f, 0.20f, 0.8f, 0.25f, 0.40f, 0.00f, 0.95f, 0.80f, { -0.09f, 0.03f, -0.07f }, { 255, 190, 210, 255 }, true },
+    { PN("Ash Bartie", "Abby Brennan"), PN("BARTIE", "BRENNAN"),   false, false, 0.25f, -0.04f, 0.58f, 0.58f, 0.05f, 6.0f, 0.08f, -0.04f, 1.05f, 0.60f, 0.30f, 0.08f, 1.3f, 0.10f, 0.25f, 0.5f, 0.60f, 0.40f, 0.90f, 0.85f, 0.40f, { -0.08f, -0.12f, 0.10f }, { 40, 120, 200, 255 }, true },
     // ---- 男子（追加 2）----
     //   錦織：足が速く反応も速い。上がり際で早く打つ。リターンとバックハンドがうまい。サーブは遅め。ハードが得意
-    { PN("Kei Nishikoli", "Haruto Sena"), PN("NISHIKOLI", "SENA"), false, false, 0.30f, -0.04f, 0.60f, 0.58f, 0.10f, -6.0f, 0.03f, -0.02f, 1.10f, 0.05f, 0.30f, 0.06f, 0.8f,  0.02f, 0.20f, 0.9f, 0.30f, 0.70f, 0.00f, 0.92f, 0.20f, { -0.02f, -0.15f, -0.12f }, { 60, 60, 70, 255 } },
+    { PN("Kei Nishikoli", "Kaito Nagase"), PN("NISHIKOLI", "NAGASE"), false, false, 0.30f, -0.04f, 0.60f, 0.58f, 0.10f, -6.0f, 0.03f, -0.02f, 1.10f, 0.05f, 0.30f, 0.06f, 0.8f,  0.02f, 0.20f, 0.9f, 0.30f, 0.70f, 0.00f, 0.92f, 0.20f, { -0.02f, -0.08f, -0.18f }, { 60, 60, 70, 255 } },
     //   ズベレフ：サーブがとても速い。両手バックが強い。ベースラインの後ろで粘る。クレーとハードが得意
-    { PN("Sascha Zverew", "Viktor Holm"), PN("ZVEREW", "HOLM"),    false, false, 0.25f, -0.03f, 0.57f, 0.57f, 0.10f, 15.0f, 0.08f, -0.05f, 1.05f, 0.03f, 0.25f, 0.02f, 0.6f,  0.02f, 0.25f, 0.6f, 0.20f, 0.10f, 0.00f, 0.85f, 0.35f, { 0.04f, 0.10f, -0.06f }, { 120, 180, 230, 255 } },
+    { PN("Sascha Zverew", "Anton Ziegler"), PN("ZVEREW", "ZIEGLER"),    false, false, 0.25f, -0.03f, 0.57f, 0.57f, 0.10f, 15.0f, 0.08f, -0.05f, 1.05f, 0.03f, 0.25f, 0.02f, 0.6f,  0.02f, 0.25f, 0.6f, 0.20f, 0.10f, 0.00f, 0.85f, 0.35f, { 0.04f, 0.12f, -0.08f }, { 120, 180, 230, 255 } },
 };
 
 // 強さに選手の癖を足した、実際の能力
@@ -270,7 +270,13 @@ Vector3 AiNetPos(const Opponent *ai)
     return Rot180((Vector3){ Clamp(ai->lastTargetX * 0.45f, -2.2f, 2.2f), 0.0f, 2.6f });
 }
 
-Vector3 AiHome(void) { return (Vector3){ 0.0f, 0.0f, -(HALF_LEN + 0.8f) }; }
+// 構える位置：クレーは高く弾むので大きく下がる（プロはベースラインの 2〜3m 後ろ）。芝は低く速いので前寄り
+Vector3 AiHome(void)
+{
+    static const float BACK[SURF_COUNT] = { [SURF_HARD] = 0.8f, [SURF_CLAY] = 2.0f, [SURF_GRASS] = 0.6f };
+    float back = BACK[SURF_HARD] + (BACK[gSurface % SURF_COUNT] - BACK[SURF_HARD]) * gSurfK;
+    return (Vector3){ 0.0f, 0.0f, -(HALF_LEN + back) };
+}
 // 選手ごとの構える位置：ライジング好みほどベースラインに近い（最大 0.6m 前）
 static Vector3 AiHomeFor(const Opponent *ai)
 {
@@ -371,6 +377,7 @@ void AiPlan(Opponent *ai, const Ball *worldBall)
         bool volley = q.bounces == 0;
         if (volley && !(atNet && q.pos.z > 0.3f && q.pos.y > 0.3f && q.pos.y < JUMP_MAX_H)) continue;
         if (!volley && q.bounces != 1) continue;
+        if (!volley && q.pos.y < 0.10f && q.vel.y < 0.0f) continue;   // 2 回目のバウンドの直前（地面すれすれ）は打てない：その前で取る（前はここを選んで空振りしていた。クレーの死んだ球で多い）
         Vector3 stand;
         float cost;
         if (volley && q.pos.y > OVERHEAD_MIN_H) {
@@ -388,7 +395,10 @@ void AiPlan(Opponent *ai, const Ball *worldBall)
             Vector3 fore = { q.pos.x - IDEAL_SIDE, 0.0f, q.pos.z + IDEAL_FWD };
             Vector3 back = { q.pos.x + IDEAL_SIDE, 0.0f, q.pos.z + IDEAL_FWD };
             stand = (Vector3Distance(fore, me) <= Vector3Distance(back, me)) ? fore : back;
-            cost = fabsf(q.pos.y - 1.0f) + 0.4f * fmaxf(q.pos.z - (HALF_LEN + 2.0f), 0.0f);
+            float idealH = gSurface == SURF_CLAY ? 1.0f + 0.25f * gSurfK : 1.0f;   // クレーは高く弾むので、少し高い打点でも打つ
+            float deepOk = gSurface == SURF_CLAY ? HALF_LEN + 2.0f + 1.5f * gSurfK : HALF_LEN + 2.0f;   // クレーは深く下がっても打つ
+            cost = fabsf(q.pos.y - idealH) + 0.4f * fmaxf(q.pos.z - deepOk, 0.0f);
+            if (q.vel.y < 0.0f && q.pos.y < 0.5f) cost += 2.0f * (0.5f - q.pos.y);   // 落ちてきて低い球（2 回目のバウンドが近い）ほど避ける：早めに取りにいく
             // ライジング好み：下がらずに、上がり際で打ちにいく
             cost += pp->risingPref * (0.5f * fmaxf(q.pos.z - HALF_LEN, 0.0f) - (q.vel.y > 0.3f ? 0.25f : 0.0f));
             if (atNet) cost += 0.6f;   // ネットにいるなら、バウンドさせるよりボレーで取りたい
@@ -430,6 +440,21 @@ void AiPlan(Opponent *ai, const Ball *worldBall)
 
 int gRallyHits = 0;   // 今のラリーの打数（サーブも 1）。長いラリーほど AI の集中が切れる
 static bool sAttack;   // 直前に選んだショットが「決めにいく」球か
+// コートに合わせた戦い方（ハードが基準の 1）。かんたんモード（gSurfK < 1）は差を弱める
+//   クレー：決めにいかず回転でつなぐ、前に出ない、ミスが少なく粘る、ドロップを混ぜる
+//   芝  ：甘い球は叩く、前に出る、サーブ＆ボレー、ドロップは少ない
+typedef struct { float attack, flat, net, sv, err, drop; } SurfTactic;
+static float SurfTac(int field)
+{
+    static const SurfTactic T[SURF_COUNT] = {
+        [SURF_HARD]  = { 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f },
+        [SURF_CLAY]  = { 0.50f, 0.45f, 0.30f, 0.35f, 0.82f, 1.20f },
+        [SURF_GRASS] = { 1.25f, 1.35f, 1.35f, 2.00f, 1.00f, 0.50f },
+    };
+    const float *v = &T[gSurface % SURF_COUNT].attack;
+    return 1.0f + (v[field] - 1.0f) * gSurfK;
+}
+enum { ST_ATTACK, ST_FLAT, ST_NET, ST_SV, ST_ERR, ST_DROP };
 
 // AI のショット選び（AI 座標）
 ShotType AiChooseShot(const Opponent *ai, const Contact *c, Vector3 playerAi, Vector3 meAi, float *charge,
@@ -451,7 +476,7 @@ ShotType AiChooseShot(const Opponent *ai, const Contact *c, Vector3 playerAi, Ve
     bool low = c->height < 0.40f - 0.12f * rise ||
                (c->height < 0.55f && RandRange(0.0f, 1.0f) > 0.7f * lv->aggression + 0.6f * rise);
     if (low || (stretched && r < 0.7f)) t = SHOT_SLICE;
-    else if (c->height > 1.05f && c->quality > 0.55f && r < lv->aggression) t = SHOT_FLAT;   // 高くていい打点 → 叩く
+    else if (c->height > 1.05f && c->quality > 0.55f && r < lv->aggression * SurfTac(ST_FLAT)) t = SHOT_FLAT;   // 高くていい打点 → 叩く
     // バックハンドのスライス（片手バックの選手ほど多い）
     if (!c->forehand && !c->volley && !c->overhead && t == SHOT_TOP && RandRange(0.0f, 1.0f) < pp->backSlice) t = SHOT_SLICE;
     if (playerAtNet && (stretched || r < pp->lobPref)) t = SHOT_TOP_LOB;      // 前に来たらロブ
@@ -477,7 +502,7 @@ ShotType AiChooseShot(const Opponent *ai, const Contact *c, Vector3 playerAi, Ve
         }
         return t;
     }
-    if (playerDeep && meAi.z < HALF_LEN - 1.0f && r < 0.15f * lv->aggression + pp->dropAdd) t = SHOT_DROP;
+    if (playerDeep && meAi.z < HALF_LEN - 1.0f && r < (0.15f * lv->aggression + pp->dropAdd) * SurfTac(ST_DROP)) t = SHOT_DROP;
 
     // 球速の目安（打ち出し）。プロのラリーはフラット 130〜150、トップ 110〜135、スライス 80〜100km/h くらい
     float wantKmh;
@@ -495,11 +520,11 @@ ShotType AiChooseShot(const Opponent *ai, const Contact *c, Vector3 playerAi, Ve
 
     // 甘い球（いい打点で、ベースラインより内側）は決めにいく：速く、厳しく
     bool attack = c->quality > 0.5f && meAi.z < HALF_LEN - 0.3f && (t == SHOT_TOP || t == SHOT_FLAT) &&
-                  RandRange(0, 1) < 0.22f + 0.55f * lv->aggression;
+                  RandRange(0, 1) < (0.22f + 0.55f * lv->aggression) * SurfTac(ST_ATTACK);
     sAttack = attack;
     if (attack) {
         // 甘い球はフラットドライブで叩く（今のプロの打ち方）
-        if (t == SHOT_TOP && c->height > 0.7f) t = SHOT_FLAT;
+        if (t == SHOT_TOP && c->height > 0.7f && RandRange(0.0f, 1.0f) < SurfTac(ST_FLAT)) t = SHOT_FLAT;   // クレーは攻めも回転で
         const ShotSpec *as = &SHOTS[t];
         float want = (t == SHOT_FLAT ? 160.0f : 145.0f) + 25.0f * lv->aggression;
         *charge = Clamp01((want - as->minKmh) / (as->maxKmh - as->minKmh));
@@ -563,6 +588,7 @@ bool AiSwing(Opponent *ai, Ball *ball, Vector3 player)
     gRiseSkill = pp->risingPref;   // ライジングが得意な選手は、跳ね上がりの分を面で抑えられる
     gErrMul = LevelTableLerp(LEVEL_ERR, ai->level, ai->boost) * pp->errMul * (1.0f - 0.40f * pp->clutch * gPointImportance)   // ミスの少なさ（大事なポイントほど減る）
             * Clamp(1.0f - 1.2f * pp->surfSpeed[gSurface], 0.5f, 1.6f)          // 得意なコートほどミスが減る
+            * SurfTac(ST_ERR)                                                    // クレーはつなぐ球でミスが少ない
             * (1.0f - RAGE_ERR * Clamp01(ai->rage));                            // ラケットを叩きつけた後はミスが減る
     gTimingTolMul = 1.0f;   // AI のタイミングの許容幅はそのまま（人間だけ広い）
     gReachAdd = HeightDelta(ai->persona) * REACH_PER_CM;   // 身長で届く範囲が変わる
@@ -637,7 +663,7 @@ bool AiSwing(Opponent *ai, Ball *ball, Vector3 player)
     // ロブで下がらされたら（サービスラインより 3m 以上後ろ）、ネットはあきらめる
     if (me.z > SERVICE_Z + 3.0f) ai->netRush = false;
     if (!ai->netRush && !c.dive && me.z < HALF_LEN - 2.0f && t <= SHOT_SLICE &&
-        RandRange(0.0f, 1.0f) < (0.25f + 0.6f * lv->aggression) * pp->netRushMul)
+        RandRange(0.0f, 1.0f) < (0.25f + 0.6f * lv->aggression) * pp->netRushMul * SurfTac(ST_NET))
         ai->netRush = true;
     if (me.z < SERVICE_Z + 1.5f) ai->netRush = true;
     out.lastHitter = HITTER_OPP;
@@ -736,8 +762,7 @@ Ball AiServe(Opponent *ai, bool deuce, bool first)
     ai->planned = false;
     ai->lastTargetX = target.x;
     // サーブ＆ボレー：強気な AI がたまに。芝では多め
-    float sv = pp->serveVolley >= 0.0f ? pp->serveVolley * (gSurface == SURF_GRASS ? 1.5f : 1.0f)
-                                       : 0.15f * lv->aggression + (gSurface == SURF_GRASS ? 0.25f * lv->aggression : 0.0f);
+    float sv = (pp->serveVolley >= 0.0f ? pp->serveVolley : 0.20f * lv->aggression) * SurfTac(ST_SV);
     ai->netRush = first && RandRange(0.0f, 1.0f) < sv;
     return RotBall(b);
 }
