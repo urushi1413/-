@@ -18,7 +18,7 @@ for f in sounds/*.wav sounds/*.ogg; do
   b=$(basename "$f"); case "$b" in federerr_*|djokovik_*|nadar_*|murraye_*|alcarazz_*|sinnerr_*|medvedeb_*|kirgios_*|williamz_*|swiontek_*|sabalenco_*|gauph_*|sharapowa_*|bartie_*|nishikoli_*|zverew_*) continue;; esac
   cp "$f" "$OUT/sounds/"
 done
-cp fonts/* "$OUT/fonts/"
+cp -r fonts/* "$OUT/fonts/"   # fonts/ui（新しい画面のフォント）も
 cp models/player.glb models/palette.png models/players.txt "$OUT/models/"
 mkdir -p "$OUT/models/faces" "$OUT/models/players/faces" && cp models/faces/*.png "$OUT/models/faces/" && cp models/players/*.glb "$OUT/models/players/" && cp models/players/faces/*.png "$OUT/models/players/faces/"
 cp dist_files/CREDITS.txt dist_files/README_JA.txt dist_files/README_EN.txt "$OUT/"

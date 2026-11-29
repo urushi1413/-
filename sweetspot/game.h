@@ -49,6 +49,35 @@ void DrawBallAfterimage(const Vector3 *pts, int n, Vector3 camPos, float vr, flo
 void UiFontInit(void);
 bool UiJapaneseOk(void);
 void UiDrawText(const char *t, int x, int y, int size, Color c);
+// ---- 新しい画面の部品（ui_kit.c）。座標・大きさは HTML のモック（1600×900）の値のまま ----
+typedef enum { UF_JP400, UF_JP500, UF_JP700, UF_BC500, UF_BC600, UF_BC700, UF_COUNT } UiFontId;   // Noto Sans JP 400/500/700、Barlow Condensed 500/600/700
+typedef struct { float s, ox, oy; float tk, tcx, tcy; } UiState;   // 縮める倍率・左上のずれ、拡大中の倍率と中心（画面）
+extern UiState gUi;
+#define UI_ANIM_TIME 0.18f   // カーソルが乗った・選ばれたときに明るく・大きくなるまでの時間（秒）
+bool  UiFontsReady(void);
+void  UiBegin(int W, int H, Color bg);
+Rectangle UiR(float x, float y, float w, float h);
+Vector2 UiMouse(void);
+bool  UiOver(float x, float y, float w, float h);
+void  UiPushScale(float cx, float cy, float k);
+void  UiPopScale(void);
+void  UiRect(float x, float y, float w, float h, Color c);
+void  UiRound(float x, float y, float w, float h, float rad, Color c);
+void  UiCard(float x, float y, float w, float h, float rad, Color fill, float bw, Color border);
+void  UiRoundTopBand(float x, float y, float w, float h, float rad, float bandH, Color c);
+float UiTextW(UiFontId f, const char *t, float px, float ls);
+float UiTextH(UiFontId f, float px);
+void  UiText(UiFontId f, const char *t, float x, float top, float px, Color c, float ls);
+void  UiTextLH(UiFontId f, const char *t, float x, float boxTop, float px, float lineH, Color c, float ls);
+void  UiTextR(UiFontId f, const char *t, float right, float top, float px, Color c, float ls);
+void  UiTextC(UiFontId f, const char *t, float cx, float top, float px, Color c, float ls);
+float UiFitPx(UiFontId f, const char *t, float px, float maxW, float minPx, float ls);
+Color UiHex(unsigned int rgb);
+Color UiLift(Color c, float k);
+float UiAnim(int id, bool on);
+void  UiSdfTextMode(bool on);   // lang.c：UiDrawText を新しいフォントで描く（シーズンのハブの中の前からの画面）
+float UiKeyChip(const char *k, float x, float top, float px, Color text, Color border, Color bg, float bw, float padX, float padY);
+
 int  UiMeasureText(const char *t, int size);
 #ifndef UI_NO_TEXT_OVERRIDE   // 文字はすべて言語に合ったフォントで描く
 #define DrawText(...) UiDrawText(__VA_ARGS__)
@@ -916,6 +945,9 @@ bool SeasonInjuryRoll(void);
 void SeasonInjured(void);
 int  SeasonScreen(int W, int H, float time);
 void SeasonSetTab(int t);
+Rectangle SeasonMenuRowRect(int i, int n);                 // すべての設定（ハブの見た目）：項目の場所
+void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub);
+void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action);
 int  SeasonRank(int pi);
 int  SeasonYou(void);
 int  SeasonTotal(int pi);

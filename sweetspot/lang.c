@@ -33,14 +33,20 @@ void UiFontInit(void)
 bool UiJapaneseOk(void) { return gJaOk; }
 
 static bool UseJa(void) { return gLang == LANG_JA && gJaOk; }
+// シーズンのハブの中で前からの画面を描くとき：字を新しいフォント（Noto Sans JP、SDF）で描く。座標・大きさは今までどおり画面のピクセル
+static bool gSdfMode = false;
+void UiSdfTextMode(bool on) { gSdfMode = on && UiFontsReady(); }
+#define SDF_EM(size) ((size) / gUi.s * 0.95f)   // 今までの字の大きさ → 新しい字の 1 em（HTML の座標）
 void UiDrawText(const char *t, int x, int y, int size, Color c)
 {
     if (!t) return;
+    if (gSdfMode) { float em = SDF_EM(size); UiText(UF_JP400, t, (x - gUi.ox) / gUi.s, (y - gUi.oy) / gUi.s - 0.25f * em, em, c, 0); return; }
     if (UseJa()) DrawTextEx(gJaFont, t, (Vector2){ (float)x, (float)y }, (float)size, size * 0.04f, c);
     else DrawText(t, x, y, size, c);
 }
 int UiMeasureText(const char *t, int size)
 {
+    if (gSdfMode && t) return (int)(UiTextW(UF_JP400, t, SDF_EM(size), 0) * gUi.s);
     if (!t) return 0;
     if (UseJa()) return (int)MeasureTextEx(gJaFont, t, (float)size, size * 0.04f).x;
     return MeasureText(t, size);

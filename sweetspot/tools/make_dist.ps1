@@ -14,7 +14,7 @@ foreach ($f in Get-ChildItem "sounds" -File | Where-Object { $_.Extension -in ".
     }
     Copy-Item $f.FullName "$out\sounds\$dest"
 }
-Copy-Item "fonts\*" "$out\fonts\"
+Copy-Item "fonts\*" "$out\fonts\" -Recurse -Force   # fonts\ui（新しい画面のフォント）も
 Copy-Item "models\player.glb", "models\palette.png", "models\players.txt" "$out\models\"
 New-Item -ItemType Directory -Force -Path "$out\models\faces" | Out-Null
 Copy-Item "models\faces\*.png" "$out\models\faces\"

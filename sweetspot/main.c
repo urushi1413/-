@@ -858,6 +858,7 @@ int main(void)
 
     // メニュー
     AppState app = APP_TITLE;
+    bool seasonMenu = false;           // シーズンのホームの設定カードから「すべての設定」を開いている（見た目をハブに合わせ、閉じるとホームへ戻る）
     float bracketWait = 0.0f;          // 組み合わせ表に移ってすぐは入力を受け付けない（移るときの Enter が残っていて、表が一瞬で消えないように）
     static Tournament tour = { 0 };      // 大会
     static char oppShort[24] = "";       // 大会の予選上がりの名前（試合中の表示用）
@@ -1013,6 +1014,7 @@ int main(void)
             } else if (act == 2) SeasonSkip();
             else if (act == 3) { app = APP_TITLE; menuSel = 0; }
             else if (act == 4) { SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 5) { seasonMenu = true; app = APP_PAUSE; menuPageReq = 2; menuSel = 0; menuFrames = 0; }   // すべての設定
             continue;
         }
         if (app == APP_BRACKET) {
@@ -1198,7 +1200,7 @@ int main(void)
             if (!nameEditing && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) activate = true;
             Vector2 mp = GetMousePosition();
             for (int i = 0; i < n && !keyWaiting; i++) {
-                Rectangle rr = { (float)px + 20, (float)(rowY0 + i * rowH), (float)pw - 40, (float)rowH - 4 };
+                Rectangle rr = seasonMenu ? SeasonMenuRowRect(i, n) : (Rectangle){ (float)px + 20, (float)(rowY0 + i * rowH), (float)pw - 40, (float)rowH - 4 };
                 if (CheckCollisionPointRec(mp, rr)) {
                     if (menuFrames > 10 && Vector2Length(GetMouseDelta()) > 0.0f) menuSel = i;   // 開いた直後のマウスの跳びは無視
                     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))  { menuSel = i; activate = true; }
@@ -1221,6 +1223,9 @@ int main(void)
                 menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && menuPage == 9) {   // シーズンからタイトルへ
                 menuPage = 0; selWant = MI_SEASON; n = 0; activate = false; change = 0;
+            } else if (escMenu && !nameEditing && !keyWaiting && seasonMenu && menuPage == 2) {   // シーズンの「すべての設定」：ホームへ戻る
+                seasonMenu = false; app = APP_SEASON; SaveSettings(); n = 0; activate = false; change = 0;
+                PollInputEvents();   // この Esc がホームの「タイトルへ」に届かないように（このフレームは描かないので、入力を進めておく）
             } else if (escMenu && !nameEditing && menuPage == 7) {   // ルールから設定へ戻る
                 menuPage = 2; selWant = MI_PG_RULES; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && !keyWaiting) {
@@ -1349,6 +1354,7 @@ int main(void)
                 else if (it == MI_KEYRESET) { KeysReset(); SaveSettings(); snprintf(keyMsg, sizeof(keyMsg), "%s", TR("Keys reset to defaults", "はじめの割り当てに戻した")); keyMsgT = 2.5f; }
                 else if (it >= MI_KEY0) { keyCap = it - MI_KEY0; while (GetKeyPressed() > 0) { } }   // 次に押されたキーを割り当てる
                 else if (it == MI_BACK && menuPage == 5) { menuPage = 2; selWant = MI_KEYS; }
+                else if (it == MI_BACK && menuPage == 2 && seasonMenu) { seasonMenu = false; app = APP_SEASON; SaveSettings(); }   // シーズンの「すべての設定」：ホームへ
                 else if (it == MI_PG_RULES) { menuPage = 7; menuSel = 0; }
                 else if (it == MI_SUG_STATS) {   // 提案のページ：試合の結果の画面へ戻って、試合のスタッツを開く。Enter でまた提案を出す
                     sugPending = suggestKind; suggestKind = 0;
@@ -1422,6 +1428,11 @@ int main(void)
                 gSurface = keepSurf;
                 // 左側を暗くして文字を読みやすく
                 DrawRectangleGradientH(0, 0, W * 6 / 10, H, Fade(BLACK, 0.80f), Fade(BLACK, 0.0f));
+            } else if (seasonMenu) {   // シーズンの「すべての設定」：ハブと同じ見た目
+                const char *st = menuPage == 5 ? TR("Keys", "キー設定") : menuPage == 7 ? TR("Rules", "ルール") : TR("All settings", "すべての設定");
+                const char *ss = menuPage == 5 ? (keyCap >= 0 ? TR("Press a key  (Esc: cancel)", "割り当てるキーを押す（Esc：やめる）") : TR("Enter / click: change key", "Enter / クリック：キーを変える"))
+                               : TR("Changes apply from the next match. Esc: back", "次の試合から効きます。Esc：戻る");
+                SeasonMenuBackdrop(W, H, st, ss);
             } else {
                 ClearBackground((Color){ 30, 70, 60, 255 });
                 for (int i = 0; i < 9; i++) DrawLine(W / 2 - 300 + i * 75, H, W / 2 - 120 + i * 30, 0, Fade(RAYWHITE, 0.06f));
@@ -1446,7 +1457,7 @@ int main(void)
                     if (dc[0]) DrawText(TextFormat(TR("CHALLENGE CLEARED!  Your code: %s", "チャレンジ達成！ あなたのコード：%s"), dc), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
                     else DrawText(TR("CHALLENGE: beat AI NORMAL or PRO on REAL and get the full game free", "チャレンジ：AI「ふつう」か「プロ」に「リアル」で勝つと、製品版が無料"), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
                 }
-            } else {
+            } else if (!seasonMenu) {
                 bool leftPanel = menuPage == 1 || menuPage == 3;
                 if (!leftPanel) { DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.75f)); DrawRectangleLines(px, py, pw, ph, Fade(RAYWHITE, 0.4f)); }
                 else DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.55f));
@@ -1517,7 +1528,7 @@ int main(void)
             for (int i = 0; i < n; i++) {
                 int ry = rowY0 + i * rowH;
                 bool sel = i == menuSel;
-                if (sel) {
+                if (sel && !seasonMenu) {
                     if (titleMain) { DrawRectangle(px - 10, ry, pw, rowH - 6, Fade(YELLOW, 0.20f)); DrawRectangle(px - 10, ry, 6, rowH - 6, YELLOW); }
                     else DrawRectangle(px + 20, ry, pw - 40, rowH - 4, Fade(YELLOW, 0.18f));
                 }
@@ -1536,6 +1547,7 @@ int main(void)
                     Color lc2 = sel ? YELLOW : RAYWHITE;
                     DrawText(ActionName(a), px + 40, ry + (rowH - 4 - fs) / 2, fs, lc2);
                     const char *v = keyCap == a ? (fmodf((float)GetTime(), 0.8f) < 0.5f ? TR("press a key...", "キーを押す…") : "") : TextFormat("[ %s ]", KeyName(gKeys[a]));
+                    if (seasonMenu) { SeasonMenuRow(i, n, ActionName(a), keyCap == a ? v : KeyName(gKeys[a]), sel, true); continue; }
                     DrawText(v, px + pw - 40 - MeasureText(v, fs), ry + (rowH - 4 - fs) / 2, fs, keyCap == a ? ORANGE : lc2);
                     continue;
                 }
@@ -1616,6 +1628,11 @@ int main(void)
                     case MI_RESTART: label = TR("RESTART", "やり直す"); break;
                     case MI_TITLE:   label = TR("BACK TO TITLE SCREEN", "タイトル画面に戻る"); break;
                     case MI_QUIT:    label = TR("QUIT GAME", "ゲームを終了する"); break;
+                }
+                if (seasonMenu) {   // ハブの見た目の行（開く項目は「>」だけ）
+                    bool opens = items[i] == MI_KEYS || items[i] == MI_PG_RULES || items[i] == MI_BACK || items[i] == MI_KEYRESET || items[i] == MI_NAME;
+                    SeasonMenuRow(i, n, label, value, sel, opens);
+                    continue;
                 }
                 Color lc = sel ? YELLOW : RAYWHITE;
                 if (titleMain) {
@@ -1703,7 +1720,7 @@ int main(void)
             }
             // ---- 下の案内 ----
             const char *hint = MOBILE_ONLY ? TR("Tap: choose / change", "タップ：選ぶ・変える") : TR("W/S select   A/D change   Enter OK   Esc back   (mouse: L-click next, R-click back)", "W/S：選ぶ   A/D：変える   Enter：決定   Esc：戻る（マウス：左クリックで次、右クリックで前）");
-            DrawText(hint, titleMain ? px : ((menuPage == 1 || menuPage == 3) ? px + 20 : px + 30), H - 34, 16, LIGHTGRAY);
+            if (!seasonMenu) DrawText(hint, titleMain ? px : ((menuPage == 1 || menuPage == 3) ? px + 20 : px + 30), H - 34, 16, LIGHTGRAY);   // ハブの見た目では下のキーの案内を出している
             if (SHOW_VERSION && titleMain) {   // 表紙の右上に版（リリースまで）
                 const char *ver = TextFormat(TR("v%s dev  %s", "v%s 開発版  %s"), GAME_VERSION, BUILD_ID);
                 int vf = 18; while (vf > 12 && MeasureText(ver, vf) > W - 40) vf--;

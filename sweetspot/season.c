@@ -431,17 +431,6 @@ static const char *ResText(int ev)
     }
     return "";
 }
-// ボタン（マウスでも押せる）
-static bool Button(Rectangle r, const char *label, bool hot, Color base)
-{
-    Vector2 m = GetMousePosition();
-    bool over = CheckCollisionPointRec(m, r);
-    DrawRectangleRec(r, Fade(base, over || hot ? 0.95f : 0.6f));
-    if (hot) DrawRectangleLinesEx(r, 2.0f, YELLOW);
-    int fs = 22;
-    UiDrawText(label, (int)(r.x + r.width / 2 - UiMeasureText(label, fs) / 2), (int)(r.y + r.height / 2 - fs / 2), fs, RAYWHITE);
-    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-}
 static void Bar(int x, int y, int w, int h, float k, Color c)
 {
     DrawRectangle(x, y, w, h, (Color){ 40, 50, 60, 255 });
@@ -471,49 +460,9 @@ static int WeekNews(int w, const char **out, Color *col, int max)
     #undef ADD
     return n;
 }
-static void DrawTabs(int *tab, int W)
+// ---- 前からの中身（カレンダー・ニュース・戦績・体調・ランキング）。座標は画面のピクセル。字は新しいフォント（UiDrawText が SDF で描く）----
+static void OldCalendar(int top, int ev, int me)
 {
-    const char *EN[5] = { "CALENDAR", "NEWS", "RECORD", "CONDITION", "RANKING" }, *JA[5] = { "予定表", "ニュース", "戦績", "体調", "ランキング" };
-    int x = 30, y = 104;
-    for (int i = 0; i < 5; i++) {
-        const char *t = gLang == LANG_JA ? JA[i] : EN[i];
-        int w = UiMeasureText(t, 22) + 36;
-        Rectangle r = { (float)x, (float)y, (float)w, 34 };
-        bool on = *tab == i, over = CheckCollisionPointRec(GetMousePosition(), r);
-        DrawRectangleRec(r, on ? (Color){ 60, 110, 200, 255 } : Fade((Color){ 50, 60, 80, 255 }, over ? 1.0f : 0.7f));
-        UiDrawText(t, x + 18, y + 6, 22, on ? RAYWHITE : LIGHTGRAY);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) *tab = i;
-        x += w + 8;
-    }
-    UiDrawText(TR("Q / E: switch tabs", "Q / E：切り替え"), W - 220, y + 8, 18, Fade(LIGHTGRAY, 0.7f));
-    DrawRectangle(30, y + 34, W - 60, 2, (Color){ 60, 110, 200, 255 });
-}
-// 戻り値 1 = 出る、2 = 休む、3 = タイトルへ、4 = シーズンを終える（終わった後）
-static int sTab = 0;
-void SeasonSetTab(int t) { sTab = ((t % 5) + 5) % 5; }
-int SeasonScreen(int W, int H, float time)
-{
-    static int sel = 0; int tab = sTab;
-    int act = 0;
-    int ev = gSeason.week;
-    int me = SeasonYou(), myRank = SeasonRank(me);
-    if (IsKeyPressed(KEY_E) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_TAB)) tab = (tab + 1) % 5;
-    if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_LEFT)) tab = (tab + 4) % 5;
-    if (IsKeyPressed(KEY_R)) tab = 4;
-    BeginDrawing();
-    ClearBackground((Color){ 18, 26, 40, 255 });
-    // 見出し：名前・ランキング・ポイント・体調
-    UiDrawText(gSeason.finished ? TR("SEASON COMPLETE", "シーズン終了") : TextFormat(TR("SEASON  -  WEEK %d / %d", "シーズン  -  %d / %d 週目"), ev + 1, SEASON_EVENTS), 30, 14, 34, YELLOW);
-    UiDrawText(TextFormat(TR("%s   #%d   %d pts   W-L %d-%d   Titles %d", "%s   %d 位   %d ポイント   %d 勝 %d 敗   優勝 %d"), YouName(), myRank, SeasonTotal(me), gSeason.wins, gSeason.losses, gSeason.titles), 30, 60, 22, RAYWHITE);
-    {
-        int x = W - 470, y = 18;
-        UiDrawText(TR("Condition", "体調"), x, y, 20, LIGHTGRAY);
-        Bar(x + 70, y + 3, 180, 16, 1.0f - gSeason.fatigue / 100.0f, FatigueColor(gSeason.fatigue));
-        UiDrawText(FatigueWord(gSeason.fatigue), x + 262, y, 20, FatigueColor(gSeason.fatigue));
-    }
-    DrawTabs(&tab, W);
-    int top = 156;
-    if (tab == 0) {   // ---- 予定表 ----
         int rowH = 24;
         for (int e = 0; e < SEASON_EVENTS; e++) {
             int y = top + e * rowH;
@@ -527,45 +476,9 @@ int SeasonScreen(int W, int H, float time)
             if (res[0]) UiDrawText(TextFormat("%s  %d", res, gSeason.myPts[e]), 570, y, 15, gSeason.myRes[e] == SR_WON ? YELLOW : LIGHTGRAY);
             else if (e >= ev) UiDrawText(TextFormat(TR("defend %d", "去年 %d"), gSeason.pl[me].pts[e]), 570, y, 15, Fade(LIGHTGRAY, 0.5f));
         }
-        int px = 790, py = top;
-        if (gSeason.finished) {
-            UiDrawText(TR("Final ranking", "最終ランキング"), px, py, 24, LIGHTGRAY);
-            UiDrawText(TextFormat(TR("#%d", "%d 位"), myRank), px, py + 34, 64, YELLOW);
-            UiDrawText(TextFormat(TR("Titles: %d   (Grand Slams: %d)", "優勝：%d   （グランドスラム：%d）"), gSeason.titles, gSeason.slams), px, py + 110, 22, RAYWHITE);
-            UiDrawText(TextFormat(TR("Points: %d", "ポイント：%d"), SeasonTotal(me)), px, py + 140, 22, RAYWHITE);
-            if (Button((Rectangle){ (float)px, 420, 420, 56 }, TR("Finish season (Enter)", "シーズンを終える（Enter）"), true, (Color){ 60, 110, 200, 255 }) || IsKeyPressed(KEY_ENTER)) act = 4;
-        } else {
-            const SeasonEvent *E = &EV[ev];
-            UiDrawText(TR("NEXT", "次の大会"), px, py, 18, LIGHTGRAY);
-            UiDrawText(E->name, px, py + 22, 24, E->tier == 0 ? (Color){ 245, 210, 110, 255 } : RAYWHITE);
-            UiDrawText(SeasonEventPlace(ev), px, py + 52, 17, LIGHTGRAY);
-            UiDrawText(TextFormat("%s  -  %s", E->court, SurfName(E->surface)), px, py + 74, 17, SurfColor(E->surface));
-            UiDrawText(TextFormat(TR("%s  -  %d players  -  winner %d pts", "%s  -  %d 人  -  優勝 %d ポイント"), TierName(E->tier), E->size, PointsFor(ev, 9)), px, py + 96, 17, LIGHTGRAY);
-            const char *len = gSeason.lengthMode == 1 ? TR("1 set", "1 セット") : gSeason.lengthMode == 2 ? TR("tiebreak", "タイブレーク")
-                            : SeasonSetsToWin(ev) == 3 ? TR("best of 5 sets", "5 セットマッチ") : TR("best of 3 sets", "3 セットマッチ");
-            UiDrawText(TextFormat(TR("Matches: %s   Defending: %d pts", "試合：%s   守るポイント：%d"), len, gSeason.pl[me].pts[ev]), px, py + 118, 17, LIGHTGRAY);
-            if (gSeason.champ[ev] >= 0) UiDrawText(TextFormat(TR("Last year: %s", "去年の優勝：%s"), SeasonPlayerName(gSeason.champ[ev])), px, py + 140, 17, LIGHTGRAY);
-            int es = SeasonEntryStatus(ev);
-            const char *ent = es == 0 ? TR("Entry: main draw", "出場：本戦から") : es == 1 ? TR("Entry: qualifying (1 match)", "出場：予選（1 試合）から")
-                            : es == 2 ? TR("Top 8 only - you are not in", "上位 8 人だけ - 入っていない") : TR("Injured - must rest", "けが - 休むしかない");
-            UiDrawText(ent, px, py + 168, 20, es <= 1 ? (Color){ 150, 220, 150, 255 } : (Color){ 240, 140, 120, 255 });
-            if (es <= 1 && gSeason.fatigue >= 65.0f) UiDrawText(TR("You are worn out - injury risk is high", "かなり疲れている - けがの危険が高い"), px, py + 194, 18, (Color){ 240, 150, 100, 255 });
-            bool canEnter = es <= 1;
-            if (!canEnter) sel = 1;
-            float by = 400;
-            if (canEnter && Button((Rectangle){ (float)px, by, 420, 52 }, TR("Play this event (Enter)", "出る（Enter）"), sel == 0, (Color){ 60, 110, 200, 255 })) act = 1;
-            if (Button((Rectangle){ (float)px, by + 62, 420, 46 }, canEnter ? TR("Rest this week (S)", "休む（S）") : TR("Continue (Enter)", "進む（Enter）"), sel == 1, (Color){ 70, 80, 100, 255 })) act = 2;
-            if (Button((Rectangle){ (float)px, by + 118, 420, 46 }, TR("Save and quit to title (Esc)", "保存してタイトルへ（Esc）"), false, (Color){ 50, 60, 80, 255 })) act = 3;
-            // 難易度：シーズンの途中でも変えられる（次の試合から）
-            static const char *LV_EN[3] = { "EASY", "NORMAL", "PRO" }, *LV_JA[3] = { "やさしい", "ふつう", "プロ" };
-            const char *lvName = gLang == LANG_JA ? LV_JA[gSeason.aiLevel % 3] : LV_EN[gSeason.aiLevel % 3];
-            if (Button((Rectangle){ (float)px, by + 182, 205, 42 }, TextFormat(TR("AI: %s (L)", "AI：%s（L）"), lvName), false, (Color){ 50, 60, 80, 255 }) || IsKeyPressed(KEY_L)) { gSeason.aiLevel = (gSeason.aiLevel + 1) % 3; SeasonSave(); }
-            if (Button((Rectangle){ (float)px + 215, by + 182, 205, 42 }, gSeason.style == STYLE_CASUAL ? TR("CASUAL (C)", "カジュアル（C）") : TR("REAL (C)", "リアル（C）"), false, (Color){ 50, 60, 80, 255 }) || IsKeyPressed(KEY_C)) { gSeason.style = gSeason.style == STYLE_CASUAL ? STYLE_REAL : STYLE_CASUAL; SeasonSave(); }
-            if (canEnter && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_W))) sel = 1 - sel;
-            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) act = (canEnter && sel == 0) ? 1 : 2;
-            if (IsKeyPressed(KEY_S) && canEnter) act = 2;
-        }
-    } else if (tab == 1) {   // ---- ニュース ----
+}
+static void OldNews(int top, int ev, int H)
+{
         int y = top + 4;
         if (!gSeason.finished && ev < SEASON_EVENTS) {
             UiDrawText(TextFormat(TR("NEXT UP: %s (%s, %s)", "次は %s（%s・%s）"), EV[ev].name, TierName(EV[ev].tier), SurfName(EV[ev].surface)), 40, y, 22, YELLOW); y += 34;
@@ -579,7 +492,9 @@ int SeasonScreen(int W, int H, float time)
             if (n == 0) y += 25;
             y += 6;
         }
-    } else if (tab == 2) {   // ---- 戦績 ----
+}
+static void OldRecord(int top, int ev, int H, int myRank)
+{
         int x = 40, y = top + 4;
         int pct = gSeason.wins + gSeason.losses > 0 ? gSeason.wins * 100 / (gSeason.wins + gSeason.losses) : 0;
         UiDrawText(TextFormat(TR("Matches: %d-%d  (%d%%)", "試合：%d 勝 %d 敗（勝率 %d%%）"), gSeason.wins, gSeason.losses, pct), x, y, 26, RAYWHITE); y += 40;
@@ -628,7 +543,9 @@ int SeasonScreen(int W, int H, float time)
         UiDrawText(TextFormat(TR("start #%d", "開始 %d 位"), gSeason.rankStart), gx, gy + 36 + gh, 16, LIGHTGRAY);
         const char *nowR = TextFormat(TR("now #%d", "今 %d 位"), myRank);
         UiDrawText(nowR, gx + gw - UiMeasureText(nowR, 16), gy + 36 + gh, 16, YELLOW);
-    } else if (tab == 3) {   // ---- 体調 ----
+}
+static void OldCondition(int top)
+{
         int x = 40, y = top + 10;
         float f = gSeason.fatigue;
         UiDrawText(TR("Condition", "体調"), x, y, 24, LIGHTGRAY);
@@ -653,7 +570,9 @@ int SeasonScreen(int W, int H, float time)
             UiDrawText(TR("Next point", "次の 1 点まで"), x, y, 20, LIGHTGRAY); Bar(x + 160, y + 3, 300, 16, gCustom.xp / 8.0f, (Color){ 120, 190, 255, 255 }); y += 30;
             UiDrawText(TR("Spend new points in Title > Play > Create your player.", "増えた点数は タイトル → プレイ → 自分の選手を作る で割り振れる"), x, y, 17, Fade(LIGHTGRAY, 0.7f));
         }
-    } else {   // ---- ランキング ----
+}
+static void OldRanking(int top, int me, int myRank, int H)
+{
         int ord[SEASON_POOL]; RankOrder(ord);
         for (int i = 0; i < gSeason.n && i < 40; i++) {
             int col = i / 20, row = i % 20;
@@ -666,11 +585,510 @@ int SeasonScreen(int W, int H, float time)
             UiDrawText(pt, x + 500 - UiMeasureText(pt, 20), y, 20, RAYWHITE);
         }
         if (myRank > 40) UiDrawText(TextFormat(TR("You: #%d  (%d pts)", "自分：%d 位（%d ポイント）"), myRank, SeasonTotal(me)), 40, H - 40, 20, YELLOW);
+}
+
+// ======================= シーズンのハブ（release/mock/Main.dc.html の再現） =======================
+//   座標・大きさ・色は HTML の値のまま（1600×900）。UiBegin が画面に合わせて縮める
+#define SEASON_YEAR 2027
+#define C_BG      UiHex(0x0A111C)
+#define C_TEXT    UiHex(0xE8EDF5)
+#define C_MUTED   UiHex(0x8A97AB)
+#define C_DIM     UiHex(0x6B788C)
+#define C_LIME    UiHex(0xC9F04A)
+#define C_CARD    UiHex(0x111B2A)
+#define C_CARDB   UiHex(0x1E2B3F)
+#define C_LINE    UiHex(0x2A3A52)
+#define C_GOLD    UiHex(0xE8C24A)
+#define C_BLUE    UiHex(0x2F6FE0)
+#define C_CLAY    UiHex(0xD9733B)
+#define C_GRASS   UiHex(0x3FA35B)
+#define C_WARN    UiHex(0xF0907A)
+enum { A_PLAY = 1, A_REST, A_RANKBTN, A_ALLSET, A_SET0, A_SET1, A_SET2, A_UP0 = 10, A_HIST0 = 20, A_NAV0 = 30, A_SUB0 = 40 };
+
+static Color SurfC(int s) { return s == SURF_CLAY ? C_CLAY : s == SURF_GRASS ? C_GRASS : C_BLUE; }
+static const char *TierShort(int t) { return t == 0 ? TR("Grand Slam", "グランドスラム") : t == 1 ? "1000" : t == 2 ? "500" : TR("Finals", "ファイナル"); }
+static const char *TierLong(int t) { return t == 0 ? TR("Grand Slam", "グランドスラム") : t == 1 ? TR("Masters 1000", "マスターズ 1000") : t == 2 ? "500" : TR("Finals", "ファイナル"); }
+// 大会の名前を短く（カードに収まるように）
+static const char *ShortName(const char *n)
+{
+    static char b[8][64]; static int k = 0; char *o = b[k++ & 7];
+    snprintf(o, 64, "%s", n);
+    const char *from[2] = { "INTERNATIONAL", "CHAMPIONSHIPS" }, *to[2] = { "INTL", "CHAMPS" };
+    for (int i = 0; i < 2; i++) { char *p = strstr(o, from[i]); if (p) { char tail[64]; snprintf(tail, sizeof(tail), "%s", p + strlen(from[i])); snprintf(p, 64 - (p - o), "%s%s", to[i], tail); } }
+    return o;
+}
+// 場所と月（「タンパベイ（アメリカ）  -  3 月」→「タンパベイ（アメリカ）」と「3月」）
+static void PlaceMonth(int ev, char *place, int np, char *month, int nm)
+{
+    const char *s = SeasonEventPlace(ev), *d = strstr(s, "  -  ");
+    if (!d) { snprintf(place, np, "%s", s); month[0] = 0; return; }
+    snprintf(place, np, "%.*s", (int)(d - s), s);
+    const char *m = d + 5; int k = 0;
+    for (; *m && k < nm - 1; m++) if (!(gLang == LANG_JA && *m == ' ')) month[k++] = *m;   // 日本語は「3 月」→「3月」
+    month[k] = 0;
+    char *dot = strstr(month, "・"); if (dot) *dot = 0;   // 「11月・室内」→ 月だけ
+}
+static const char *Thousands(int v)
+{
+    static char b[4][24]; static int k = 0; char *o = b[k++ & 3];
+    if (v >= 1000) snprintf(o, 24, "%d,%03d", v / 1000, v % 1000); else snprintf(o, 24, "%d", v);
+    return o;
+}
+static const char *LenName(int ev)
+{
+    return gSeason.lengthMode == 1 ? TR("1 set", "1セット") : gSeason.lengthMode == 2 ? TR("Tiebreak", "タイブレーク")
+         : SeasonSetsToWin(ev) == 3 ? TR("Best of 5", "5セットマッチ") : TR("Best of 3", "3セットマッチ");
+}
+static const char *RoundShort(int ev)   // 今季の歩み：結果を短く
+{
+    int r = gSeason.myRes[ev];
+    if (r == SR_WON) return TR("Champion", "優勝");
+    if (r == SR_QUAL) return TR("Qualifying", "予選");
+    if (r == SR_RETIRED) return TR("Retired", "棄権");
+    if (r >= SR_ROUND0) {
+        Tournament tmp = { 0 }; tmp.event = ev; tmp.size = EV[ev].size; tmp.rounds = tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3;
+        static char b[32]; const char *t = TourRoundNameT(&tmp, r - SR_ROUND0); int k = 0;
+        for (; *t && k < 31; t++) if (!(gLang == LANG_JA && *t == ' ')) b[k++] = *t;   // 「1 回戦」→「1回戦」
+        b[k] = 0; return b;
     }
-    if (tab != 0 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) tab = 0;   // ほかのタブで Enter：予定表へ
+    return "";
+}
+
+// 背景のコートの線（SVG：白・線の太さ 2・不透明度 0.06）
+static void HubBackdrop(void)
+{
+    Color c = Fade(WHITE, 0.06f);
+    float t = 2.0f * gUi.s;
+    #define L(x0, y0, x1, y1, th) DrawLineEx((Vector2){ gUi.ox + (x0) * gUi.s, gUi.oy + (y0) * gUi.s }, (Vector2){ gUi.ox + (x1) * gUi.s, gUi.oy + (y1) * gUi.s }, (th), c)
+    const float P1[4][2] = { { 380, 900 }, { 620, 420 }, { 980, 420 }, { 1220, 900 } }, P2[4][2] = { { 450, 900 }, { 650, 470 }, { 950, 470 }, { 1150, 900 } };
+    for (int i = 0; i < 4; i++) { L(P1[i][0], P1[i][1], P1[(i + 1) % 4][0], P1[(i + 1) % 4][1], t); L(P2[i][0], P2[i][1], P2[(i + 1) % 4][0], P2[(i + 1) % 4][1], t); }
+    L(800, 470, 800, 900, t); L(545, 700, 1055, 700, t); L(600, 560, 1000, 560, 2.0f * t);
+    #undef L
+}
+
+// ヘッダー（ロゴ・ナビ・疲れ・ランキング）。クリックされたナビの番号を返す（なければ -1）
+static int HubHeader(int tab, int myRank)
+{
+    int hit = -1;
+    UiRect(0, 87, 1600, 1, UiHex(0x1C2738));
+    UiText(UF_BC700, "SWEET SPOT", 56, 25.5f, 30, WHITE, 2);
+    float lw = UiTextW(UF_BC700, "SWEET SPOT", 30, 2);
+    const char *sy = TextFormat("SEASON %d", SEASON_YEAR);
+    UiText(UF_BC500, sy, 56 + lw + 14, 35.5f, 20, C_MUTED, 1);
+    float x = 56 + lw + 14 + UiTextW(UF_BC500, sy, 20, 1) + 40;
+    const char *NAV[4] = { TR("Home", "ホーム"), TR("Calendar", "カレンダー"), TR("Ranking", "ランキング"), TR("Player", "選手") };
+    for (int i = 0; i < 4; i++) {
+        bool on = i == tab;
+        UiFontId f = on ? UF_JP700 : UF_JP400;
+        float w = UiTextW(f, NAV[i], 16, 0) + 36;
+        bool over = UiOver(x, 0, w, 87);
+        float e = UiAnim(A_NAV0 + i, over && !on);
+        Color tc = on ? WHITE : UiLift(C_MUTED, 0.45f * e);
+        UiText(f, NAV[i], x + 18, on ? 30.0f : 31.5f, 16, tc, 0);
+        if (on) UiRect(x, 84, w, 3, C_LIME);
+        else if (e > 0.01f) UiRect(x + 18, 84, (w - 36) * e, 3, Fade(C_LIME, 0.35f * e));
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) hit = i;
+        x += w + 6;
+    }
+    // 疲れ（右寄せ）とランキングの丸
+    float f = gSeason.fatigue;
+    Color fc = gSeason.injuryLeft > 0 ? C_WARN : f < 40.0f ? C_LIME : f < 65.0f ? C_GOLD : C_WARN;
+    UiTextR(UF_JP400, gSeason.injuryLeft > 0 ? TR("Injured", "けが") : TR("Fatigue", "疲れ"), 1476, 28, 13, C_MUTED, 0);
+    UiRound(1316, 53, 160, 6, 3, UiHex(0x1C2738));
+    float fw = fmaxf(160.0f * Clamp01(f / 100.0f), 6.0f);
+    UiRound(1316, 53, fw, 6, 3, fc);
+    UiCard(1492, 17.5f, 52, 52, 26, UiHex(0x16233A), 2, C_LIME);
+    const char *rk = TextFormat("%d", myRank);
+    UiTextC(UF_BC700, rk, 1518, 31.5f, 20, C_TEXT, 0);
+    return hit;
+}
+
+// フッターのキーの案内。items は「キー」「説明」の組
+static void HubFooter(const char **keys, const char **labels, int n, const char *rightKey, const char *rightLabel)
+{
+    float x = 56;
+    for (int i = 0; i < n; i++) {
+        float w = UiKeyChip(keys[i], x, 862.6f, 13, C_MUTED, C_LINE, C_BG, 1, 6, 1);
+        UiText(UF_JP400, labels[i], x + w + 6, 862.5f, 13, C_MUTED, 0);
+        x += w + 6 + UiTextW(UF_JP400, labels[i], 13, 0) + 28;
+    }
+    float lw = UiTextW(UF_JP400, rightLabel, 13, 0), kw = UiTextW(UF_BC500, rightKey, 13, 0) + 14;
+    float rx = 1544 - lw - 6 - kw;
+    UiKeyChip(rightKey, rx, 862.6f, 13, C_MUTED, C_LINE, C_BG, 1, 6, 1);
+    UiText(UF_JP400, rightLabel, rx + kw + 6, 862.5f, 13, C_MUTED, 0);
+}
+
+// 枠線だけのボタン（ランキングを見る・すべての設定）。押されたら true
+static bool LineButton(int id, float x, float y, float w, float h, float rad, const char *label, float px, const char *key, bool hot)
+{
+    bool over = UiOver(x, y, w, h);
+    float e = UiAnim(id, over || hot);
+    float k = 1.0f + 0.03f * e;
+    UiPushScale(x + w / 2, y + h / 2, k);
+    UiCard(x, y, w, h, rad, UiLift(C_CARD, 0.05f * e), 1, UiLift(C_LINE, 0.25f * e));
+    UiText(UF_JP400, label, x + 1 + 18, y + (h - UiTextH(UF_JP400, px)) / 2, px, UiLift(C_TEXT, 0.4f * e), 0);
+    float cw = UiTextW(UF_BC500, key, 14, 0) + 16;
+    UiKeyChip(key, x + w - 1 - 18 - cw, y + (h - 20.8f) / 2, 14, UiLift(C_MUTED, 0.3f * e), C_LINE, UiLift(C_CARD, 0.05f * e), 1, 7, 1);
+    UiPopScale();
+    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+
+// 左：世界ランキング
+static int HubLeft(int me, int myRank, int ev)
+{
+    int act = 0;
+    UiCard(56, 120, 340, 593, 16, C_CARD, 1, C_CARDB);
+    UiText(UF_JP500, TR("World ranking", "世界ランキング"), 85, 149, 14, C_MUTED, 0);
+    const char *rk = TextFormat("%d", myRank);
+    UiTextLH(UF_BC700, rk, 85, 173, 136, 136, WHITE, 0);
+    UiText(UF_BC500, TR("th", "位"), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
+    UiText(UF_BC600, TextFormat("%s PTS", Thousands(SeasonTotal(me))), 85, 313, 28, C_LIME, 0);
+    UiRect(85, 374.6f, 282, 1, C_CARDB);
+    UiText(UF_JP400, TR("Titles this season", "今季の優勝"), 85, 404, 13, C_MUTED, 0);
+    UiText(UF_BC700, TextFormat("%d", gSeason.titles), 85, 423, 40, C_TEXT, 0);
+    UiText(UF_JP400, TR("Points to defend", "守るポイント"), 234, 404, 13, C_MUTED, 0);
+    UiText(UF_BC700, TextFormat("%d", ev < SEASON_EVENTS ? gSeason.pl[me].pts[ev] : 0), 234, 423, 40, C_TEXT, 0);
+    if (LineButton(A_RANKBTN, 85, 632, 282, 52, 10, TR("View ranking", "ランキングを見る"), 15, "R", false)) act = 1;
+    return act;
+}
+
+// 真ん中：次の大会。戻り値 1 = 出る、2 = 休む／進む、4 = シーズンを終える
+static bool sKeyFocus = false;   // ↑↓ で選んだ後だけ、選んでいるボタンを明るく（マウスだけのときは出さない）
+static int HubCenter(int ev, int me, int myRank, int *sel)
+{
+    int act = 0;
+    UiCard(420, 120, 720, 593, 16, UiHex(0x121E30), 2, C_LIME);
+    UiRoundTopBand(422, 122, 716, 589, 14, 10, gSeason.finished ? C_LIME : EV[ev].tier == 0 ? C_GOLD : SurfC(EV[ev].surface));
+    float x = 462, w = 636;
+    // 見出しの行：次の大会・格・月と出場の形
+    bool fin = gSeason.finished;
+    const char *tag = fin ? TR("Season complete", "シーズン終了") : TR("Next event", "次の大会");
+    UiText(UF_JP700, tag, x, 166, 14, C_LIME, 1);
+    char place[96] = "", month[32] = "";
+    int es = fin ? 0 : SeasonEntryStatus(ev);
+    if (!fin) {
+        int t = EV[ev].tier;
+        const char *bt = t == 0 ? "GRAND SLAM" : t == 1 ? "MASTERS 1000" : t == 2 ? "500" : "FINALS";
+        Color bb = t == 0 ? UiHex(0x3A3216) : t == 3 ? UiHex(0x2A1F45) : t == 2 ? UiHex(0x1C2A3A) : UiHex(0x1F3156);
+        Color bc = t == 0 ? C_GOLD : t == 3 ? UiHex(0xC4A8FF) : t == 2 ? UiHex(0xA9B5C7) : UiHex(0x9CC0FF);
+        float bx = x + UiTextW(UF_JP700, tag, 14, 1) + 12;
+        float bw = UiTextW(UF_BC600, bt, 15, 1) + 20;
+        UiRound(bx, 164, bw, 24, 4, bb);
+        UiText(UF_BC600, bt, bx + 10, 167, 15, bc, 1);
+        PlaceMonth(ev, place, sizeof(place), month, sizeof(month));
+        const char *ent = es == 0 ? TR("main draw", "本戦から出場") : es == 1 ? TR("from qualifying", "予選から出場")
+                        : es == 2 ? TR("top 8 only", "上位 8 人だけ") : TR("injured - must rest", "けがで休み");
+        UiTextR(UF_JP400, month[0] ? TextFormat("%s ・ %s", month, ent) : ent, x + w, 166, 14, es <= 1 ? C_MUTED : C_WARN, 0);
+    }
+    // 大会の名前（2 行。最後の語を 2 行目に）
+    char l1[64] = "", l2[64] = "";
+    if (fin) { snprintf(l1, sizeof(l1), "%s", TR("FINAL RANK", "最終ランキング")); snprintf(l2, sizeof(l2), "#%d", myRank); }
+    else {
+        const char *nm = EV[ev].name, *sp = strrchr(nm, ' ');
+        if (sp) { snprintf(l1, sizeof(l1), "%.*s", (int)(sp - nm), nm); snprintf(l2, sizeof(l2), "%s", sp + 1); } else snprintf(l1, sizeof(l1), "%s", nm);
+    }
+    float hp = fminf(UiFitPx(UF_BC700, l1, 76, w, 40, 1), UiFitPx(UF_BC700, l2, 76, w, 40, 1));
+    float lh = hp * 0.95f;
+    UiTextLH(UF_BC700, l1, x, 206, hp, lh, WHITE, 1);
+    if (l2[0]) UiTextLH(UF_BC700, l2, x, 206 + lh, hp, lh, fin ? C_LIME : WHITE, 1);
+    float y = 206 + lh * (l2[0] ? 2 : 1) + 12;
+    if (!fin) UiText(UF_JP400, TextFormat("%s ・ %s", place, EV[ev].court), x, y, 16, UiHex(0xA9B5C7), 0);
+    else UiText(UF_JP400, TextFormat(TR("%s pts ・ %d-%d", "%s ポイント ・ %d 勝 %d 敗"), Thousands(SeasonTotal(me)), gSeason.wins, gSeason.losses), x, y, 16, UiHex(0xA9B5C7), 0);
+    y += UiTextH(UF_JP400, 16) + 32;
+    // 4 つの枠
+    float tw = (w - 36) / 4.0f;
+    for (int i = 0; i < 4; i++) {
+        float tx = x + i * (tw + 12);
+        UiRound(tx, y, tw, 75, 10, UiHex(0x0E1726));
+        const char *lab = "", *val = ""; Color vc = C_TEXT; bool dot = false;
+        if (!fin) {
+            if (i == 0) { lab = TR("Court", "コート"); val = SurfName(EV[ev].surface); dot = true; }
+            if (i == 1) { lab = TR("Draw", "ドロー"); val = TextFormat(TR("%d players", "%d人"), EV[ev].size); }
+            if (i == 2) { lab = TR("Matches", "試合"); val = LenName(ev); }
+            if (i == 3) { lab = TR("Winner", "優勝"); val = TextFormat("+%d", PointsFor(ev, 9)); vc = C_LIME; }
+        } else {
+            if (i == 0) { lab = TR("Titles", "優勝"); val = TextFormat("%d", gSeason.titles); }
+            if (i == 1) { lab = TR("Grand Slams", "グランドスラム"); val = TextFormat("%d", gSeason.slams); vc = C_GOLD; }
+            if (i == 2) { lab = TR("Won-Lost", "勝敗"); val = TextFormat("%d-%d", gSeason.wins, gSeason.losses); }
+            if (i == 3) { lab = TR("Points", "ポイント"); val = Thousands(SeasonTotal(me)); vc = C_LIME; }
+        }
+        UiText(UF_JP400, lab, tx + 16, y + 14, 12, C_MUTED, 0);
+        float vx = tx + 16;
+        if (dot) { UiRound(vx, y + 35.4f + 8, 10, 10, 5, SurfC(EV[ev].surface)); vx += 18; }
+        UiText(UF_JP700, val, vx, y + 35.4f, UiFitPx(UF_JP700, val, 18, tw - 32 - (dot ? 18 : 0), 12, 0), vc, 0);
+    }
+    // 疲れの注意
+    if (!fin && es <= 1 && gSeason.fatigue >= 65.0f) UiText(UF_JP400, TR("You are worn out - injury risk is high", "かなり疲れている - けがの危険が高い"), x, 572, 14, C_GOLD, 0);
+    // ボタン
+    bool canEnter = !fin && es <= 1;
+    if (!canEnter) *sel = 0;
+    float by = 611, bh = 64;
+    float pw = canEnter ? w - 180 - 14 : w;
+    const char *pl = fin ? TR("Finish season", "シーズンを終える") : canEnter ? TR("Enter", "出場する") : TR("Next week", "次の週へ");
+    {   // 出場する（緑）
+        bool over = UiOver(x, by, pw, bh);
+        float e = UiAnim(A_PLAY, over || (sKeyFocus && *sel == 0));
+        UiPushScale(x + pw / 2, by + bh / 2, 1.0f + 0.03f * e);
+        UiRound(x, by, pw, bh, 12, UiLift(C_LIME, 0.22f * e));
+        float tw2 = UiTextW(UF_JP700, pl, 20, 0), cw = UiTextW(UF_BC500, "ENTER", 14, 0) + 17;
+        float gx = x + (pw - tw2 - 14 - cw) / 2;
+        UiText(UF_JP700, pl, gx, by + (bh - UiTextH(UF_JP700, 20)) / 2, 20, C_BG, 0);
+        UiKeyChip("ENTER", gx + tw2 + 14, by + (bh - 21.8f) / 2, 14, C_BG, C_BG, UiLift(C_LIME, 0.22f * e), 1.5f, 7, 1);
+        UiPopScale();
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) act = fin ? 4 : canEnter ? 1 : 2;
+        if (over && Vector2Length(GetMouseDelta()) > 0.0f) *sel = 0;
+    }
+    if (canEnter) {   // 休む
+        float rx = x + pw + 14, rw = 180;
+        bool over = UiOver(rx, by, rw, bh);
+        float e = UiAnim(A_REST, over || (sKeyFocus && *sel == 1));
+        UiPushScale(rx + rw / 2, by + bh / 2, 1.0f + 0.03f * e);
+        UiCard(rx, by, rw, bh, 12, UiLift(UiHex(0x121E30), 0.06f * e), 1, UiLift(C_LINE, 0.3f * e));
+        const char *rl = TR("Rest", "休む");
+        float tw2 = UiTextW(UF_JP400, rl, 18, 0), cw = UiTextW(UF_BC500, "S", 14, 0) + 16;
+        float gx = rx + (rw - tw2 - 12 - cw) / 2;
+        UiText(UF_JP400, rl, gx, by + (bh - UiTextH(UF_JP400, 18)) / 2, 18, UiLift(C_TEXT, 0.4f * e), 0);
+        UiKeyChip("S", gx + tw2 + 12, by + (bh - 20.8f) / 2, 14, C_MUTED, C_LINE, UiLift(UiHex(0x121E30), 0.06f * e), 1, 7, 1);
+        UiPopScale();
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) act = 2;
+        if (over && Vector2Length(GetMouseDelta()) > 0.0f) *sel = 1;
+    }
+    return act;
+}
+
+// 右上：今季の歩み（最近の大会から 3 つ、古い順）
+static void HubHistory(int ev)
+{
+    UiCard(1164, 120, 380, 313, 16, C_CARD, 1, C_CARDB);
+    UiText(UF_JP500, TR("Season so far", "今季の歩み"), 1193, 149, 14, C_MUTED, 0);
+    int last = gSeason.finished ? SEASON_EVENTS : ev;
+    int first = last - 3; if (first < 0) first = 0;
+    if (last == 0) { UiText(UF_JP400, TR("No events yet - your results will show here.", "まだ大会はありません。結果はここに出ます"), 1193, 197, 13, C_DIM, 0); return; }
+    float y = 183.3f;
+    for (int e = first; e < last; e++) {
+        int k = e - first;
+        bool lastRow = e == last - 1;
+        bool over = UiOver(1193, y, 322, 67.5f);
+        float a = UiAnim(A_HIST0 + k, over);
+        if (a > 0.01f) UiRound(1185, y + 4, 338, 59.5f, 8, Fade(UiHex(0x16233A), 0.8f * a));
+        bool slam = EV[e].tier == 0, won = gSeason.myRes[e] == SR_WON;
+        UiRound(1193, y + 14 + 1.25f, 4, 36, 2, slam ? C_GOLD : SurfC(EV[e].surface));
+        const char *nm = ShortName(EV[e].name);
+        float np = UiFitPx(slam ? UF_JP700 : UF_JP500, nm, 15, 240, 11, 0);
+        UiText(slam ? UF_JP700 : UF_JP500, nm, 1211, y + 14, np, slam ? C_GOLD : C_TEXT, 0);
+        UiText(UF_JP400, TierLong(EV[e].tier), 1211, y + 14 + 21.5f, 12, C_MUTED, 0);
+        int r = gSeason.myRes[e];
+        if (r == SR_SKIPPED || r == SR_INJURED || r == SR_NONE) {
+            UiTextR(UF_JP400, r == SR_INJURED ? TR("Injured", "けが") : TR("Rested", "休み"), 1515, y + 14 + (38.5f - 20.3f) / 2, 14, C_DIM, 0);
+        } else {
+            float ty = y + 14 + (38.5f - 39.5f) / 2;
+            UiTextR(won ? UF_JP700 : UF_JP400, RoundShort(e), 1515, ty, 14, won ? C_GOLD : C_TEXT, 0);
+            UiTextR(UF_BC500, TextFormat("+%d", gSeason.myPts[e]), 1515, ty + 20.3f, 16, C_LIME, 0);
+        }
+        if (!lastRow) UiRect(1193, y + 66.5f, 322, 1, C_CARDB);
+        y += 67.5f;
+    }
+}
+
+// 右下：設定（シーズンの設定はここで変える。ほかの設定は「すべての設定」から）。戻り値 5 = すべての設定を開く
+static int HubSettings(void)
+{
+    int act = 0;
+    float x = 1164, y = 457, w = 380, h = 256;
+    UiCard(x, y, w, h, 16, C_CARD, 1, C_CARDB);
+    float cx = x + 1 + 28, cw = w - 2 - 56, top = y + 1 + 24;
+    UiText(UF_JP500, TR("Settings", "設定"), cx, top, 14, C_MUTED, 0);
+    static const char *LV_EN[3] = { "Easy", "Normal", "Pro" }, *LV_JA[3] = { "やさしい", "ふつう", "プロ" };
+    const char *lab[3] = { TR("AI level", "AI の強さ"), TR("Style", "難しさ"), TR("Match length", "試合の長さ") };
+    const char *val[3] = {
+        gLang == LANG_JA ? LV_JA[gSeason.aiLevel % 3] : LV_EN[gSeason.aiLevel % 3],
+        gSeason.style == STYLE_CASUAL ? TR("Casual", "カジュアル") : TR("Real", "リアル"),
+        gSeason.lengthMode == 1 ? TR("1 set", "1セット") : gSeason.lengthMode == 2 ? TR("Tiebreak", "タイブレーク") : TR("Real (Bo3 / Bo5)", "現実（3・5セット）"),
+    };
+    const char *keys[3] = { "L", "C", "M" };
+    float ry = top + 20.3f + 8;
+    for (int i = 0; i < 3; i++) {
+        float rh = 40;
+        bool over = UiOver(cx - 8, ry, cw + 16, rh);
+        float e = UiAnim(A_SET0 + i, over);
+        if (e > 0.01f) UiRound(cx - 10, ry + 2, cw + 20, rh - 4, 8, Fade(UiHex(0x16233A), e));
+        UiText(UF_JP400, lab[i], cx, ry + (rh - UiTextH(UF_JP400, 14)) / 2, 14, C_TEXT, 0);
+        float kw = UiTextW(UF_BC500, keys[i], 13, 0) + 14;
+        float kx = cx + cw - kw;
+        UiKeyChip(keys[i], kx, ry + (rh - 19.6f) / 2, 13, C_MUTED, C_LINE, e > 0.01f ? UiLift(C_CARD, 0.0f) : C_CARD, 1, 6, 1);
+        const char *v = val[i];
+        float vw = UiTextW(UF_JP700, v, 14, 0);
+        float ax = kx - 12;
+        Color arr = UiLift(C_DIM, 0.5f * e);
+        UiTextR(UF_BC600, ">", ax, ry + (rh - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);
+        ax -= UiTextW(UF_BC600, ">", 16, 0) + 8;
+        UiTextR(UF_JP700, v, ax, ry + (rh - UiTextH(UF_JP700, 14)) / 2, 14, UiLift(C_TEXT, 0.3f * e), 0);
+        ax -= vw + 8;
+        UiTextR(UF_BC600, "<", ax, ry + (rh - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);
+        int ch = 0;
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) ch = 1;
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) ch = -1;
+        if (IsKeyPressed(i == 0 ? KEY_L : i == 1 ? KEY_C : KEY_M)) ch = 1;
+        if (ch) {
+            if (i == 0) gSeason.aiLevel = (gSeason.aiLevel + 3 + ch) % 3;
+            if (i == 1) gSeason.style = gSeason.style == STYLE_CASUAL ? STYLE_REAL : STYLE_CASUAL;
+            if (i == 2) gSeason.lengthMode = (gSeason.lengthMode + 3 + ch) % 3;
+            SeasonSave();
+        }
+        if (i < 2) UiRect(cx, ry + rh - 1, cw, 1, C_CARDB);
+        ry += rh;
+    }
+    if (LineButton(A_ALLSET, cx, y + h - 1 - 24 - 44, cw, 44, 10, TR("All settings", "すべての設定"), 15, "P", false)) act = 5;
+    if (IsKeyPressed(KEY_P)) act = 5;
+    return act;
+}
+
+// 下：これからの大会（次の大会の後から 6 つ）
+static void HubUpcoming(int ev)
+{
+    UiText(UF_JP500, TR("Coming up", "これからの大会"), 56, 741, 14, C_MUTED, 0);
+    int from = gSeason.finished ? SEASON_EVENTS : ev + 1, n = 0, sc[3] = { 0 };
+    for (int e = from; e < SEASON_EVENTS && n < 6; e++, n++) sc[EV[e].surface]++;
+    if (n == 0) { UiText(UF_JP400, TR("No more events this season", "今季の大会はこれで終わり"), 56, 791, 14, C_DIM, 0); return; }
+    int top = sc[SURF_CLAY] >= sc[SURF_GRASS] && sc[SURF_CLAY] >= sc[SURF_HARD] ? SURF_CLAY : sc[SURF_GRASS] >= sc[SURF_HARD] ? SURF_GRASS : SURF_HARD;
+    const char *seasonName = top == SURF_CLAY ? TR("clay season", "クレーシーズン") : top == SURF_GRASS ? TR("grass season", "芝シーズン") : TR("hard court season", "ハードコートシーズン");
+    UiText(UF_JP400, seasonName, 56 + UiTextW(UF_JP500, TR("Coming up", "これからの大会"), 14, 0) + 16, 742, 13, C_DIM, 0);
+    float cw = (1488 - 14 * 5) / 6.0f;
+    for (int k = 0; k < n; k++) {
+        int e = from + k;
+        float x = 56 + k * (cw + 14), y = 775.3f, h = 67.65f;
+        bool slam = EV[e].tier == 0;
+        bool over = UiOver(x, y, cw, h);
+        float a = UiAnim(A_UP0 + k, over);
+        UiPushScale(x + cw / 2, y + h / 2, 1.0f + 0.03f * a);
+        float b = slam ? 1.0f : 0.0f;
+        Color bg = slam ? UiHex(0x1A1810) : C_CARD;
+        UiCard(x, y, cw, h, 10, UiLift(bg, 0.06f * a), b, UiLift(UiHex(0x5C4C1C), 0.15f * a));
+        UiRoundTopBand(x + b, y + b, cw - 2 * b, h - 2 * b, 10 - b, 4, slam ? C_GOLD : SurfC(EV[e].surface));
+        const char *nm = ShortName(EV[e].name);
+        UiFontId nf = slam ? UF_JP700 : UF_JP500;
+        UiText(nf, nm, x + b + 14, y + b + 16, UiFitPx(nf, nm, 14, cw - 28 - 2 * b, 10, 0), slam ? C_GOLD : UiLift(C_TEXT, 0.3f * a), 0);
+        const char *sub = TextFormat("%s ・ %s", TierShort(EV[e].tier), SurfName(EV[e].surface));
+        UiText(UF_JP400, sub, x + b + 14, y + b + 16 + 20.27f + 2, 12, slam ? UiHex(0xB8A266) : C_MUTED, 0);
+        UiPopScale();
+    }
+}
+
+// サブのタブ（カレンダー：予定表・ニュース、選手：戦績・体調）
+static int SubTabs(const char *a, const char *b, int cur)
+{
+    float x = 56; int hit = cur;
+    const char *L[2] = { a, b };
+    for (int i = 0; i < 2; i++) {
+        float w = UiTextW(UF_JP500, L[i], 14, 0) + 32;
+        bool on = cur == i, over = UiOver(x, 104, w, 32);
+        float e = UiAnim(A_SUB0 + i, over && !on);
+        if (on) UiRound(x, 104, w, 32, 16, UiHex(0x1F3156));
+        else UiCard(x, 104, w, 32, 16, UiLift(C_BG, 0.04f * e), 1, UiLift(C_LINE, 0.3f * e));
+        UiText(UF_JP500, L[i], x + 16, 104 + (32 - UiTextH(UF_JP500, 14)) / 2, 14, on ? UiHex(0x9CC0FF) : UiLift(C_MUTED, 0.4f * e), 0);
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) hit = i;
+        x += w + 10;
+    }
+    UiText(UF_JP400, TR("Q / E: switch", "Q / E：切り替え"), x + 8, 110, 13, C_DIM, 0);
+    return hit;
+}
+
+// 戻り値 1 = 出る、2 = 休む、3 = タイトルへ、4 = シーズンを終える（終わった後）、5 = すべての設定
+static int sTab = 0, sSub[4];   // タブ：0 ホーム 1 カレンダー 2 ランキング 3 選手。サブ：カレンダー 0 予定表 1 ニュース、選手 0 戦績 1 体調
+void SeasonSetTab(int t) { sTab = ((t % 4) + 4) % 4; }
+int SeasonScreen(int W, int H, float time)
+{
+    static int sel = 0;
+    int act = 0, tab = sTab;
+    int ev = gSeason.week;
+    int me = SeasonYou(), myRank = SeasonRank(me);
+    if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_RIGHT)) tab = (tab + 1) % 4;
+    if (IsKeyPressed(KEY_LEFT)) tab = (tab + 3) % 4;
+    if (IsKeyPressed(KEY_R)) tab = 2;
+    if ((tab == 1 || tab == 3) && (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E))) sSub[tab] = 1 - sSub[tab];
+    BeginDrawing();
+    UiBegin(W, H, C_BG);
+    HubBackdrop();
+    int nh = HubHeader(tab, myRank);
+    if (nh >= 0) tab = nh;
+    if (tab == 0) {   // ---- ホーム ----
+        if (HubLeft(me, myRank, ev) == 1) tab = 2;
+        int a = HubCenter(ev < SEASON_EVENTS ? ev : SEASON_EVENTS - 1, me, myRank, &sel);
+        if (a) act = a;
+        HubHistory(ev);
+        int s5 = HubSettings(); if (s5) act = s5;
+        HubUpcoming(ev);
+        bool fin = gSeason.finished;
+        int es = fin ? 0 : SeasonEntryStatus(ev);
+        bool canEnter = !fin && es <= 1;
+        if (canEnter && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_W))) { sel = sKeyFocus ? 1 - sel : sel; sKeyFocus = true; }
+        if (Vector2Length(GetMouseDelta()) > 0.0f) sKeyFocus = false;
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) act = fin ? 4 : (canEnter && sel == 0) ? 1 : 2;
+        if (IsKeyPressed(KEY_S) && canEnter) act = 2;
+        const char *K[4] = { "ENTER", "S", "R", "P" };
+        const char *Lb[4] = { fin ? TR("Finish", "終える") : canEnter ? TR("Enter", "出場") : TR("Next week", "次の週へ"), TR("Rest", "休む"), TR("Ranking", "ランキング"), TR("Settings", "設定") };
+        if (canEnter) HubFooter(K, Lb, 4, "ESC", TR("Save and quit to title", "保存してタイトルへ"));
+        else { const char *K2[3] = { "ENTER", "R", "P" }, *L2[3] = { Lb[0], Lb[2], Lb[3] }; HubFooter(K2, L2, 3, "ESC", TR("Save and quit to title", "保存してタイトルへ")); }
+    } else {   // ---- ほかのタブ：前からの中身を、新しい字で ----
+        int top = (int)(gUi.oy + 156 * gUi.s / 0.8f);
+        if (tab == 1) sSub[1] = SubTabs(TR("Schedule", "予定表"), TR("News", "ニュース"), sSub[1]);
+        if (tab == 3) sSub[3] = SubTabs(TR("Record", "戦績"), TR("Condition", "体調"), sSub[3]);
+        UiSdfTextMode(true);
+        if (tab == 1 && sSub[1] == 0) OldCalendar(top, ev, me);
+        else if (tab == 1) OldNews(top, ev, H);
+        else if (tab == 2) OldRanking(top, me, myRank, H);
+        else if (sSub[3] == 0) OldRecord(top, ev, H, myRank);
+        else OldCondition(top);
+        UiSdfTextMode(false);
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) tab = 0;   // ほかのタブで Enter：ホームへ
+        const char *K[2] = { "ENTER", "Q / E" }, *Lb[2] = { TR("Home", "ホーム"), TR("Switch", "切り替え") };
+        HubFooter(K, Lb, tab == 2 ? 1 : 2, "ESC", TR("Save and quit to title", "保存してタイトルへ"));
+    }
     sTab = tab;
     if (IsKeyPressed(KEY_ESCAPE)) act = gSeason.finished ? 0 : 3;
     (void)time;
     EndDrawing();
     return act;
+}
+
+// ======================= すべての設定（ホームの設定カードから開く。項目と変え方は main.c のメニューのまま、見た目だけハブに合わせる） =======================
+#define MENU_ROW_H 50.0f
+#define MENU_TOP   204.0f
+static int MenuRowsPerCol(int n) { return (n + 1) / 2; }
+Rectangle SeasonMenuRowRect(int i, int n)   // 項目 i の場所（画面のピクセル）。2 列
+{
+    int per = MenuRowsPerCol(n), col = i / per, row = i % per;
+    float cw = (1488.0f - 2 - 56 - 24) / 2.0f;
+    return UiR(56 + 1 + 28 + col * (cw + 24), MENU_TOP + row * MENU_ROW_H, cw, MENU_ROW_H - 8);
+}
+void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub)
+{
+    UiBegin(W, H, C_BG);
+    HubBackdrop();
+    HubHeader(-1, SeasonRank(SeasonYou()));
+    UiCard(56, 120, 1488, 724, 16, C_CARD, 1, C_CARDB);
+    UiText(UF_JP700, title, 85, 146, 22, WHITE, 0);
+    UiText(UF_JP400, sub, 85 + UiTextW(UF_JP700, title, 22, 0) + 16, 152, 13, C_MUTED, 0);
+    const char *K[3] = { "W / S", "A / D", "ENTER" }, *L[3] = { TR("Select", "選ぶ"), TR("Change", "変える"), TR("Open / change", "開く・変える") };
+    HubFooter(K, L, 3, "ESC", TR("Back to home", "ホームに戻る"));
+}
+void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action)
+{
+    int per = MenuRowsPerCol(n), col = i / per, row = i % per;
+    float cw = (1488.0f - 2 - 56 - 24) / 2.0f, x = 56 + 1 + 28 + col * (cw + 24), y = MENU_TOP + row * MENU_ROW_H, h = MENU_ROW_H - 8;
+    float e = UiAnim(50 + (i % 46), sel);
+    UiPushScale(x + cw / 2, y + h / 2, 1.0f + 0.012f * e);
+    UiRound(x, y, cw, h, 10, UiLift(UiHex(0x0E1726), 0.05f * e));
+    if (e > 0.01f) UiRound(x, y + 8, 3, h - 16, 1.5f, Fade(C_LIME, e));
+    UiText(UF_JP400, label, x + 20, y + (h - UiTextH(UF_JP400, 15)) / 2, UiFitPx(UF_JP400, label, 15, cw * 0.48f, 11, 0), UiLift(C_TEXT, 0.4f * e), 0);
+    float right = x + cw - 20;
+    Color arr = UiLift(C_DIM, 0.5f * e);
+    if (value && value[0]) {
+        float vp = UiFitPx(UF_JP700, value, 15, cw * 0.46f, 10, 0);
+        if (!action) { UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0); right -= UiTextW(UF_BC600, ">", 16, 0) + 10; }
+        UiTextR(UF_JP700, value, right, y + (h - UiTextH(UF_JP700, vp)) / 2, vp, UiLift(C_TEXT, 0.3f * e), 0);
+        right -= UiTextW(UF_JP700, value, vp, 0) + 10;
+        if (!action) UiTextR(UF_BC600, "<", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);
+    } else UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);   // 開く項目
+    UiPopScale();
 }
