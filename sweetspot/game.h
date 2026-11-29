@@ -879,10 +879,19 @@ typedef struct {
     float fatigue;           // 0〜100
     int  injuryLeft;         // けが：あと何大会休むか
     int  titles, slams;
+    int  aiLevel, style;     // AI の強さ・難しさ（始めるときに決める）
+    // キャリアの画面（戦績・ニュース・体調）用
+    short champ[SEASON_EVENTS], runner[SEASON_EVENTS], upset[SEASON_EVENTS];   // 優勝・準優勝・早く負けた第 1 シード（選手表の番号、-1 = なし）
+    short rankAfter[SEASON_EVENTS];   // その週のあとの自分のランキング
+    short rankStart;
+    int  wins, losses, surfW[3], surfL[3];
+    char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
+    int  injuries;
 } Season;
 extern Season gSeason;
 extern float gFatigueK;      // 今の試合の疲れの効き（0〜1）
-void SeasonNew(bool women, int lengthMode);
+void SeasonNew(bool women, int lengthMode, int aiLevel, int style);
+float TourOpponentBoost(const Tournament *t);   // シーズン：相手の実力で強さを上乗せ（ラウンドの差は小さく）
 bool SeasonLoad(void);
 void SeasonSave(void);
 bool SeasonSaveExists(void);
@@ -906,6 +915,7 @@ float SeasonFatigueK(void);
 bool SeasonInjuryRoll(void);
 void SeasonInjured(void);
 int  SeasonScreen(int W, int H, float time);
+void SeasonSetTab(int t);
 int  SeasonRank(int pi);
 int  SeasonYou(void);
 int  SeasonTotal(int pi);

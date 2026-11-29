@@ -70,6 +70,18 @@ static float EntrantStr(const Tournament *t, int e)
 static float RankStr(int p) { return (TOUR_STR[p][0] + TOUR_STR[p][1] + TOUR_STR[p][2]) / 3.0f; }
 
 // 大会のラウンドごとの相手の強さの上乗せ（4 回戦・準々決勝・準決勝・決勝）。1 回戦はやさしめ、決勝は一段上へ
+// シーズン：相手の実力（強さの表）で上乗せ。トップ選手（70 前後）は一段強く、下位（50 前後）は少しだけ弱く。
+//   ラウンドの差はほとんどつけない（3 回戦と決勝で同じ選手なら同じ強さ）。準決勝・決勝だけ気持ち強く
+static int OpponentEntrant(const Tournament *t);
+float TourOpponentBoost(const Tournament *t)
+{
+    float str;
+    if (t->qualOpp >= 0) str = SeasonPlayerStr(t->qualOpp, t->surface);
+    else { int e = OpponentEntrant(t); str = e >= 0 ? EntrantStr(t, e) : 55.0f; }
+    float b = Clamp((str - 56.0f) / 24.0f, -0.12f, 0.55f);
+    if (t->qualOpp < 0 && t->rounds - t->round <= 2) b += 0.05f;
+    return b;
+}
 float TourBoostT(const Tournament *t) { return TourBoost(4 - (t->rounds - t->round)); }   // 決勝から数えて同じ上乗せ（決勝 = 最後の値）
 float TourBoost(int round) { static const float B[4] = { -0.5f, -0.2f, 0.15f, 0.35f }; return B[round < 0 ? 0 : round > 3 ? 3 : round]; }
 

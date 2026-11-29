@@ -1034,6 +1034,7 @@ int main(void)
                         for (char *c = oppShort; *c; c++) *c = (char)toupper((unsigned char)*c);
                     }
                     ai.persona = op; gWomen = tour.women; gSurface = (SurfaceType)tour.surface; setsToWin = tour.setsToWin;
+                    if (tour.event >= 0) { ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style; }   // シーズン：始めるときに決めた強さ・難しさ
                     mode = MODE_MATCH; forceRestart = true; app = APP_PLAY; inputLockT = INPUT_LOCK;
                     mouseLocked = true; DisableCursor(); skipMouseDelta = true;
                 } else {
@@ -1092,8 +1093,9 @@ int main(void)
                 items[n++] = MI_SUG_YES; items[n++] = MI_SUG_NO;
                 if (suggestKind != 3) items[n++] = MI_SUG_STATS;   // 試合の後の提案：スタッツを見てから決められる
             } else if (menuPage == 9) {   // シーズン：続きから・新しく・試合の長さ
-                if (seasonHasSave) items[n++] = MI_SEA_CONT;
-                items[n++] = MI_SEA_NEW; items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_AI; items[n++] = MI_SEA_LEN; items[n++] = MI_BACK;
+                if (seasonHasSave) items[n++] = MI_SEA_CONT;   // 続きから（設定は保存したときのまま）
+                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_AI; items[n++] = MI_STYLE; items[n++] = MI_SEA_LEN;   // 新しく始める：先に設定を決める
+                items[n++] = MI_SEA_NEW; items[n++] = MI_BACK;
             } else if (menuPage == 7) {   // ルール
                 items[n++] = MI_RULE_NET; items[n++] = MI_RULE_BODY; items[n++] = MI_BACK;
             } else if (menuPage == 0) {
@@ -1382,15 +1384,15 @@ int main(void)
                 } else if (it == MI_FULLGAME) {
                     OpenFullGamePage();
                 } else if (it == MI_SEASON) {
-                    seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0;
+                    seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0; selWant = seasonHasSave ? MI_SEA_CONT : MI_AI;   // 新しく始めるときは、強さから決めてもらう
                 } else if (it == MI_SEA_NEW || it == MI_SEA_CONT) {   // シーズンを始める・続ける
                     bool ok = true;
                     if (it == MI_SEA_CONT) {
                         ok = SeasonLoad();
-                        if (ok) { gWomen = gSeason.women; gYouPersona = gSeason.youPersona; youRandom = false; if (PERSONAS[gYouPersona % PERSONA_COUNT].female != gWomen) gYouPersona = 0; }
+                        if (ok) { gWomen = gSeason.women; gYouPersona = gSeason.youPersona; youRandom = false; ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style; if (PERSONAS[gYouPersona % PERSONA_COUNT].female != gWomen) gYouPersona = 0; }
                     } else {
                         if (youRandom) { youRandom = false; gYouPersona = 0; }
-                        SeasonNew(gWomen, seasonLen);
+                        SeasonNew(gWomen, seasonLen, ai.level, (int)style);
                     }
                     if (ok) { app = APP_SEASON; tour.active = false; mouseLocked = false; EnableCursor(); }
                 } else if (it == MI_TITLE) {
@@ -1600,7 +1602,7 @@ int main(void)
                         int k = items[i] - MI_CP_LOOK0; label = gLang == LANG_JA ? JA[k] : EN[k]; value = CustomLookName(k); } break;
                     case MI_SEASON:   label = TR("SEASON", "シーズン"); value = TR("21 events, ranking, 1 year", "21 大会・ランキング・1 年"); break;
                     case MI_SEA_CONT: label = TR("CONTINUE SEASON", "シーズンを続ける"); value = TR("saved", "保存したところから"); break;
-                    case MI_SEA_NEW:  label = TR("NEW SEASON", "新しいシーズンを始める"); value = seasonHasSave ? TR("(overwrites the saved one)", "（保存したシーズンは消える）") : ""; break;
+                    case MI_SEA_NEW:  label = TR("START NEW SEASON with these settings", "この設定で新しいシーズンを始める"); value = seasonHasSave ? TR("(replaces saved)", "（保存は消える）") : ""; break;
                     case MI_SEA_LEN:  label = TR("Match length", "試合の長さ"); value = seasonLen == 0 ? TR("REAL (Slams best of 5 for men)", "現実（男子のグランドスラムは 5 セット）") : seasonLen == 1 ? TR("1 SET", "1 セット") : TR("TIEBREAK", "タイブレーク"); break;
                     case MI_PG_RULES:  label = TR("Rules", "ルール"); value = TR("NET TOUCH, BODY SHOT", "ネットタッチ・ボディショット"); break;
                     case MI_RULE_NET:  label = TR("Net touch", "ネットタッチ"); value = gRuleNetTouch ? TR("ON (lose the point)", "あり（失点）") : TR("OFF", "なし"); break;
@@ -1914,7 +1916,7 @@ int main(void)
             int lvl = ai.level, per = ai.persona;
             ai = (Opponent){ 0 };
             ai.level = lvl; ai.persona = per;
-            ai.boost = (tour.active && mode == MODE_MATCH) ? TourBoostT(&tour) : 0.0f;   // 大会：ラウンドごとに相手を強く
+            ai.boost = (tour.active && mode == MODE_MATCH) ? (tour.event >= 0 ? TourOpponentBoost(&tour) : TourBoostT(&tour)) : 0.0f;   // 大会：ラウンドごとに相手を強く
             ai.pos = AiHome();
             if (mode == MODE_RETURN) P.pos = ReturnPosVs(true, false, -0.6f);   // リターン練習：始めからレシーブの位置に（最初はデュースサイド。真ん中に立たない）
             ai.anim.swingT = -1.0f;
