@@ -574,6 +574,16 @@ void TourDraw(const Tournament *t, int W, int H, float time)
     if (t->event >= 0) UiSdfTextMode(true);   // シーズン：ハブと同じ字
     TourDrawInner(t, W, H, time);
     if (!TourRevealActive()) DrawRivalLine(t, W, H - (t->event >= 0 && t->qualOpp >= 0 ? 106 : t->rr ? 96 : 92));
+    if (t->event >= 0 && !t->champion) {   // 試合のあと：ニュースの見出し
+        const char *nh = SeasonLatestMatchHeadline();
+        if (nh[0]) {
+            const char *tag = TR("NEWS", "ニュース");
+            int tw = UiMeasureText(tag, 16) + 16, y0 = H - 30;
+            DrawRectangleRounded((Rectangle){ 20, (float)y0 - 4, (float)tw, 24 }, 0.5f, 6, Fade((Color){ 201, 240, 74, 255 }, 0.2f));
+            UiDrawText(tag, 28, y0, 16, (Color){ 201, 240, 74, 255 });
+            UiDrawText(nh, 20 + tw + 10, y0, 18, Fade(WHITE, 0.9f));
+        }
+    }
     if (t->event >= 0) { const char *h = TR("Esc: season home (news, ranking...)", "Esc：ホームへ（ニュース・ランキングなど）"); UiDrawText(h, W - UiMeasureText(h, 16) - 20, H - 26, 16, Fade(LIGHTGRAY, 0.7f)); }
     UiSdfTextMode(false);
 }

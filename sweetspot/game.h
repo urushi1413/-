@@ -56,6 +56,7 @@ typedef struct { float s, ox, oy; float tk, tcx, tcy; } UiState;   // 縮める�
 extern UiState gUi;
 #define UI_ANIM_TIME 0.18f   // カーソルが乗った・選ばれたときに明るく・大きくなるまでの時間（秒）
 bool  UiFontsReady(void);
+bool  UiFontsLoaded(void);
 void  UiBegin(int W, int H, Color bg);
 Rectangle UiR(float x, float y, float w, float h);
 Vector2 UiMouse(void);
@@ -943,6 +944,7 @@ typedef struct {
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
     int  injuries;
     struct { short w, l; signed char lastEv, lastRound; bool lastWon; char lastScore[24]; } h2h[SEASON_POOL];   // 対戦成績（自分から見た）
+    short mOpp[SEASON_EVENTS][8]; signed char mRound[SEASON_EVENTS][8]; unsigned char mWon[SEASON_EVENTS][8], nM[SEASON_EVENTS]; char mScore[SEASON_EVENTS][8][24];   // 本戦の 1 試合ごと（ニュース用）
     bool inEvent;            // 大会の途中でホームに戻っている（組み合わせはセーブに入れて、続きから再開）
 } Season;
 extern Season gSeason;
@@ -978,6 +980,8 @@ const char *SeasonRepName(int rep);
 enum { RV_NONE, RV_REVENGE, RV_MANY, RV_CRITIC, RV_FINAL };
 int  SeasonRivalWhy(int opp);
 float SeasonCrowdFill(const Tournament *t, int *attendance);   // 観客の入り（0〜1）と人数
+const char *SeasonLatestMatchHeadline(void);   // 直前の試合の記事の見出し（なければ空）
+void SeasonOpenNews(void);
 const char *SeasonRivalText(int opp);            // 因縁の説明（なければ空）
 void SeasonRecordRival(int opp, bool won, int why);
 int  SeasonScreen(int W, int H, float time);

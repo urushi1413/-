@@ -863,6 +863,8 @@ int main(void)
 
     // メニュー
     AppState app = APP_TITLE;
+    int  seasonNewStage = 0, seasonNewLen = 0;
+    int  uiFontStage = 0;                        // シーズンの画面の字：1 = 準備中の画面を出す、2 = 読み込む   // 新しいシーズン：1 = 準備中の画面を出す、2 = 作る
     bool seasonMenu = false;           // シーズンのホームの設定カードから「すべての設定」を開いている（見た目をハブに合わせ、閉じるとホームへ戻る）
     float bracketWait = 0.0f;          // 組み合わせ表に移ってすぐは入力を受け付けない（移るときの Enter が残っていて、表が一瞬で消えないように）
     static Tournament tour = { 0 };      // 大会
@@ -1011,6 +1013,40 @@ int main(void)
         snprintf(gOppName, sizeof(gOppName), "%s", OPP_SHORT);   // 相手の名前（テロップ用）
         ApplyHumanTraits();                          // 自分が使う選手の癖（足、回転、ミス、サーブ、身長、利き手）
         // ================= 大会の組み合わせ表 =================
+        if (uiFontStage > 0) {   // シーズンの画面の字を初めて読み込む：先に準備中の画面（前からの字で）を出す
+            if (uiFontStage == 1) {
+                int W = GetScreenWidth(), H = GetScreenHeight();
+                BeginDrawing();
+                ClearBackground((Color){ 10, 17, 28, 255 });
+                const char *t1 = TR("Loading...", "読み込み中…");
+                const char *t2 = TR("Preparing the season screens (first time only)", "シーズンの画面を準備しています（初めの 1 回だけ）");
+                DrawText(t1, W / 2 - MeasureText(t1, 40) / 2, H / 2 - 40, 40, (Color){ 201, 240, 74, 255 });
+                DrawText(t2, W / 2 - MeasureText(t2, 20) / 2, H / 2 + 20, 20, (Color){ 138, 151, 171, 255 });
+                EndDrawing();
+                uiFontStage = 2;
+            } else { UiFontsReady(); uiFontStage = 0; }
+            continue;
+        }
+        if (app == APP_SEASON && seasonNewStage > 0) {   // 新しいシーズン：準備中の画面を出してから作る
+            SfxCrowd(false, 0.0f);
+            if (seasonNewStage == 1) {
+                int W = GetScreenWidth(), H = GetScreenHeight();
+                BeginDrawing();
+                ClearBackground((Color){ 10, 17, 28, 255 });
+                UiSdfTextMode(true);
+                const char *t1 = TR("Preparing the season...", "シーズンを準備しています…");
+                const char *t2 = TR("Simulating last year's 21 events for the ranking", "ランキングのために、去年の 21 大会を計算しています");
+                UiDrawText(t1, W / 2 - UiMeasureText(t1, 40) / 2, H / 2 - 40, 40, (Color){ 201, 240, 74, 255 });
+                UiDrawText(t2, W / 2 - UiMeasureText(t2, 20) / 2, H / 2 + 20, 20, (Color){ 138, 151, 171, 255 });
+                UiSdfTextMode(false);
+                EndDrawing();
+                seasonNewStage = 2;
+            } else {
+                SeasonNew(gWomen, seasonNewLen, ai.level, (int)style);
+                seasonNewStage = 0;
+            }
+            continue;
+        }
         if (app == APP_SEASON) {   // シーズンの予定表
             SfxCrowd(false, 0.0f);
             int act = SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
@@ -1029,6 +1065,7 @@ int main(void)
             if (tour.active && tour.event >= 0 && IsKeyPressed(KEY_ESCAPE) && bracketWait <= 0.0f) {   // シーズン：大会の途中でもホームへ（ニュースなどを見る）。続きはホームの「大会の続きへ」
                 if (TourRevealActive()) TourRevealSkip();
                 SeasonStoreTour(&tour); tour.active = false;
+                if (SeasonLatestMatchHeadline()[0]) SeasonOpenNews();   // 試合のあと：新しい記事が出ているのでニュースを開く
                 app = APP_SEASON;
                 continue;
             }
@@ -1415,6 +1452,7 @@ int main(void)
                 } else if (it == MI_FULLGAME) {
                     OpenFullGamePage();
                 } else if (it == MI_SEASON) {
+                    if (!UiFontsLoaded()) uiFontStage = 1;   // 初めて：シーズンの画面の字を読み込む間（数秒）、準備中の画面を出す
                     seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0; selWant = seasonHasSave ? MI_SEA_CONT : MI_SEA_SLOT;
                 } else if (it == MI_SEA_NEW || it == MI_SEA_CONT) {   // シーズンを始める・続ける
                     bool ok = true;
@@ -1423,7 +1461,7 @@ int main(void)
                         if (ok) { gWomen = gSeason.women; gYouPersona = gSeason.youPersona; youRandom = false; ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style; if (PERSONAS[gYouPersona % PERSONA_COUNT].female != gWomen) gYouPersona = 0; }
                     } else {
                         if (youRandom) { youRandom = false; gYouPersona = 0; }
-                        SeasonNew(gWomen, seasonLen, ai.level, (int)style);
+                        seasonNewStage = 1; seasonNewLen = seasonLen;   // 準備中の画面を 1 回出してから作る（去年の分の計算で数秒止まる）
                     }
                     if (ok) { app = APP_SEASON; tour.active = false; mouseLocked = false; EnableCursor(); }
                 } else if (it == MI_TITLE && app == APP_PAUSE && tour.active && tour.event >= 0 && !seasonQuitArm) {
@@ -1445,7 +1483,7 @@ int main(void)
                     quitAsk = true;   // すぐには終わらず、確認する
                 }
             }
-            if (n == 0 || app == APP_PLAY || app == APP_BRACKET) { continue; }
+            if (n == 0 || app == APP_PLAY || app == APP_BRACKET || uiFontStage == 1) { continue; }   // 字の読み込みの前は、このフレームは描かない（先に準備中の画面）
 
             BeginDrawing();
             // ---- 背景 ----

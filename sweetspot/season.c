@@ -102,11 +102,13 @@ static int PointsFor(int ev, int wins)
 }
 int SeasonWinnerPoints(int ev) { return PointsFor(ev, 9); }
 
+// シーズンの自分の名前：始めたときに選んだ選手（タイトルの「使う選手」がその後変わっても、記事の名前は変わらない）
+static const char *SeasonYouName(void) { int yp = gSeason.youPersona; return yp > 0 && yp < PERSONA_COUNT ? PERSONAS[yp].shortName : (gPlayerName[0] ? gPlayerName : "PLAYER"); }
 const char *SeasonPlayerName(int pi)
 {
     if (pi < 0 || pi >= gSeason.n) return "";
     const SeasonPlayer *p = &gSeason.pl[pi];
-    if (p->persona < 0) return YouName();
+    if (p->persona < 0) return SeasonYouName();
     if (p->persona > 0) return PERSONAS[p->persona].name;
     return TextFormat("%s %s", gSeason.women ? FN_W[p->fn % NFN] : FN_M[p->fn % NFN], gSeason.women ? LN_W[p->ln % NFN] : LN_M[p->ln % NFN]);
 }
@@ -469,6 +471,8 @@ float SeasonCrowdFill(const Tournament *t, int *attendance)
 
 // ---- 因縁の相手 ----
 static int NewsCriticOf(int pi);
+typedef struct NewsItem NewsItem;
+static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap);
 int SeasonRivalWhy(int opp)
 {
     if (opp < 0 || opp >= gSeason.n || gSeason.pl[opp].persona < 0) return RV_NONE;
@@ -529,6 +533,11 @@ void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score)
     gSeason.h2h[opp].lastEv = (signed char)ev; gSeason.h2h[opp].lastRound = (signed char)round; gSeason.h2h[opp].lastWon = won;
     snprintf(gSeason.h2h[opp].lastScore, sizeof(gSeason.h2h[opp].lastScore), "%s", score ? score : "");
     for (char *c = gSeason.h2h[opp].lastScore; *c; c++) if (*c == '\n') *c = ' ';
+    if (round >= 0 && ev >= 0 && ev < SEASON_EVENTS && gSeason.nM[ev] < 8) {   // 本戦の試合：ニュースに 1 試合ずつ出す（予選は出さない）
+        int j = gSeason.nM[ev]++;
+        gSeason.mOpp[ev][j] = (short)opp; gSeason.mRound[ev][j] = (signed char)round; gSeason.mWon[ev][j] = won;
+        memcpy(gSeason.mScore[ev][j], gSeason.h2h[opp].lastScore, sizeof(gSeason.mScore[ev][j])); gSeason.mScore[ev][j][23] = 0;
+    }
 }
 const char *SeasonH2HText(int opp)
 {
@@ -576,6 +585,8 @@ void SeasonSave(void)
         for (size_t i = 0; i < sizeof(Tournament); i++) fprintf(f, "%02x", b[i]);
         fprintf(f, "\n");
     }
+    for (int e = 0; e < SEASON_EVENTS; e++) for (int j = 0; j < gSeason.nM[e] && j < 8; j++)
+        fprintf(f, "mt%d_%d=%d %d %d %s\n", e, j, gSeason.mOpp[e][j], gSeason.mRound[e][j], gSeason.mWon[e][j], gSeason.mScore[e][j][0] ? gSeason.mScore[e][j] : "-");
     for (int e = 0; e < SEASON_EVENTS; e++) if (gSeason.rivalOpp[e] >= 0) fprintf(f, "rv%d=%d %d %d\n", e, gSeason.rivalOpp[e], gSeason.rivalWon[e], gSeason.rivalWhy[e]);
     for (int e = 0; e < SEASON_EVENTS; e++) if (gSeason.cSmash[e] | gSeason.cSwat[e] | gSeason.cBoo[e] | gSeason.cPen[e] | gSeason.cWalk[e] | gSeason.repAfter[e])
         fprintf(f, "cd%d=%d %d %d %d %d %d\n", e, gSeason.cSmash[e], gSeason.cSwat[e], gSeason.cBoo[e], gSeason.cPen[e], gSeason.cWalk[e], gSeason.repAfter[e]);
@@ -610,6 +621,14 @@ bool SeasonLoad(void)
                 unsigned char *b = (unsigned char *)&sTourKeep; h++;
                 for (int i = 0; i < sz; i++) { unsigned v; sscanf(h + 2 * i, "%2x", &v); b[i] = (unsigned char)v; }
                 gSeason.inEvent = true;
+            }
+        }
+        else if (!strncmp(line, "mt", 2) && sscanf(line, "mt%d_%d=", &i, &a) == 2 && i >= 0 && i < SEASON_EVENTS && a >= 0 && a < 8) {
+            int o, r, wn; char sc[32] = { 0 };
+            if (sscanf(strchr(line, '=') + 1, "%d %d %d %31[^\n]", &o, &r, &wn, sc) >= 3) {
+                gSeason.mOpp[i][a] = (short)o; gSeason.mRound[i][a] = (signed char)r; gSeason.mWon[i][a] = wn != 0;
+                snprintf(gSeason.mScore[i][a], sizeof(gSeason.mScore[i][a]), "%s", strcmp(sc, "-") ? sc : "");
+                if (gSeason.nM[i] < a + 1) gSeason.nM[i] = (unsigned char)(a + 1);
             }
         }
         else if (!strncmp(line, "rv", 2) && sscanf(line, "rv%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) { int o, wn, wy; if (sscanf(strchr(line, '=') + 1, "%d %d %d", &o, &wn, &wy) == 3) { gSeason.rivalOpp[i] = (short)o; gSeason.rivalWon[i] = (signed char)wn; gSeason.rivalWhy[i] = (signed char)wy; } }
@@ -1218,8 +1237,8 @@ static void TabSchedule(int ev, int me)
 typedef enum { NK_YOU_TITLE, NK_YOU_RESULT, NK_YOU_INJURY, NK_YOU_RANK, NK_YOU_MILESTONE, NK_CHAMP, NK_UPSET, NK_INJURY,
                NK_SCANDAL, NK_OPINION, NK_COACH, NK_SPONSOR, NK_STREAK, NK_PREVIEW, NK_ABOUTYOU, NK_YOU_QUAL,
                NK_YOU_TITLE_LOW, NK_YOU_TITLE_TOP, NK_YOU_RESULT_LOW, NK_YOU_RESULT_TOP, NK_OPINION_TOP, NK_OPINION_LOW, NK_ABOUTYOU_BAD,
-               NK_YOU_SMASH, NK_YOU_SWAT, NK_YOU_BOO, NK_YOU_WALKOFF, NK_YOU_REPBAD, NK_YOU_REPGOOD, NK_RIVAL_WIN, NK_RIVAL_LOSS, NK_COUNT } NewsKind;
-typedef struct { int kind, tpl, week, ev, a, b, n, m; } NewsItem;
+               NK_YOU_SMASH, NK_YOU_SWAT, NK_YOU_BOO, NK_YOU_WALKOFF, NK_YOU_REPBAD, NK_YOU_REPGOOD, NK_RIVAL_WIN, NK_RIVAL_LOSS, NK_YOU_MWIN, NK_YOU_MLOSS, NK_COUNT } NewsKind;
+struct NewsItem { int kind, tpl, week, ev, a, b, n, m; };
 typedef struct { const char *hEn, *hJa, *bEn, *bJa; } NewsTpl;
 // 置き換え：{A} 主役 {B} 相手 {EV} 大会 {CITY} 街 {COURT} コート {SURF} コート種別 {N} {M} 数 {RA} {RB} 順位 {NEXT} 次の大会 {YOU} 自分
 static const NewsTpl NT_YOU_TITLE[] = {
@@ -1446,6 +1465,26 @@ static const NewsTpl NT_RIVAL_LOSS[] = {
       "誰もが待っていた一戦だった。{WHY}。しかし{B}が主導権を渡さず、再び勝った。\n「このライバル関係はツアーにとっていいこと。今日は自分にとってもね」と{B}は笑った。" },
 };
 
+// 1 試合ごと（本戦）：{MR} そのラウンド {SCORE} スコア {B} 相手
+static const NewsTpl NT_YOU_MWIN[] = {
+    { "{YOU} through at {EV}: {MR} win over {B}", "{YOU}、{EV}の{MR}で{B}に勝利",
+      "{YOU} beat {B} {SCORE} in the {MR} at {EV}.\n\"I stayed with my plan and the important points went my way,\" {YOU} said in {CITY}.\nThe draw keeps going - one more step at a time.",
+      "{EV}の{MR}で、{YOU}が{B}を{SCORE}で破った。\n「作戦どおりにやれた。大事なポイントを取れたのが大きい」と{YOU}は{CITY}で話した。\n次の試合へ、一歩ずつ勝ち上がる。" },
+    { "{YOU} moves on in {CITY}", "{YOU}、{CITY}で勝ち上がる",
+      "Another win for {YOU}: {SCORE} against {B} in the {MR} of {EV}.\nThe {COURT} crowd warmed to the rally game, and {YOU} looked comfortable on the {SURF}.\n\"I feel better with every match here,\" {YOU} said.",
+      "{EV}の{MR}、{YOU}は{B}に{SCORE}で勝利した。\n{COURT}の観客もラリーに沸き、{YOU}は{SURF}のコートで落ち着いて見えた。\n「試合をするたびに感じがよくなっている」と{YOU}。" },
+    { "{B} falls to {YOU} at {EV}", "{B}、{EV}で{YOU}に敗れる",
+      "{B} could not find an answer to {YOU} in the {MR}. Final score: {SCORE}.\n\"{YOU} was better today,\" {B} admitted. \"I have to accept it.\"",
+      "{MR}の{B}は、{YOU}に打つ手を見つけられなかった。スコアは{SCORE}。\n「今日は{YOU}の方が上だった。受け入れるしかない」と{B}は認めた。" },
+};
+static const NewsTpl NT_YOU_MLOSS[] = {
+    { "{YOU} out of {EV} in the {MR}", "{YOU}、{EV}の{MR}で敗退",
+      "{B} ended {YOU}'s week in {CITY}, winning {SCORE} in the {MR}.\n\"Not my day,\" {YOU} said. \"I will reset and go again at the next event.\"",
+      "{CITY}での{YOU}の週は、{MR}で終わった。{B}が{SCORE}で勝利した。\n「今日は自分の日ではなかった。切り替えて次の大会に向かう」と{YOU}は話した。" },
+    { "{B} stops {YOU} at {EV}", "{B}、{EV}で{YOU}を下す",
+      "{B} was too solid for {YOU} in the {MR} of {EV}: {SCORE}.\nThe {COURT} crowd gave {YOU} warm applause on the way out.",
+      "{EV}の{MR}、{B}が{SCORE}で{YOU}を退けた。\n{COURT}を去る{YOU}に、観客はあたたかい拍手を送った。" },
+};
 static const NewsTpl *KindTpl(int k, int *n)
 {
     #define T(a) *n = (int)(sizeof(a) / sizeof(a[0])); return a
@@ -1457,7 +1496,7 @@ static const NewsTpl *KindTpl(int k, int *n)
         case NK_YOU_TITLE_LOW: T(NT_YOU_TITLE_LOW); case NK_YOU_TITLE_TOP: T(NT_YOU_TITLE_TOP); case NK_YOU_RESULT_LOW: T(NT_YOU_RESULT_LOW); case NK_YOU_RESULT_TOP: T(NT_YOU_RESULT_TOP);
         case NK_OPINION_TOP: T(NT_OPINION_TOP); case NK_OPINION_LOW: T(NT_OPINION_LOW); case NK_ABOUTYOU_BAD: T(NT_ABOUTYOU_BAD);
         case NK_YOU_SMASH: T(NT_YOU_SMASH); case NK_YOU_SWAT: T(NT_YOU_SWAT); case NK_YOU_BOO: T(NT_YOU_BOO); case NK_YOU_WALKOFF: T(NT_YOU_WALKOFF);
-        case NK_YOU_REPBAD: T(NT_YOU_REPBAD); case NK_YOU_REPGOOD: T(NT_YOU_REPGOOD); case NK_RIVAL_WIN: T(NT_RIVAL_WIN); case NK_RIVAL_LOSS: T(NT_RIVAL_LOSS);
+        case NK_YOU_REPBAD: T(NT_YOU_REPBAD); case NK_YOU_REPGOOD: T(NT_YOU_REPGOOD); case NK_RIVAL_WIN: T(NT_RIVAL_WIN); case NK_RIVAL_LOSS: T(NT_RIVAL_LOSS); case NK_YOU_MWIN: T(NT_YOU_MWIN); case NK_YOU_MLOSS: T(NT_YOU_MLOSS);
         default: T(NT_ABOUTYOU);
     }
     #undef T
@@ -1471,6 +1510,7 @@ static const char *KindTag(int k)
         case NK_YOU_BOO: return TR("CROWD", "観客");
         case NK_YOU_REPBAD: case NK_YOU_REPGOOD: return TR("REPUTATION", "評判");
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: return TR("RIVALRY", "因縁");
+        case NK_YOU_MWIN: case NK_YOU_MLOSS: return TR("MATCH", "試合");
         case NK_OPINION_TOP: case NK_OPINION_LOW: case NK_ABOUTYOU_BAD: return TR("OPINION", "意見");
         case NK_YOU_INJURY: case NK_INJURY: return TR("INJURY", "けが");
         case NK_CHAMP: return TR("RESULT", "結果");
@@ -1491,6 +1531,8 @@ static Color KindColor(int k)
         case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_WALKOFF: case NK_YOU_BOO: case NK_YOU_REPBAD: return UiHex(0xD9733B);
         case NK_OPINION_TOP: case NK_OPINION_LOW: case NK_ABOUTYOU_BAD: return UiHex(0x9CC0FF);
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: return UiHex(0xE86A9A);
+        case NK_YOU_MWIN: return UiHex(0xC9F04A);
+        case NK_YOU_MLOSS: return UiHex(0x8A97AB);
         case NK_YOU_RESULT: case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_YOU_QUAL: return UiHex(0xC9F04A);
         case NK_YOU_INJURY: case NK_INJURY: return UiHex(0xF0907A);
         case NK_UPSET: case NK_SCANDAL: return UiHex(0xD9733B);
@@ -1501,6 +1543,33 @@ static Color KindColor(int k)
 }
 static unsigned NRand(unsigned *s) { *s = *s * 1103515245u + 12345u; return (*s >> 16) & 0x7fff; }
 static int TitlesUpTo(int pi, int w) { int c = 0; for (int e = 0; e <= w && e < SEASON_EVENTS; e++) if (gSeason.champ[e] == pi) c++; return c; }
+// 本戦の 1 試合ごとの記事（新しい試合から）。done：大会が終わった週（最後の試合は結果の記事があるので出さない）
+static int MatchItems(int w, NewsItem *out, int max, bool done)
+{
+    int n = 0, me = SeasonYou(), cnt = gSeason.nM[w] < 8 ? gSeason.nM[w] : 8;
+    unsigned s = (gSeason.seed ? gSeason.seed : 12345u) ^ (unsigned)(w * 104729 + 4242);
+    if (done && cnt > 0) cnt--;
+    for (int j = cnt - 1; j >= 0 && n < max; j--) {
+        int o = gSeason.mOpp[w][j];
+        if (o < 0 || o >= gSeason.n) continue;
+        if (done && gSeason.rivalOpp[w] == o) continue;   // 因縁の試合は別の記事がある
+        int k = gSeason.mWon[w][j] ? NK_YOU_MWIN : NK_YOU_MLOSS, nt; KindTpl(k, &nt);
+        s = s * 1103515245u + 12345u + (unsigned)j;
+        out[n++] = (NewsItem){ k, (int)((s >> 16) % nt), w, w, me, o, gSeason.mRound[w][j], j };
+    }
+    return n;
+}
+// 試合のあとに出す見出し（組み合わせ表に出す）。なければ ""
+const char *SeasonLatestMatchHeadline(void)
+{
+    static char head[256];
+    int w = gSeason.week;
+    if (w < 0 || w >= SEASON_EVENTS || gSeason.nM[w] == 0) return "";
+    NewsItem it; if (MatchItems(w, &it, 1, false) != 1) return "";
+    int nt; const NewsTpl *tp = KindTpl(it.kind, &nt);
+    NewsFill(&it, gLang == LANG_JA ? tp[it.tpl % nt].hJa : tp[it.tpl % nt].hEn, head, sizeof(head));
+    return head;
+}
 // 週 w のニュース（新しい順に並べる前の 1 週分）。out に足して、足した数を返す
 static int WeekItems(int w, NewsItem *out, int max)
 {
@@ -1555,6 +1624,7 @@ static int WeekItems(int w, NewsItem *out, int max)
     if (NRand(&s) % 100 < 12) { int k = (int)(NRand(&s) % 30); if (ord[k] != me) PUSH(NK_SPONSOR, ord[k], -1, 0, 0); }
     if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me && TitlesUpTo(gSeason.champ[w], w) >= 3 && NRand(&s) % 100 < 70) PUSH(NK_STREAK, gSeason.champ[w], -1, TitlesUpTo(gSeason.champ[w], w), 0);
     #undef PUSH
+    if (n < max) n += MatchItems(w, out + n, max - n, true);
     return n;
 }
 // 一覧（新しい順）：いちばん上に次の大会の展望
@@ -1562,11 +1632,26 @@ static int BuildNews(int ev, NewsItem *out, int max)
 {
     int n = 0;
     int last = ev < SEASON_EVENTS ? ev : SEASON_EVENTS;
-    if (!gSeason.finished && ev < SEASON_EVENTS && n < max) {
+    if (!gSeason.finished && ev < SEASON_EVENTS && gSeason.nM[ev] > 0) n += MatchItems(ev, out + n, max - n, false);   // 今の大会：ここまでの試合（いちばん新しい記事）
+    if (!gSeason.finished && ev < SEASON_EVENTS && n < max) {   // 展望：優勝候補の 2 人
         int ord[SEASON_POOL]; RankOrder(ord);
-        int a = ord[0] == SeasonYou() ? ord[1] : ord[0], b = (ord[1] == SeasonYou() || ord[1] == a) ? ord[2] : ord[1];
-        if (EV[ev].tier == 2) { a = ord[2] == SeasonYou() ? ord[3] : ord[2]; b = ord[4]; }   // 500 は上位があまり出ない
-        out[n++] = (NewsItem){ NK_PREVIEW, (int)(((gSeason.seed ? gSeason.seed : 12345u) + ev) % 1), ev, ev, a, b, 0, 0 };
+        int me = SeasonYou(), a = -1, b = -1;
+        if (gSeason.inEvent && sTourKeep.event == ev) {   // 大会の途中：組み合わせに入っていて、まだ負けていない選手から
+            const Tournament *t = &sTourKeep;
+            int need = t->rr ? 0 : t->playerOut ? t->rounds - 1 : t->round, cnt = t->rr ? t->nEnt : t->size;
+            for (int k = 0; k < gSeason.n && b < 0; k++) {
+                int pi = ord[k]; if (pi == me) continue;
+                for (int i = 0; i < cnt; i++) if (t->pool[i] == pi && TourEntrantWins(t, i) >= need) { if (a < 0) a = pi; else b = pi; break; }
+            }
+        } else {   // 出場する前：けがで休む選手は外す。500 は上位があまり出ない
+            int skipTop = EV[ev].tier == 2 ? 2 : 0;
+            for (int k = 0; k < gSeason.n && b < 0; k++) {
+                int pi = ord[k]; if (pi == me || gSeason.pl[pi].injUntil >= ev) continue;
+                if (skipTop > 0) { skipTop--; continue; }
+                if (a < 0) a = pi; else b = pi;
+            }
+        }
+        if (a >= 0 && b >= 0) out[n++] = (NewsItem){ NK_PREVIEW, (int)(((gSeason.seed ? gSeason.seed : 12345u) + ev) % 1), ev, ev, a, b, 0, 0 };
     }
     for (int w = last - 1; w >= 0 && n < max; w--) n += WeekItems(w, out + n, max - n);
     return n;
@@ -1596,7 +1681,7 @@ static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
                 int ev = it->ev >= 0 && it->ev < SEASON_EVENTS ? it->ev : 0;
                 if (!strcmp(key, "A")) v = it->a >= 0 ? SeasonPlayerName(it->a) : "";
                 else if (!strcmp(key, "B")) v = it->b >= 0 ? SeasonPlayerName(it->b) : "";
-                else if (!strcmp(key, "YOU")) v = YouName();
+                else if (!strcmp(key, "YOU")) v = SeasonYouName();
                 else if (!strcmp(key, "EV")) v = EV[ev].name;
                 else if (!strcmp(key, "CITY")) {
                     if (gLang == LANG_JA) { const char *pj = EV[ev].placeJa, *cut = strstr(pj, "（"); int l = cut ? (int)(cut - pj) : (int)strlen(pj); if (l > 90) l = 90; memcpy(tmp, pj, l); tmp[l] = 0; }
@@ -1618,6 +1703,13 @@ static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
                     char sub[200]; NewsItem cp = *it; NewsFill(&cp, v, sub, sizeof(sub)); snprintf(tmp, sizeof(tmp), "%s", sub); v = tmp;
                 }
                 else if (!strcmp(key, "PEN")) { if (it->m > 0) snprintf(tmp, sizeof(tmp), TR(" and %d point penalt%s", "と%d回のポイントペナルティー"), it->m, it->m > 1 ? "ies" : "y"); else snprintf(tmp, sizeof(tmp), "%s", TR("", "が出た")); v = tmp; }
+                else if (!strcmp(key, "MR")) {   // 1 試合の記事：そのラウンド
+                    if (it->n >= 50) snprintf(tmp, sizeof(tmp), "%s", TR("round robin", "ラウンドロビン"));
+                    else { Tournament tt = { 0 }; tt.event = ev; tt.size = EV[ev].size; tt.rounds = EV[ev].tier == 3 ? 2 : tt.size == 32 ? 5 : tt.size == 16 ? 4 : 3;
+                        const char *t = TourRoundNameT(&tt, it->n); int q = 0; for (; *t && q < 60; t++) if (!(gLang == LANG_JA && *t == ' ')) tmp[q++] = *t; tmp[q] = 0; }
+                    v = tmp;
+                }
+                else if (!strcmp(key, "SCORE")) { v = it->week >= 0 && it->week < SEASON_EVENTS && it->m >= 0 && it->m < 8 ? gSeason.mScore[it->week][it->m] : ""; }
                 else if (!strcmp(key, "ROUND")) { const char *rt = ResText(ev); const char *rn = rt; static char rb[48]; snprintf(rb, sizeof(rb), "%s", RoundShort(ev)); v = rb; (void)rn; }
                 int vl = (int)strlen(v); if (k + vl >= cap - 1) vl = cap - 1 - k;
                 memcpy(out + k, v, vl); k += vl;
@@ -1667,13 +1759,14 @@ static int PhotoKind(const NewsItem *it)
     switch (it->kind) {
         case NK_OPINION: case NK_ABOUTYOU: case NK_SCANDAL: case NK_COACH: case NK_SPONSOR: case NK_YOU_QUAL:
         case NK_OPINION_TOP: case NK_OPINION_LOW: case NK_ABOUTYOU_BAD: case NK_YOU_REPBAD: case NK_YOU_REPGOOD: case NK_YOU_WALKOFF: return PH_PRESS;
-        case NK_RIVAL_WIN: case NK_RIVAL_LOSS: return PH_COURT;
+        case NK_RIVAL_WIN: case NK_RIVAL_LOSS: case NK_YOU_MLOSS: return PH_COURT;
+        case NK_YOU_MWIN: return PH_PLAYER;
         case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_BOO: case NK_YOU_TITLE_LOW: case NK_YOU_TITLE_TOP: case NK_YOU_RESULT_LOW: case NK_YOU_RESULT_TOP: return PH_PLAYER;
         case NK_YOU_TITLE: case NK_STREAK: case NK_INJURY: case NK_YOU_INJURY: case NK_CHAMP: case NK_YOU_RESULT: return PH_PLAYER;
         default: return PH_COURT;
     }
 }
-static unsigned PhotoKey(const NewsItem *it) { return (unsigned)(it->kind * 1000003 + it->week * 7919 + (it->a + 2) * 101 + it->tpl) ^ (gLang == LANG_JA ? 0x55u : 0u); }
+static unsigned PhotoKey(const NewsItem *it) { return ((unsigned)(it->kind * 1000003 + it->week * 7919 + (it->a + 2) * 101 + (it->b + 2) * 31 + it->m * 13 + it->tpl) ^ (gLang == LANG_JA ? 0x55u : 0u)) + gSeason.seed * 2654435761u; }   // セーブの種も入れる（前のシーズンの写真を使わない）
 // 選手の見た目を入れる（架空の選手は名前の種、自分は自分の見た目）。シャツの色を返す
 static Color PhotoLook(SwingAnim *a, int pi)
 {
@@ -1798,7 +1891,7 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max)
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: cats[nc++] = CM_RIVAL; cats[nc++] = CM_RIVAL; cats[nc++] = bad ? CM_YOUBAD : it->kind == NK_RIVAL_WIN ? CM_YOUGOOD : CM_YOULOSS; break;
         case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_BOO: case NK_YOU_WALKOFF: case NK_YOU_REPBAD: case NK_ABOUTYOU_BAD:
             cats[nc++] = CM_YOUBAD; cats[nc++] = CM_YOUBAD; cats[nc++] = CM_YOUDEFEND; cats[nc++] = CM_YOUBAD; break;
-        case NK_YOU_RESULT_TOP: case NK_YOU_QUAL: case NK_YOU_RESULT:
+        case NK_YOU_RESULT_TOP: case NK_YOU_QUAL: case NK_YOU_RESULT: case NK_YOU_MLOSS:
             cats[nc++] = CM_YOULOSS; cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; cats[nc++] = CM_YOULOSS; break;
         default:   // あなたの優勝・上昇・人気・あなたへの評価
             cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; cats[nc++] = CM_YOUGOOD; cats[nc++] = bad ? CM_YOUDEFEND : CM_YOUGOOD; break;
@@ -1822,7 +1915,8 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max)
 }
 
 static int sNewsSel = 0;
-void SeasonNewsSelect(int i) { sNewsSel = i; }   // 確かめる用
+void SeasonNewsSelect(int i) { sNewsSel = i; }
+   // 確かめる用
 static void TabNews(int ev)
 {
     static NewsItem items[160]; static int scroll = 0, lastEv = -1;
@@ -2194,6 +2288,7 @@ static void TabCondition(void)
 // 戻り値 1 = 出る、2 = 休む、3 = タイトルへ、4 = シーズンを終える（終わった後）、5 = すべての設定
 static int sTab = 0, sSub[4];   // タブ：0 ホーム 1 カレンダー 2 ランキング 3 選手。サブ：カレンダー 0 予定表 1 ニュース、選手 0 戦績 1 体調
 void SeasonSetTab(int t) { sTab = ((t % 4) + 4) % 4; }
+void SeasonOpenNews(void) { sTab = 1; sSub[1] = 1; sNewsSel = 0; }   // ニュースのタブを開く（試合のあと、組み合わせ表から Esc で）
 void SeasonSetSub(int t, int sub) { if (t == 1) sSub[t] = sub ? 1 : 0; if (t == 3) sSub[t] = ((sub % 3) + 3) % 3; }   // カレンダー・選手の中のページ
 int SeasonScreen(int W, int H, float time)
 {
@@ -2242,10 +2337,17 @@ int SeasonScreen(int W, int H, float time)
         else TabH2H();
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) tab = 0;   // ほかのタブで Enter：ホームへ
         const char *K[2] = { "ENTER", "Q / E" }, *Lb[2] = { TR("Home", "ホーム"), TR("Switch", "切り替え") };
-        HubFooter(K, Lb, tab == 2 ? 1 : 2, "ESC", TR("Save and quit to title", "保存してタイトルへ"));
+        HubFooter(K, Lb, tab == 2 ? 1 : 2, "ESC", TR("Home", "ホームへ"));
     }
     sTab = tab;
-    if (IsKeyPressed(KEY_ESCAPE)) act = gSeason.finished ? 0 : 3;
+    {   // Esc：ほかのタブならホームへ。ホームなら保存してタイトルへ。
+        //   ホームに来たばかり（組み合わせ表・設定から Esc で戻った）のフレームは、同じ Esc が残っていることがあるので見ない
+        static double lastShown = -10.0, arrived = -10.0;
+        double now = GetTime();
+        if (now - lastShown > 0.2) arrived = now;
+        lastShown = now;
+        if (IsKeyPressed(KEY_ESCAPE) && now - arrived > 0.3) { if (sTab != 0) sTab = 0; else act = gSeason.finished ? 0 : 3; }
+    }
     (void)time;
     EndDrawing();
     return act;

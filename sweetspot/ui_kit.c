@@ -80,6 +80,7 @@ static bool LoadSdfFont(int id)
     return f.texture.id != 0;
 }
 
+bool UiFontsLoaded(void) { return gFontState != 0; }   // もう読み込んだか（読み込みには数秒かかるので、まだなら準備中の画面を出す）
 bool UiFontsReady(void)
 {
     if (gFontState == 0) {
