@@ -932,6 +932,10 @@ typedef struct {
     short injNews[SEASON_EVENTS];     // その週にけがで欠場した上位の選手（ニュース用。-1 = なし）
     bool  injLive;                    // ほかの選手のけがを数えるか（去年の分を作る間は数えない）
     unsigned seed;                    // ニュースの種（同じ週はいつ見ても同じ記事）
+    // コートでの態度（大会ごと）と評判（-100〜100。悪い行いで下がり、勝ちと何もない週で少し戻る）
+    unsigned char cSmash[SEASON_EVENTS], cSwat[SEASON_EVENTS], cBoo[SEASON_EVENTS], cPen[SEASON_EVENTS], cWalk[SEASON_EVENTS];
+    int  rep;
+    short repAfter[SEASON_EVENTS];    // その週のあとの評判（ニュース用）
     short rankStart;
     int  wins, losses, surfW[3], surfL[3];
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
@@ -964,6 +968,9 @@ void SeasonAfterMatch(bool won, int pointsPlayed, int ev);
 float SeasonFatigueK(void);
 bool SeasonInjuryRoll(void);
 void SeasonInjured(void);
+enum { CD_SMASH, CD_SWAT, CD_BOO, CD_PENALTY, CD_WALKOFF };
+void SeasonConduct(int what);          // シーズンの試合の中の行い（ラケット破壊・球を観客席へ・ブーイング・ペナルティ・途中で棄権）
+const char *SeasonRepName(int rep);
 int  SeasonScreen(int W, int H, float time);
 void SeasonSetTab(int t);
 #define SEASON_SLOTS 3

@@ -1422,6 +1422,7 @@ int main(void)
                     if (tour.active && tour.event >= 0) {   // シーズンの大会の途中：この試合は負け（棄権）にして、大会を終える
                         int opp = TourOpponentPool(&tour);
                         if (opp >= 0) SeasonRecordH2H(opp, false, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, TR("retired", "棄権"));
+                        if (!tour.retired) SeasonConduct(CD_WALKOFF);   // けがでもないのに試合の途中でやめた：記事になり、評判が大きく下がる
                         if (tour.qualOpp >= 0 || !tour.playerOut) TourRecordPlayerMatch(&tour, false, &score);
                         SeasonFinishEvent(&tour);
                     }
@@ -3469,6 +3470,7 @@ int main(void)
                     snprintf(toast, sizeof(toast), "%s", TL("The crowd is behind you!", "観客が味方についた！")); toastT = 2.0f;
                 } else {                                  // 取られた後・やりすぎ：ブーイング
                     SfxBoo(0.45f, 0.3f);
+                    if (tour.active && tour.event >= 0) SeasonConduct(CD_BOO);   // シーズン：評判が少し下がる
                     snprintf(toast, sizeof(toast), "%s", lastPtWinner == 0 ? TL("Too much. The crowd boos.", "やりすぎ。観客がブーイング") : TL("You just lost the point... the crowd boos.", "取られた後に…観客がブーイング")); toastT = 2.0f;
                 }
             }
@@ -3485,6 +3487,7 @@ int main(void)
                 snprintf(toast, sizeof(toast), "%s", TL("Stays calm. Never smashes a racket.", "感情をコントロールしている。ラケットは壊さない")); toastT = 2.2f;
             } else if (ActPressed(ACT_SWAT) && !score.over && P.anim.smashT <= 0.0f && P.anim.celebT <= 0.0f && !botControls) {
                 youSmashes++;
+                if (tour.active && tour.event >= 0) { SeasonConduct(CD_SWAT); if (youSmashes >= SMASH_PENALTY_FROM) SeasonConduct(CD_PENALTY); }   // シーズン：記事と評判
                 P.anim.celebKind = CELEB_SWAT; P.anim.celebDur = CelebDuration(CELEB_SWAT); P.anim.celebT = P.anim.celebDur;
                 P.anim.swingT = -1.0f; P.anim.windup = 0.0f;
                 youSwatPrevE = 0.0f; swatCatchT = 2.4f;
@@ -3511,6 +3514,7 @@ int main(void)
             //      1・2 回目は警告だけ、SMASH_PENALTY_FROM 回目からポイントペナルティ ----
             if (ActPressed(ACT_SMASH) && gYouPersona != PERSONA_NADAR && !score.over && P.anim.smashT <= 0.0f && !botControls) {
                 youSmashes++;
+                if (tour.active && tour.event >= 0) { SeasonConduct(CD_SMASH); if (youSmashes >= SMASH_PENALTY_FROM) SeasonConduct(CD_PENALTY); }   // シーズン：記事と評判
                 P.anim.smashT = SMASH_TIME; P.anim.swingT = -1.0f; P.anim.windup = 0.0f; P.anim.celebT = 0.0f;
                 youSmashPrevE = 0.0f;
                 phaseTimer = fmaxf(phaseTimer, SMASH_TIME + 1.2f);
