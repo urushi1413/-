@@ -837,6 +837,9 @@ typedef struct {
     int  pool[TOUR_SIZE];    // シーズン：出場者の選手表の番号（-1 = 自分）
     int  qualOpp;            // シーズン：予選の相手（選手表の番号。-1 = 予選なし・済み）
     bool retired;            // 自分がけがで棄権した
+    unsigned char qmark[TOUR_SIZE];   // 予選上がり（Q）
+    short qualList[3];       // シーズン：予選の相手（1 回戦・決勝）
+    int  nQual, qualIdx;     // 予選の試合数・今の予選の試合
 } Tournament;
 extern bool gAllWhite;       // ウィンブルドン：みんな白い服
 Color PersonaShirt(int persona);   // シャツの色（ウィンブルドンは白）
@@ -894,7 +897,7 @@ void TourStartDraw(Tournament *t, bool women, int size, int surface, int setsToW
 void TourSimRest(Tournament *t);                       // 自分がいない残りの試合をすべて決める
 // ---- シーズン（season.c）：1 年・21 大会。ランキング・予選・疲れ・けが ----
 #define SEASON_EVENTS 21
-#define SEASON_POOL   48     // ツアーの選手の数（自分・選手たち・架空の選手）
+#define SEASON_POOL   100    // ツアーの選手の数（自分・選手たち・架空の選手）。ランキングは 100 位まで
 enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_WON = 20, SR_ROUND0 = 0 };
 typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; } SeasonPlayer;
 typedef struct {
@@ -917,6 +920,7 @@ typedef struct {
     int  wins, losses, surfW[3], surfL[3];
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
     int  injuries;
+    struct { short w, l; signed char lastEv, lastRound; bool lastWon; char lastScore[24]; } h2h[SEASON_POOL];   // 対戦成績（自分から見た）
 } Season;
 extern Season gSeason;
 extern float gFatigueK;      // 今の試合の疲れの効き（0〜1）
@@ -946,6 +950,12 @@ bool SeasonInjuryRoll(void);
 void SeasonInjured(void);
 int  SeasonScreen(int W, int H, float time);
 void SeasonSetTab(int t);
+#define SEASON_SLOTS 3
+void SeasonSetSlot(int slot);
+int  SeasonGetSlot(void);
+int  SeasonSlotInfo(int slot, char *info, int n);
+void SeasonLeave(void);
+extern bool gSeasonOwnsCustom;
 bool SeasonCourtColors(int ev, Color *in, Color *out);   // 大会ごとのハードコートの色（なければ false）
 const char *SeasonEventCity(int ev);                     // 街の名前（コートに描く）
 extern int gCourtEvent;
@@ -958,6 +968,10 @@ int  SeasonRank(int pi);
 int  SeasonYou(void);
 int  SeasonTotal(int pi);
 float TourPersonaStrength(int p, int surf);
+int  TourOpponentPool(const Tournament *t);              // 今の相手の選手表の番号（-1 = なし）
+void TourScoreText(const Score *s, int a, char *out, int n);
+void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score);
+const char *SeasonH2HText(int opp);                       // 「対戦成績 2 勝 1 敗」（初対戦なら空）
 
 typedef enum { MODE_MATCH, MODE_RALLY, MODE_RETURN, MODE_SERVE, MODE_COUNT } PracticeMode;
 

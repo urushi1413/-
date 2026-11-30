@@ -1012,8 +1012,8 @@ int main(void)
                 gWomen = gSeason.women;
                 if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
             } else if (act == 2) SeasonSkip();
-            else if (act == 3) { app = APP_TITLE; menuSel = 0; }
-            else if (act == 4) { SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 4) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
             else if (act == 5) { seasonMenu = true; app = APP_PAUSE; menuPageReq = 2; menuSel = 0; menuFrames = 0; }   // すべての設定
             continue;
         }
@@ -1063,14 +1063,16 @@ int main(void)
         if (app != APP_PLAY) {
             SfxCrowd(false, 0.0f);   // メニューの間は観客の音を止める
             enum { MI_PLAY, MI_TOURNAMENT, MI_MODE, MI_SETS, MI_TOUR, MI_PLAYER, MI_OPP, MI_AI, MI_STYLE, MI_COURT, MI_ASSIST, MI_FEED, MI_SENS, MI_AIM, MI_SOUND, MI_CAMERA, MI_HUD, MI_GUIDES, MI_LANG, MI_RESTART, MI_TITLE, MI_QUIT,
-                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
+                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_SEA_SLOT, MI_SEA_PLAYER, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
             static int keyCap = -1;   // キー設定：押されたキーを待っている操作（-1 = 待っていない）
             static bool quitAsk = false;   // 「ゲームを終了しますか？」を聞いている（タイトルに戻るつもりで押す人が多いので確認する）
             static char keyMsg[96] = ""; static float keyMsgT = 0.0f;
             static bool nameEdit = false;   // 名前を入力している
             // ページ：0 = タイトル / 一時停止、1 = 選手と試合、2 = 設定、3 = グランドスラムの準備（大会・選手・強さ・試合の長さを決めて始める）、4 = クレジット、5 = キー設定、7 = ルール（6 は改善レビューの「提案のページ」用に空けておく）
             static int menuPage = 0; static AppState lastMenuApp = APP_PLAY;
-            static bool seasonHasSave = false, seasonEditBack = false; static int seasonLen = 0;   // シーズン：保存があるか・試合の長さ
+            static bool seasonHasSave = false, seasonEditBack = false; static int seasonLen = 0;
+            static bool seasonQuitArm = false;   // シーズンの試合の途中で「タイトルへ」：1 回目は確認
+            if (app != APP_PAUSE) seasonQuitArm = false;   // シーズン：保存があるか・試合の長さ
             static int selWant = -1;   // 次に項目を並べたとき、この項目を選ぶ（-1 = そのまま）
             if (app != lastMenuApp) { menuPage = 0; lastMenuApp = app; keyCap = -1; }
             if (menuPageReq >= 0) { menuPage = menuPageReq; menuPageReq = -1; menuSel = 0; }
@@ -1096,8 +1098,10 @@ int main(void)
                 items[n++] = MI_SUG_YES; items[n++] = MI_SUG_NO;
                 if (suggestKind != 3) items[n++] = MI_SUG_STATS;   // 試合の後の提案：スタッツを見てから決められる
             } else if (menuPage == 9) {   // シーズン：続きから・新しく・試合の長さ
-                if (seasonHasSave) items[n++] = MI_SEA_CONT;   // 続きから（設定は保存したときのまま）
-                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; items[n++] = MI_AI; items[n++] = MI_STYLE; items[n++] = MI_SEA_LEN;   // 新しく始める：先に設定を決める
+                items[n++] = MI_SEA_SLOT;   // セーブ 1〜3
+                if (seasonHasSave) { items[n++] = MI_SEA_CONT; items[n++] = MI_SEA_PLAYER; }   // 続きから・このセーブの自分の選手
+                items[n++] = MI_TOUR; items[n++] = MI_PLAYER; if (gYouPersona == 0 && !youRandom) items[n++] = MI_CP_EDIT;   // 新しく始める：先に設定を決める
+                items[n++] = MI_AI; items[n++] = MI_STYLE; items[n++] = MI_SEA_LEN;
                 items[n++] = MI_SEA_NEW; items[n++] = MI_BACK;
             } else if (menuPage == 7) {   // ルール
                 items[n++] = MI_RULE_NET; items[n++] = MI_RULE_BODY; items[n++] = MI_BACK;
@@ -1220,7 +1224,8 @@ int main(void)
                 for (int q = 0; q < n; q++) if (items[q] == MI_SUG_NO) menuSel = q;
                 activate = true; change = 0;
             } else if (escMenu && !nameEditing && menuPage == 8) {   // 自分の選手から選手と試合へ戻る
-                menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; n = 0; activate = false; change = 0;
+                if (seasonEditBack) SeasonLeave();
+                menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_SLOT : MI_CP_EDIT; seasonEditBack = false; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && menuPage == 9) {   // シーズンからタイトルへ
                 menuPage = 0; selWant = MI_SEASON; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && !keyWaiting && seasonMenu && menuPage == 2) {   // シーズンの「すべての設定」：ホームへ戻る
@@ -1237,7 +1242,7 @@ int main(void)
             }
             if (nameEditing) { change = 0; activate = false; }
             int it = n > 0 ? items[menuSel] : MI_BACK;
-            bool action = it == MI_PLAY || it == MI_FULLGAME || it == MI_CP_EDIT || (it == MI_TOURNAMENT && menuPage == 0) || it == MI_SLAM_GO || it == MI_CREDITS || it == MI_RESTART || it == MI_TITLE || it == MI_QUIT || it == MI_PG_MATCH || it == MI_PG_SETTINGS || it == MI_BACK || it == MI_NAME || it == MI_KEYS || it == MI_KEYRESET || it == MI_TUTORIAL || it == MI_START || it == MI_PG_RULES || it == MI_SEASON || it == MI_SEA_CONT || it == MI_SEA_NEW || it == MI_SUG_YES || it == MI_SUG_NO || it == MI_SUG_STATS || it >= MI_KEY0;
+            bool action = it == MI_PLAY || it == MI_FULLGAME || it == MI_CP_EDIT || (it == MI_TOURNAMENT && menuPage == 0) || it == MI_SLAM_GO || it == MI_CREDITS || it == MI_RESTART || it == MI_TITLE || it == MI_QUIT || it == MI_PG_MATCH || it == MI_PG_SETTINGS || it == MI_BACK || it == MI_NAME || it == MI_KEYS || it == MI_KEYRESET || it == MI_TUTORIAL || it == MI_START || it == MI_PG_RULES || it == MI_SEASON || it == MI_SEA_CONT || it == MI_SEA_NEW || it == MI_SEA_PLAYER || it == MI_SUG_YES || it == MI_SUG_NO || it == MI_SUG_STATS || it >= MI_KEY0;
             if (activate && !action) { change = +1; activate = false; }
             if (change != 0 && n > 0 && it >= MI_CP_LV0 && it <= MI_CP_LV5) {   // 能力：1〜10。点数の合計は CpPointsMax() まで（足りなければ上げられない）
                 int a = it - MI_CP_LV0, v = gCustom.lv[a] + change;
@@ -1276,6 +1281,7 @@ int main(void)
                     case MI_CP_TYPE:  gCustom.type = (gCustom.type + CP_TYPE_COUNT + change) % CP_TYPE_COUNT; CustomRebuild(); CustomSave(); break;
                     case MI_LOOK:   gLook = (gLook + 3 + change) % 3; break;
                     case MI_SEA_LEN: seasonLen = (seasonLen + 3 + change) % 3; break;
+                    case MI_SEA_SLOT: SeasonSetSlot((SeasonGetSlot() - 1 + SEASON_SLOTS + change) % SEASON_SLOTS + 1); seasonHasSave = SeasonSaveExists(); break;
                     case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
                         int k = it - MI_CP_LOOK0, cnt = CustomLookCount(k);
                         gCustom.look[k] = (gCustom.look[k] + cnt + change) % cnt; CustomSave();
@@ -1377,7 +1383,7 @@ int main(void)
                     suggestKind = 0;
                 }
                 else if (it == MI_BACK && menuPage == 7) { menuPage = 2; selWant = MI_PG_RULES; }
-                else if (it == MI_BACK && menuPage == 8) { menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_NEW : MI_CP_EDIT; }
+                else if (it == MI_BACK && menuPage == 8) { if (seasonEditBack) SeasonLeave(); menuPage = seasonEditBack ? 9 : 1; selWant = seasonEditBack ? MI_SEA_SLOT : MI_CP_EDIT; seasonEditBack = false; }
                 else if (it == MI_BACK && menuPage == 9) { menuPage = 0; selWant = MI_SEASON; }
                 else if (it == MI_PG_MATCH) { menuPage = 1; menuSel = 0; }
                 else if (it == MI_PG_SETTINGS) { menuPage = 2; menuSel = 0; }
@@ -1386,12 +1392,15 @@ int main(void)
                     int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;
                     int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
+                } else if (it == MI_SEA_PLAYER) {   // このセーブの自分の選手（シーズンで増えた点数を割り振る）
+                    if (SeasonLoad()) { seasonEditBack = true; menuPage = 8; menuSel = 0; }
                 } else if (it == MI_CP_EDIT) {   // 自分の選手を作る
+                    seasonEditBack = menuPage == 9;
                     menuPage = 8; menuSel = 0;
                 } else if (it == MI_FULLGAME) {
                     OpenFullGamePage();
                 } else if (it == MI_SEASON) {
-                    seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0; selWant = seasonHasSave ? MI_SEA_CONT : MI_AI;   // 新しく始めるときは、強さから決めてもらう
+                    seasonHasSave = SeasonSaveExists(); menuPage = 9; menuSel = 0; selWant = seasonHasSave ? MI_SEA_CONT : MI_SEA_SLOT;
                 } else if (it == MI_SEA_NEW || it == MI_SEA_CONT) {   // シーズンを始める・続ける
                     bool ok = true;
                     if (it == MI_SEA_CONT) {
@@ -1402,11 +1411,17 @@ int main(void)
                         SeasonNew(gWomen, seasonLen, ai.level, (int)style);
                     }
                     if (ok) { app = APP_SEASON; tour.active = false; mouseLocked = false; EnableCursor(); }
+                } else if (it == MI_TITLE && app == APP_PAUSE && tour.active && tour.event >= 0 && !seasonQuitArm) {
+                    seasonQuitArm = true;   // シーズンの試合の途中：もう一度押したら棄権（いきなり負けにしない）
                 } else if (it == MI_TITLE) {
+                    seasonQuitArm = false;
                     if (tour.active && tour.event >= 0) {   // シーズンの大会の途中：この試合は負け（棄権）にして、大会を終える
+                        int opp = TourOpponentPool(&tour);
+                        if (opp >= 0) SeasonRecordH2H(opp, false, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.round, TR("retired", "棄権"));
                         if (tour.qualOpp >= 0 || !tour.playerOut) TourRecordPlayerMatch(&tour, false, &score);
                         SeasonFinishEvent(&tour);
                     }
+                    SeasonLeave();
                     tour.active = false;   // 大会の途中なら、やめる
                     tut = -1;              // 練習の途中なら、やめる
                     app = APP_TITLE; menuSel = 0;
@@ -1614,7 +1629,10 @@ int main(void)
                         static const char *EN[CPL_COUNT] = { "Skin", "Hair color", "Shirt", "Shorts", "Shoes" }, *JA[CPL_COUNT] = { "肌", "髪の色", "シャツ", "ショーツ", "靴" };
                         int k = items[i] - MI_CP_LOOK0; label = gLang == LANG_JA ? JA[k] : EN[k]; value = CustomLookName(k); } break;
                     case MI_SEASON:   label = TR("SEASON", "シーズン"); value = TR("21 events, ranking, 1 year", "21 大会・ランキング・1 年"); break;
-                    case MI_SEA_CONT: label = TR("CONTINUE SEASON", "シーズンを続ける"); value = TR("saved", "保存したところから"); break;
+                    case MI_SEA_CONT: label = TR("CONTINUE THIS SAVE", "このセーブを続ける"); value = ""; break;
+                    case MI_SEA_PLAYER: label = TR("Your player (this save)", "自分の選手（このセーブ）"); value = TR("spend season points", "シーズンで増えた点数を割り振る"); break;
+                    case MI_SEA_SLOT: { static char inf[96]; int has = SeasonSlotInfo(SeasonGetSlot(), inf, sizeof(inf));
+                                        label = TextFormat(TR("SAVE %d", "セーブ %d"), SeasonGetSlot()); value = has ? inf : (inf[0] ? inf : TR("EMPTY", "空き")); } break;
                     case MI_SEA_NEW:  label = TR("START NEW SEASON with these settings", "この設定で新しいシーズンを始める"); value = seasonHasSave ? TR("(replaces saved)", "（保存は消える）") : ""; break;
                     case MI_SEA_LEN:  label = TR("Match length", "試合の長さ"); value = seasonLen == 0 ? TR("REAL (Slams best of 5 for men)", "現実（男子のグランドスラムは 5 セット）") : seasonLen == 1 ? TR("1 SET", "1 セット") : TR("TIEBREAK", "タイブレーク"); break;
                     case MI_PG_RULES:  label = TR("Rules", "ルール"); value = TR("NET TOUCH, BODY SHOT", "ネットタッチ・ボディショット"); break;
@@ -1626,7 +1644,8 @@ int main(void)
                     case MI_LOOK:    label = TR("Look", "見た目"); value = gLook == 2 ? TR("PIXEL", "ドット風") : gLook ? TR("TOON (outlines)", "アニメ調（輪郭線）") : TR("STANDARD", "ふつう"); break;
                     case MI_KEYRESET: label = TR("Reset to defaults", "はじめの割り当てに戻す"); break;
                     case MI_RESTART: label = TR("RESTART", "やり直す"); break;
-                    case MI_TITLE:   label = TR("BACK TO TITLE SCREEN", "タイトル画面に戻る"); break;
+                    case MI_TITLE:   label = seasonQuitArm ? TR("PRESS AGAIN: retire from this match and go to title", "もう一度押すと、この試合を棄権してタイトルへ")
+                                                   : (tour.active && tour.event >= 0) ? TR("RETIRE AND BACK TO TITLE", "棄権してタイトルへ") : TR("BACK TO TITLE SCREEN", "タイトル画面に戻る"); break;
                     case MI_QUIT:    label = TR("QUIT GAME", "ゲームを終了する"); break;
                 }
                 if (seasonMenu) {   // ハブの見た目の行（開く項目は「>」だけ）
@@ -1878,6 +1897,12 @@ int main(void)
         }
         if (!suggested && mode == MODE_MATCH && score.over && overNext) {
             if (tour.active) {   // 大会：結果を記録して組み合わせ表へ
+                if (tour.event >= 0) {   // シーズン：対戦成績（スコアは自分から見た形）
+                    bool won = score.sets[0] > score.sets[1] && !tour.retired;
+                    char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
+                    if (tour.retired) strncat(sc, TR(" ret.", " 棄権"), sizeof(sc) - strlen(sc) - 1);
+                    SeasonRecordH2H(TourOpponentPool(&tour), won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.round, sc);
+                }
                 { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); TourBeginReveal(&tour, r0); }
                 if (tour.event >= 0) SeasonAfterMatch(score.sets[0] > score.sets[1] && !tour.retired, seasonPts, tour.event);   // シーズン：疲れ・育成
                 if (tour.champion && !autopilot && !matchAssisted) {

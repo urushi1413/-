@@ -36,7 +36,7 @@ const char *TourTitle(const Tournament *t) { return t->event >= 0 ? SeasonEventN
 const char *TourRoundNameT(const Tournament *t, int round)
 {
     if (t->event < 0) return TourRoundName(round);
-    if (round < 0) return TR("QUALIFYING", "予選");
+    if (round < 0) return t->nQual >= 2 ? (t->qualIdx == 0 ? TR("QUALIFYING R1", "予選 1 回戦") : TR("QUALIFYING FINAL", "予選決勝")) : TR("QUALIFYING", "予選");
     int left = t->rounds - round;
     if (left == 1) return TR("FINAL", "決勝");
     if (left == 2) return TR("SEMIFINAL", "準決勝");
@@ -198,7 +198,16 @@ const char *TourOpponentName(const Tournament *t)
     return e < 0 ? "" : TourEntrantName(t, e);
 }
 
-static void ScoreText2(const Score *s, int a, char *out, int n)
+void TourScoreText(const Score *s, int a, char *out, int n);
+static void ScoreText2(const Score *s, int a, char *out, int n) { TourScoreText(s, a, out, n); }
+int TourOpponentPool(const Tournament *t)
+{
+    if (!t->active || t->event < 0) return -1;
+    if (t->qualOpp >= 0) return t->qualOpp;
+    int e = OpponentEntrant(t);
+    return e >= 0 ? t->pool[e] : -1;
+}
+void TourScoreText(const Score *s, int a, char *out, int n)
 {
     out[0] = 0;
     for (int k = 0; k < s->nSetsDone && k < 5; k++) {
@@ -226,10 +235,11 @@ static int SimMatch(const Tournament *t, int ea, int eb, char *score, int n)
 void TourRecordPlayerMatch(Tournament *t, bool playerWon, const Score *s)
 {
     if (!t->active || t->round >= t->rounds) return;
-    if (t->qualOpp >= 0) {   // シーズンの予選：勝てば本戦（予選上がりの枠へ）、負ければ大会はここまで
+    if (t->qualOpp >= 0) {   // シーズンの予選：全部勝てば本戦（予選上がりの枠へ）、負ければ大会はここまで
         int me = -1;
         for (int i = 0; i < t->size; i++) if (t->slot[i] < 0) me = i;
-        if (!playerWon && me >= 0) { t->slot[me] = SeasonPlayerPersona(t->qualOpp); t->pool[me] = t->qualOpp; }   // 予選の相手が本戦へ
+        if (playerWon && t->qualIdx + 1 < t->nQual) { t->qualIdx++; t->qualOpp = t->qualList[t->qualIdx]; return; }   // 予選の次の試合へ
+        if (!playerWon && me >= 0) { t->slot[me] = SeasonPlayerPersona(t->qualOpp); t->pool[me] = t->qualOpp; t->qmark[me] = 1; }   // 予選の相手が本戦へ
         t->qualOpp = -1;
         if (!playerWon) { t->playerOut = true; t->outRound = -1; TourSimRest(t); }
         return;
@@ -349,8 +359,8 @@ const char *TourEndMessage(const Tournament *t)
         if (t->champion) msg = TextFormat(TR("CHAMPION!  +%d points   Enter: calendar", "優勝！  +%d ポイント   Enter：予定表へ"), pts);
         else if (t->playerOut && t->retired) msg = TextFormat(TR("Retired injured (%s).  +%d points   Enter: calendar", "けがで棄権（%s）  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
         else if (t->playerOut) msg = TextFormat(TR("You lost in the %s.  +%d points   Enter: calendar", "%sで負けた  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
-        else if (t->qualOpp >= 0) msg = TextFormat(TR("Qualifying: vs %s   -   Enter: play", "予選：対 %s   -   Enter：試合開始"), TourOpponentName(t));
-        else msg = TextFormat(TR("Next: %s vs %s   -   Enter: play", "次：%s  対 %s   -   Enter：試合開始"), TourRoundNameT(t, t->round), TourOpponentName(t));
+        else if (t->qualOpp >= 0) msg = TextFormat(TR("%s: vs %s   -   Enter: play", "%s：対 %s   -   Enter：試合開始"), TourRoundNameT(t, -1), TourOpponentName(t));
+        else msg = TextFormat(TR("Next: %s vs %s (%s)   -   Enter: play", "次：%s  対 %s（%s）   -   Enter：試合開始"), TourRoundNameT(t, t->round), TourOpponentName(t), SeasonH2HText(TourOpponentPool(t)));
         return msg;
     }
     if (t->champion) {
@@ -373,8 +383,44 @@ const char *TourEndMessage(const Tournament *t)
     return msg;
 }
 
+// シーズンの予選：本戦の組み合わせ表は、予選を勝ち抜いてから出す。ここでは予選の道のりだけ
+static void DrawQualifying(const Tournament *t, int W, int H, float time)
+{
+    Color bg = t->surface == SURF_CLAY ? (Color){ 120, 55, 30, 255 } : t->surface == SURF_GRASS ? (Color){ 30, 70, 40, 255 } : (Color){ 20, 70, 130, 255 };
+    ClearBackground(bg);
+    const char *title = TourTitle(t);
+    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 30, 44, YELLOW);
+    const char *sub = TextFormat("%s  -  %s", SeasonEventPlace(t->event), TR("QUALIFYING", "予選"));
+    UiDrawText(sub, W / 2 - UiMeasureText(sub, 20) / 2, 84, 20, LIGHTGRAY);
+    const char *ex = TextFormat(TR("Win %d qualifying match%s to reach the main draw of %d.", "予選を %d 試合勝ち抜くと、%d 人の本戦に入れる"), t->nQual, t->nQual > 1 ? "es" : "", t->size);
+    if (gLang == LANG_JA) ex = TextFormat("予選を %d 試合勝ち抜くと、%d 人の本戦に入れる", t->nQual, t->size);
+    UiDrawText(ex, W / 2 - UiMeasureText(ex, 20) / 2, 124, 20, RAYWHITE);
+    int bw = 360, gap = 60, x0 = W / 2 - (t->nQual * bw + (t->nQual - 1) * gap) / 2, y0 = 220;
+    for (int q = 0; q < t->nQual; q++) {
+        int x = x0 + q * (bw + gap);
+        bool cur = q == t->qualIdx, done = q < t->qualIdx;
+        DrawRectangle(x, y0, bw, 200, Fade(BLACK, cur ? 0.45f : 0.25f));
+        if (cur) DrawRectangleLinesEx((Rectangle){ (float)x, (float)y0, (float)bw, 200 }, 3.0f, Fade(YELLOW, 0.6f + 0.4f * sinf(time * 4.0f)));
+        const char *rn = t->nQual >= 2 ? (q == 0 ? TR("QUALIFYING R1", "予選 1 回戦") : TR("QUALIFYING FINAL", "予選決勝")) : TR("QUALIFYING", "予選");
+        UiDrawText(rn, x + 20, y0 + 16, 22, cur ? YELLOW : LIGHTGRAY);
+        int op = t->qualList[q];
+        UiDrawText(TR("vs", "対"), x + 20, y0 + 60, 20, LIGHTGRAY);
+        UiDrawText(SeasonPlayerName(op), x + 20, y0 + 88, 28, done ? GRAY : RAYWHITE);
+        UiDrawText(TextFormat(TR("Ranking #%d", "ランキング %d 位"), SeasonRank(op)), x + 20, y0 + 128, 18, LIGHTGRAY);
+        const char *h2h = SeasonH2HText(op);
+        if (h2h[0]) UiDrawText(h2h, x + 20, y0 + 154, 18, (Color){ 150, 200, 255, 255 });
+        if (done) UiDrawText(TR("WON", "勝ち"), x + bw - 80, y0 + 16, 22, (Color){ 120, 220, 130, 255 });
+        if (q + 1 < t->nQual) DrawTriangle((Vector2){ (float)x + bw + 18, (float)y0 + 85 }, (Vector2){ (float)x + bw + 18, (float)y0 + 115 }, (Vector2){ (float)x + bw + 42, (float)y0 + 100 }, Fade(RAYWHITE, 0.6f));
+    }
+    const char *nd = TextFormat(TR("Main draw: %d players  -  shown after you qualify", "本戦：%d 人  -  予選を勝ち抜いたら組み合わせが出る"), t->size);
+    UiDrawText(nd, W / 2 - UiMeasureText(nd, 18) / 2, y0 + 240, 18, Fade(LIGHTGRAY, 0.8f));
+    const char *msg = TourEndMessage(t);
+    UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 70, 24, YELLOW);
+}
+
 void TourDraw(const Tournament *t, int W, int H, float time)
 {
+    if (t->event >= 0 && t->qualOpp >= 0) { DrawQualifying(t, W, H, time); return; }
     bool ev = t->event >= 0;
     ClearBackground(ev ? (t->surface == SURF_CLAY ? SlamColor(1) : t->surface == SURF_GRASS ? SlamColor(2) : SlamColor(0)) : SlamColor(t->slam));
     Color accent = (ev ? t->surface == SURF_GRASS && SeasonEventTier(t->event) == 0 : t->slam == 2) ? (Color){ 200, 170, 230, 255 } : YELLOW;   // ウィンブルドンは紫
@@ -402,7 +448,7 @@ void TourDraw(const Tournament *t, int W, int H, float time)
     #define BOX_H(r)     ((int)fminf(30.0f, (float)h / (t->size >> (r)) - ((t->size >> (r)) >= 32 ? 2.0f : ((r) > 0 && (t->size >> (r)) >= 16) ? 15.0f : 4.0f)))   // スコアを下に書く列は、その分あける
     #define BOX_FS(bh)   ((bh) >= 24 ? 16 : (bh) >= 16 ? 14 : 12)
     // 名前（シード・予選上がりの印つき）
-    #define ENT_NAME(e)  (t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : (t->slot[e] == 0 && t->event < 0) ? TextFormat("(Q) %s", TourEntrantName(t, e)) : TourEntrantName(t, e))
+    #define ENT_NAME(e)  (t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : ((t->slot[e] == 0 && t->event < 0) || (t->event >= 0 && t->qmark[e])) ? TextFormat("(Q) %s", TourEntrantName(t, e)) : TourEntrantName(t, e))
     // 勝ち上がりの線（勝者が決まって見せ終わった線は明るく）
     for (int r = 0; r < t->rounds; r++) {
         int n = t->size >> r;

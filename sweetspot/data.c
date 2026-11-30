@@ -107,6 +107,7 @@ void CustomLoad(void)
 }
 void CustomSave(void)
 {
+    if (gSeasonOwnsCustom) { SeasonSave(); return; }   // シーズン中：自分の選手はそのセーブに入れる
     FILE *f = fopen(CUSTOM_FILE, "w");
     if (!f) return;
     for (int i = 0; i < CP_STATS; i++) fprintf(f, "lv%d=%d\n", i, gCustom.lv[i]);
