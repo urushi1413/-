@@ -1265,7 +1265,8 @@ typedef struct {
     int  releaseShot, releaseServe;   // スマホの払う操作：離したときに決まった球種・サーブ（-1 = 押したときのまま）
     bool autoAim;               // スマホの払う操作：押した瞬間に、相手のいない方へ狙いを置く
 } PlayerInput;
-extern int gTouchSwipe;         // スマホの操作：1 = 払う（右半分の 1 つの面）、0 = ボタン（前の操作）
+extern int gTouchSwipe;
+bool TouchSwipePreview(int *shot, int *serve);   // 払う操作で押している間の、今の払い方の球種         // スマホの操作：1 = 払う（右半分の 1 つの面）、0 = ボタン（前の操作）
 
 void ReadKeyboardMouse(PlayerInput *in, bool mouseActive, bool skipMouseDelta, float aimSens, float dt);
 // キーの割り当て（設定で変えられる）

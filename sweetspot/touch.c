@@ -16,13 +16,15 @@ static bool gPressed[TOUCH_BTN_COUNT];  // 今押されているボタン（描�
 static bool gPauseTap = false;
 static bool gUnderSwipe = false;   // スライスのボタンを押したまま下へ大きく動かして離した（サーブならアンダーサーブ）
 int gTouchSwipe = 1;               // 1 = 払う操作（右半分の面）、0 = ボタン
-#define TB_PAD 100                 // 払う操作の面を押している指
+#define TB_PAD 100
+#define SWIPE_FAR 0.32f            // ロブ・ドロップ（サーブのアンダー）になる払う長さ（画面の高さに対する割合）
+#define SWIPE_NEAR 0.05f           // トップ・スライスになる長さ（これより短ければフラット）                 // 払う操作の面を押している指
 // 払う操作：縦の動き（画面の高さに対する割合、上がプラス）から球種。小さい動きはフラット
 static void SwipeKind(float up, int *shot, int *serve)
 {
-    if (up > 0.22f)       { *shot = SHOT_TOP_LOB; *serve = SERVE_KICK; }    // 上へ大きく：ロブ
+    if (up > SWIPE_FAR)       { *shot = SHOT_TOP_LOB; *serve = SERVE_KICK; }    // 上へ大きく：ロブ
     else if (up > 0.05f)  { *shot = SHOT_TOP;     *serve = SERVE_KICK; }    // 上へ：トップスピン（サーブはキック）
-    else if (up < -0.22f) { *shot = SHOT_DROP;    *serve = SERVE_SLICE; }   // 下へ大きく：ドロップ（サーブはアンダー）
+    else if (up < -SWIPE_FAR) { *shot = SHOT_DROP;    *serve = SERVE_SLICE; }   // 下へ大きく：ドロップ（サーブはアンダー）
     else if (up < -0.05f) { *shot = SHOT_SLICE;   *serve = SERVE_SLICE; }   // 下へ：スライス
     else                  { *shot = SHOT_FLAT;    *serve = SERVE_FLAT; }    // 払わない：フラット
 }
@@ -119,7 +121,7 @@ void ReadTouch(PlayerInput *in, float aimSens)
         if (gTT[j].btn == TB_PAD) {   // 払う操作：払った向きで球種を決めて振る
             float up = -(gTT[j].last.y - gTT[j].start.y) / (float)GetScreenHeight();
             SwipeKind(up, &in->releaseShot, &in->releaseServe);
-            if (up < -0.22f) gUnderSwipe = true;   // サーブなら下へ大きく払うとアンダーサーブ
+            if (up < -SWIPE_FAR) gUnderSwipe = true;   // サーブなら下へ大きく払うとアンダーサーブ
             in->released[SRC_KEY_L] = true;
             gTT[j] = gTT[--gTTn];
             continue;
@@ -132,6 +134,16 @@ void ReadTouch(PlayerInput *in, float aimSens)
     if (gStickOn && Vector2Length(gStick) > 0.15f) in->move = gStick;
 }
 
+// 払う操作で押している間の、今の払い方の球種（溜めのゲージの色と名前に使う）。押していなければ false
+bool TouchSwipePreview(int *shot, int *serve)
+{
+    for (int j = 0; j < gTTn; j++) if (gTT[j].btn == TB_PAD) {
+        float up = -(gTT[j].last.y - gTT[j].start.y) / (float)GetScreenHeight();
+        SwipeKind(up, shot, serve);
+        return true;
+    }
+    return false;
+}
 bool TouchStickActive(void) { return gStickOn; }
 bool TouchPauseTapped(void) { bool t = gPauseTap; gPauseTap = false; return t; }
 bool TouchUnderSwipe(void) { bool t = gUnderSwipe; gUnderSwipe = false; return t; }
@@ -144,11 +156,11 @@ static void DrawSwipePad(bool serving)
     // 案内（薄く）：上・下・払わない
     const char *g[5][2] = { { "LOB", "ロブ" }, { "TOP", "トップ" }, { "FLAT", "フラット" }, { "SLICE", "スライス" }, { "DROP", "ドロップ" } };
     const char *gs[5][2] = { { "", "" }, { "KICK", "キック" }, { "FLAT", "フラット" }, { "SLICE", "スライス" }, { "UNDERARM", "アンダー" } };
-    float ys[5] = { -0.30f, -0.15f, 0.0f, 0.15f, 0.30f };
+    float ys[5] = { -0.36f, -0.16f, 0.0f, 0.16f, 0.36f };
     int cur = -1; Vector2 fp = { 0 };
     for (int j = 0; j < gTTn; j++) if (gTT[j].btn == TB_PAD) {
         float up = -(gTT[j].last.y - gTT[j].start.y) / H; fp = gTT[j].last;
-        cur = up > 0.22f ? 0 : up > 0.05f ? 1 : up < -0.22f ? 4 : up < -0.05f ? 3 : 2;
+        cur = up > SWIPE_FAR ? 0 : up > 0.05f ? 1 : up < -SWIPE_FAR ? 4 : up < -0.05f ? 3 : 2;
     }
     for (int i = 0; i < 5; i++) {
         const char *l = serving ? gs[i][gLang == LANG_JA] : g[i][gLang == LANG_JA];

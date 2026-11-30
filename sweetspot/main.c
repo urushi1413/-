@@ -4590,8 +4590,11 @@ int main(void)
 
         // 溜めゲージ
         int gw = 300, gx = GetScreenWidth() / 2 - gw / 2, gy = GetScreenHeight() - 140;   // 下の操作説明と重ならない高さ
+        int pvShot = -1, pvServe = -1;   // スマホの払う操作：今の払い方の球種でゲージの色と名前を出す（押した時点ではいつもフラット）
+        bool pv = MOBILE_ONLY && gTouchSwipe && TouchSwipePreview(&pvShot, &pvServe);
         if (P.chargingShot >= 0 && hudLevel <= 2) {
-            const ShotSpec *sp = &SHOTS[P.chargingShot];
+            int gs = pv ? pvShot : P.chargingShot;
+            const ShotSpec *sp = &SHOTS[gs];
             DrawRectangle(gx, gy, gw, 20, Fade(BLACK, 0.6f));
             // 押している長さ＝深さ。白い線が一番深いところ、その先（赤）はアウト
             float full = (float)gw / HOLD_MAX;
@@ -4599,19 +4602,20 @@ int main(void)
             if (P.hold > 1.0f) DrawRectangle(gx + (int)full, gy, (int)(full * (P.hold - 1.0f)), 20, RED);
             DrawRectangle(gx + (int)full - 1, gy - 4, 3, 28, RAYWHITE);
             float pw = HOLD_POWER_BASE + (HOLD_POWER_MAX - HOLD_POWER_BASE) * P.charge;
-            float dz = -AimFromHold((ShotType)P.chargingShot, P.pos.z, P.aimX, P.hold, style).z;
+            float dz = -AimFromHold((ShotType)gs, P.pos.z, P.aimX, P.hold, style).z;
             if (sp->touchAngle > 0.0f)
-                DrawText(TextFormat(TR("%s  depth %.1f m", "%s  深さ %.1f m"), ShotNameUI(P.chargingShot), dz), gx, gy - 24, 20, RAYWHITE);
+                DrawText(TextFormat(TR("%s  depth %.1f m", "%s  深さ %.1f m"), ShotNameUI(gs), dz), gx, gy - 24, 20, RAYWHITE);
             else
-                DrawText(TextFormat(TR("%s  %.0f km/h  depth %.1f m%s", "%s  %.0f km/h  深さ %.1f m%s"), ShotNameUI(P.chargingShot), Lerp(sp->minKmh, sp->maxKmh, pw), dz,
+                DrawText(TextFormat(TR("%s  %.0f km/h  depth %.1f m%s", "%s  %.0f km/h  深さ %.1f m%s"), ShotNameUI(gs), Lerp(sp->minKmh, sp->maxKmh, pw), dz,
                                     dz > HALF_LEN ? TR("  LONG", "  長い") : ""), gx, gy - 24, 20, dz > HALF_LEN ? RED : RAYWHITE);
         }
         if (P.chargingServe >= 0 && hudLevel <= 2) {
-            const ServeSpec *sp = &SERVES[P.chargingServe];
+            int gv = pv ? pvServe : P.chargingServe;
+            const ServeSpec *sp = &SERVES[gv];
             DrawRectangle(gx, gy, gw, 20, Fade(BLACK, 0.6f));
             DrawRectangle(gx, gy, (int)(gw * P.charge), 20, sp->color);
             float sd = -ServeDepthFromTime(P.serveT);
-            DrawText(TextFormat(TR("%s  %.0f km/h  depth %.1f m%s", "%s  %.0f km/h  深さ %.1f m%s"), ServeNameUI(P.chargingServe), Lerp(sp->minKmh, sp->maxKmh, P.charge), sd,
+            DrawText(TextFormat(TR("%s  %.0f km/h  depth %.1f m%s", "%s  %.0f km/h  深さ %.1f m%s"), ServeNameUI(gv), Lerp(sp->minKmh, sp->maxKmh, P.charge), sd,
                                 sd > SERVICE_Z ? TR("  LONG", "  長い") : ""), gx, gy - 24, 20, sd > SERVICE_Z ? RED : RAYWHITE);
         }
         bigT += frameDt; streakPopT += frameDt;
