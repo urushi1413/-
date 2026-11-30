@@ -936,6 +936,8 @@ typedef struct {
     unsigned char cSmash[SEASON_EVENTS], cSwat[SEASON_EVENTS], cBoo[SEASON_EVENTS], cPen[SEASON_EVENTS], cWalk[SEASON_EVENTS];
     int  rep;
     short repAfter[SEASON_EVENTS];    // その週のあとの評判（ニュース用）
+    short rivalOpp[SEASON_EVENTS];    // その週に当たった因縁の相手（-1 = なし）
+    signed char rivalWon[SEASON_EVENTS], rivalWhy[SEASON_EVENTS];
     short rankStart;
     int  wins, losses, surfW[3], surfL[3];
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
@@ -971,6 +973,11 @@ void SeasonInjured(void);
 enum { CD_SMASH, CD_SWAT, CD_BOO, CD_PENALTY, CD_WALKOFF };
 void SeasonConduct(int what);          // シーズンの試合の中の行い（ラケット破壊・球を観客席へ・ブーイング・ペナルティ・途中で棄権）
 const char *SeasonRepName(int rep);
+// 因縁：前回の決勝・準決勝で負けた、何度も当たっている、あなたを批判した、など。0 = 因縁なし
+enum { RV_NONE, RV_REVENGE, RV_MANY, RV_CRITIC, RV_FINAL };
+int  SeasonRivalWhy(int opp);
+const char *SeasonRivalText(int opp);            // 因縁の説明（なければ空）
+void SeasonRecordRival(int opp, bool won, int why);
 int  SeasonScreen(int W, int H, float time);
 void SeasonSetTab(int t);
 #define SEASON_SLOTS 3

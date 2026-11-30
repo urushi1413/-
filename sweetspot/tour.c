@@ -560,10 +560,20 @@ static void DrawRR(const Tournament *t, int W, int H, float time)
 }
 
 static void TourDrawInner(const Tournament *t, int W, int H, float time);
+static void DrawRivalLine(const Tournament *t, int W, int y)   // 因縁の対決なら、次の試合の上に理由を出す
+{
+    if (t->event < 0 || t->playerOut || t->champion) return;
+    const char *rv = SeasonRivalText(TourOpponentPool(t));
+    if (!rv[0]) return;
+    int fs = 20, w = UiMeasureText(rv, fs) + 30;
+    DrawRectangleRounded((Rectangle){ (float)(W / 2 - w / 2), (float)y - 4, (float)w, (float)fs + 10 }, 0.5f, 8, Fade(UiHex(0xE86A9A), 0.22f));
+    UiDrawText(rv, W / 2 - (w - 30) / 2, y, fs, UiHex(0xF2A0BE));
+}
 void TourDraw(const Tournament *t, int W, int H, float time)
 {
     if (t->event >= 0) UiSdfTextMode(true);   // シーズン：ハブと同じ字
     TourDrawInner(t, W, H, time);
+    if (!TourRevealActive()) DrawRivalLine(t, W, H - (t->event >= 0 && t->qualOpp >= 0 ? 106 : t->rr ? 96 : 92));
     UiSdfTextMode(false);
 }
 static void TourDrawInner(const Tournament *t, int W, int H, float time)

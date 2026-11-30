@@ -831,7 +831,7 @@ int main(void)
     bool  prevHitNet = false, prevAiSliding = false;
     float soundVolBeforeMute = 0.8f;
     bool  aimLanes = false;            // 狙い方：false＝曲線（どこでも狙える、外には出ない） true＝5 か所から選ぶ
-    char  toast[96] = { 0 };           // 画面の真ん中下に少しの間だけ出すお知らせ
+    char  toast[200] = { 0 };           // 画面の真ん中下に少しの間だけ出すお知らせ
     float toastT = 0.0f;
     bool  playerGrunt = false, aiGrunt = false, botGrunt = false;   // この球で、打つ前の声を鳴らし始めたか
     bool  playerGruntTried = false, aiGruntTried = false, botGruntTried = false;   // この球で、打つ前の声をもう鳴らしたか
@@ -1908,7 +1908,9 @@ int main(void)
                     bool won = score.sets[0] > score.sets[1] && !tour.retired;
                     char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
                     if (tour.retired) strncat(sc, TR(" ret.", " 棄権"), sizeof(sc) - strlen(sc) - 1);
-                    SeasonRecordH2H(TourOpponentPool(&tour), won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
+                    int opp = TourOpponentPool(&tour), why = SeasonRivalWhy(opp);   // 因縁は対戦成績を書く前に見る
+                    SeasonRecordH2H(opp, won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
+                    if (why) SeasonRecordRival(opp, won, why);
                 }
                 { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); TourBeginReveal(&tour, r0); }
                 if (tour.event >= 0) SeasonAfterMatch(score.sets[0] > score.sets[1] && !tour.retired, seasonPts, tour.event);   // シーズン：疲れ・育成
@@ -1950,6 +1952,10 @@ int main(void)
         if (restart) {
             seasonPts = 0;
             gCourtEvent = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? tour.event : -1;   // 大会ごとのコートの色・街の名前
+            if (gCourtEvent >= 0) {   // 因縁の対決：試合の始めに知らせて、観客も盛り上がる
+                const char *rv = SeasonRivalText(TourOpponentPool(&tour));
+                if (rv[0]) { snprintf(toast, sizeof(toast), "%s", rv); toastT = 4.5f; crowdExcite = fmaxf(crowdExcite, 0.7f); }
+            }
             if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
             gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             sugPending = 0;
