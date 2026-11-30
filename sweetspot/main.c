@@ -613,10 +613,12 @@ static void DrawCeremony(const Tournament *t, int youP, Color youShirt, float tm
     // トロフィー：両手の間（手は頭の上、少しだけ前）。手の上げ下げに合わせる
     float sc = an.scale > 0.0f ? an.scale : 1.0f;   // 背の高さで手の高さも変わる
     float e = tm + 2.0f, hy = (2.02f + 0.06f * sinf(e * 1.6f)) * sc;
-    float th = TrophyHeight(t->slam, t->women);
+    bool sea = t->event >= 0;   // シーズン：大会ごとのトロフィー
+    float th = sea ? EventTrophyHeight(t->event, t->women) : TrophyHeight(t->slam, t->women);
     Vector3 base = { pos.x, hy + 0.03f - 0.30f * th, pos.z - 0.06f * sc };
-    if (TrophyIsDish(t->slam, t->women)) base.y = hy - 0.5f * th;   // 大皿は真ん中を持つ
-    DrawTrophy3D(t->slam, t->women, base, tm * 0.6f);
+    if (sea ? EventTrophyDish(t->event, t->women) : TrophyIsDish(t->slam, t->women)) base.y = hy - 0.5f * th;   // 大皿は真ん中を持つ
+    if (sea) DrawEventTrophy(t->event, t->women, base, tm * 0.6f);
+    else DrawTrophy3D(t->slam, t->women, base, tm * 0.6f);
     EndMode3D();
     AtmosOverlay(cam); PixelEnd();
     // 紙吹雪

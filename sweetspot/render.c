@@ -2910,3 +2910,276 @@ void DrawTrophy3D(int slam, bool women, Vector3 o, float spin)
         for (int sd = -1; sd <= 1; sd += 2) Handle(o, spin, (float)sd, 0.12f, 0.52f, 0.06f, 0.26f, 0.10f, 0.016f, silver);
     }
 }
+
+// ================= シーズンの大会のトロフィー：大会のモチーフをかたどったオブジェ =================
+//   グランドスラムは上の 4 つの杯。ほかの大会は街・コートの名前にちなんだ形（波、塔、花、翼、果物、動物、建物…）
+//   すべて台座の上に立てる。o は台座の一番下。spin で縦の軸まわりに回す
+static Color OB_SILVER = { 222, 226, 232, 255 }, OB_GOLD = { 236, 196, 92, 255 }, OB_BRONZE = { 186, 128, 74, 255 },
+             OB_BLACK = { 44, 42, 46, 255 }, OB_WOOD = { 92, 60, 38, 255 }, OB_MARBLE = { 236, 233, 226, 255 };
+// 多角柱・角すい・回転体（seg 角）。spin0 で角の向きを変える。原点は今の行列の原点
+static void ObLathe(const float *r, const float *y, int n, int seg, float spin0, Color c)
+{
+    for (int i = 0; i + 1 < n; i++) {
+        rlCheckRenderBatchLimit(seg * 12);
+        rlBegin(RL_TRIANGLES);
+        float dr = r[i + 1] - r[i], dy = y[i + 1] - y[i], L = sqrtf(dr * dr + dy * dy) + 1e-6f;
+        float ny = -dr / L, nr = dy / L;
+        for (int k = 0; k < seg; k++) {
+            float a0 = spin0 + 2.0f * PI * k / seg, a1 = spin0 + 2.0f * PI * (k + 1) / seg, am = 0.5f * (a0 + a1);
+            Vector3 n0 = seg <= 8 ? (Vector3){ cosf(am) * nr, ny, sinf(am) * nr } : (Vector3){ cosf(a0) * nr, ny, sinf(a0) * nr };
+            Vector3 n1 = seg <= 8 ? n0 : (Vector3){ cosf(a1) * nr, ny, sinf(a1) * nr };   // 角のある形は面ごとに同じ向き
+            Vector3 p00 = { cosf(a0) * r[i], y[i], sinf(a0) * r[i] }, p01 = { cosf(a1) * r[i], y[i], sinf(a1) * r[i] };
+            Vector3 p10 = { cosf(a0) * r[i + 1], y[i + 1], sinf(a0) * r[i + 1] }, p11 = { cosf(a1) * r[i + 1], y[i + 1], sinf(a1) * r[i + 1] };
+            MV(p00, n0, c); MV(p11, n1, c); MV(p01, n1, c); MV(p00, n0, c); MV(p10, n0, c); MV(p11, n1, c);
+            MV(p00, n0, c); MV(p01, n1, c); MV(p11, n1, c); MV(p00, n0, c); MV(p11, n1, c); MV(p10, n0, c);
+        }
+        rlEnd();
+    }
+}
+static void ObCyl(float r0, float r1, float y0, float y1, int seg, float spin0, Color c) { float r[2] = { r0, r1 }, y[2] = { y0, y1 }; ObLathe(r, y, 2, seg, spin0, c); }
+// 箱（中心 x,z、下 y0 から高さ h、幅 w・奥行き d）：4 角柱で作る（光の当たり方が金属らしくなる）
+static void ObBox(float x, float z, float y0, float h, float w, float d, Color c)
+{
+    rlPushMatrix(); rlTranslatef(x, 0, z); rlScalef(w / 1.41421f, 1.0f, d / 1.41421f);
+    ObCyl(1.0f, 1.0f, y0, y0 + h, 4, PI / 4, c);
+    float r0[2] = { 0.0f, 1.0f }, yy0[2] = { y0, y0 }, r1[2] = { 1.0f, 0.0f }, yy1[2] = { y0 + h, y0 + h };
+    ObLathe(r0, yy0, 2, 4, PI / 4, c); ObLathe(r1, yy1, 2, 4, PI / 4, c);   // 下と上のふた
+    rlPopMatrix();
+}
+// だ円体（中心 c、半径 rx ry rz、z 軸まわりに rot 度、y 軸まわりに yaw 度）
+static void ObEllip(Vector3 c, float rx, float ry, float rz, float rot, float yaw, Color col)
+{
+    rlPushMatrix(); rlTranslatef(c.x, c.y, c.z); rlRotatef(yaw, 0, 1, 0); rlRotatef(rot, 0, 0, 1); rlScalef(rx, ry, rz);
+    const int LA = 10, LO = 16;
+    for (int i = 0; i < LA; i++) {
+        rlCheckRenderBatchLimit(LO * 6);
+        rlBegin(RL_TRIANGLES);
+        float t0 = PI * i / LA - PI / 2, t1 = PI * (i + 1) / LA - PI / 2;
+        for (int k = 0; k < LO; k++) {
+            float a0 = 2 * PI * k / LO, a1 = 2 * PI * (k + 1) / LO;
+            Vector3 p[4] = { { cosf(t0) * cosf(a0), sinf(t0), cosf(t0) * sinf(a0) }, { cosf(t0) * cosf(a1), sinf(t0), cosf(t0) * sinf(a1) },
+                             { cosf(t1) * cosf(a0), sinf(t1), cosf(t1) * sinf(a0) }, { cosf(t1) * cosf(a1), sinf(t1), cosf(t1) * sinf(a1) } };
+            MV(p[0], p[0], col); MV(p[3], p[3], col); MV(p[1], p[1], col);
+            MV(p[0], p[0], col); MV(p[2], p[2], col); MV(p[3], p[3], col);
+        }
+        rlEnd();
+    }
+    rlPopMatrix();
+}
+static void ObTube(Vector3 a, Vector3 b, float r, Color c) { DrawCylinderEx(a, b, r, r, 8, MetalShade(c, Vector3Normalize(Vector3Subtract(b, a)))); }
+// 平らな多角形（両面）：pts は xy 平面の点（中心は原点）。z 方向の厚みなし
+static void ObFlat(const Vector2 *pts, int n, float sx, float sy, Vector3 at, float yaw, Color c)
+{
+    rlPushMatrix(); rlTranslatef(at.x, at.y, at.z); rlRotatef(yaw, 0, 1, 0);
+    rlCheckRenderBatchLimit(n * 6);
+    rlBegin(RL_TRIANGLES);
+    Vector3 nf = { 0, 0.2f, 1 }, nb = { 0, 0.2f, -1 };
+    for (int i = 0; i < n; i++) {
+        Vector2 p = pts[i], q = pts[(i + 1) % n];
+        Vector3 o = { 0, 0, 0 }, P = { p.x * sx, p.y * sy, 0 }, Q = { q.x * sx, q.y * sy, 0 };
+        MV(o, nf, c); MV(P, nf, c); MV(Q, nf, c);
+        MV(o, nb, c); MV(Q, nb, c); MV(P, nb, c);
+    }
+    rlEnd();
+    rlPopMatrix();
+}
+// 台座（丸い 2 段）。高さを返す
+static float ObPedestal(float r, float h, Color c)
+{
+    float rr[5] = { r, r, r * 0.86f, r * 0.80f, r * 0.80f }, yy[5] = { 0, h * 0.55f, h * 0.62f, h * 0.62f, h };
+    ObLathe(rr, yy, 5, 28, 0, c);
+    return h;
+}
+static int EventSlam(int ev) { int s = 0; for (int e = 0; e < ev; e++) if (SeasonEventTier(e) == 0) s++; return s; }
+static const float EV_TROPHY_H[SEASON_EVENTS] = {
+    0.50f, 0.62f, 0.58f, 0.50f, 0.52f, 0.50f, 0.42f, 0.60f, 0.52f, 0.58f, 0.62f,
+    0.44f, 0.50f, 0.50f, 0.60f, 0.56f, 0.40f, 0.56f, 0.52f, 0.50f, 0.66f };
+float EventTrophyHeight(int ev, bool women)
+{
+    ev = ((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS;
+    if (SeasonEventTier(ev) == 0) return TrophyHeight(EventSlam(ev), women);
+    return EV_TROPHY_H[ev];
+}
+bool EventTrophyDish(int ev, bool women) { ev = ((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS; return SeasonEventTier(ev) == 0 && TrophyIsDish(EventSlam(ev), women); }
+void DrawEventTrophy(int ev, bool women, Vector3 o, float spin)
+{
+    ev = ((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS;
+    if (SeasonEventTier(ev) == 0) { DrawTrophy3D(EventSlam(ev), women, o, spin); return; }
+    rlPushMatrix(); rlTranslatef(o.x, o.y, o.z); rlRotatef(spin * RAD2DEG, 0, 1, 0);
+    switch (ev) {
+    case 0: {   // ゴールドコースト（Surfside）：巻く波と、立てたサーフボード
+        float b = ObPedestal(0.10f, 0.07f, OB_WOOD);
+        for (int k = 0; k < 10; k++) {   // 波：内側へ巻く曲線を何本も重ねて面に見せる
+            float z = -0.06f + k * 0.013f; Vector3 prev = { 0 };
+            for (int i = 0; i <= 16; i++) {
+                float u = (float)i / 16, ang = u * 1.6f * PI, rad = 0.13f * (1.0f - 0.55f * u);
+                Vector3 p = { -0.02f + sinf(ang) * rad * 0.9f, b + 0.02f + (1.0f - cosf(ang)) * rad * 1.15f, z };
+                if (i > 0) ObTube(prev, p, 0.014f, OB_SILVER);
+                prev = p;
+            }
+        }
+        ObEllip((Vector3){ 0.08f, b + 0.22f, 0.04f }, 0.035f, 0.21f, 0.010f, -12.0f, 20.0f, OB_GOLD);   // サーフボード
+        break; }
+    case 2: {   // ユトレヒト：ドム塔（四角い塔の上に八角の 2 段、尖った屋根）
+        float b = ObPedestal(0.09f, 0.06f, OB_BLACK);
+        ObBox(0, 0, b, 0.20f, 0.10f, 0.10f, OB_SILVER);
+        ObBox(0, 0, b + 0.20f, 0.10f, 0.08f, 0.08f, OB_SILVER);
+        ObCyl(0.042f, 0.040f, b + 0.30f, b + 0.40f, 8, PI / 8, OB_SILVER);
+        ObCyl(0.030f, 0.028f, b + 0.40f, b + 0.46f, 8, PI / 8, OB_SILVER);
+        ObCyl(0.030f, 0.002f, b + 0.46f, b + 0.52f, 8, PI / 8, OB_GOLD);
+        DrawSphere((Vector3){ 0, b + 0.53f, 0 }, 0.008f, OB_GOLD);
+        break; }
+    case 3: {   // パームスプリングス（Desert Bloom）：砂漠に咲く花。金の花びら 6 枚
+        float b = ObPedestal(0.09f, 0.06f, OB_BLACK);
+        ObCyl(0.012f, 0.010f, b, b + 0.26f, 10, 0, (Color){ 120, 150, 90, 255 });
+        ObEllip((Vector3){ 0.05f, b + 0.12f, 0 }, 0.045f, 0.015f, 0.022f, 30.0f, 40.0f, (Color){ 120, 150, 90, 255 });   // 葉
+        for (int k = 0; k < 6; k++) { float a = k * 60.0f; ObEllip((Vector3){ cosf(a * DEG2RAD) * 0.07f, b + 0.33f, -sinf(a * DEG2RAD) * 0.07f }, 0.08f, 0.024f, 0.045f, 38.0f, a, OB_GOLD); }
+        ObEllip((Vector3){ 0, b + 0.31f, 0 }, 0.04f, 0.035f, 0.04f, 0, 0, (Color){ 210, 120, 60, 255 });   // 花の芯
+        break; }
+    case 4: {   // タンパベイ（Bayfront）：帆を張ったヨット。台座は海の青
+        float b = ObPedestal(0.10f, 0.07f, (Color){ 40, 90, 150, 255 });
+        ObEllip((Vector3){ 0, b + 0.04f, 0 }, 0.14f, 0.035f, 0.04f, 0, 0, OB_SILVER);   // 船体
+        ObTube((Vector3){ 0, b + 0.04f, 0 }, (Vector3){ 0, b + 0.46f, 0 }, 0.006f, OB_SILVER);   // マスト
+        Vector2 sail[3] = { { 0, 0 }, { 0, 1 }, { 0.62f, 0 } };
+        ObFlat(sail, 3, 0.18f, 0.38f, (Vector3){ 0.008f, b + 0.07f, 0 }, 0, OB_GOLD);   // 大きい帆
+        Vector2 jib[3] = { { 0, 0 }, { 0, 0.8f }, { -0.4f, 0 } };
+        ObFlat(jib, 3, 0.18f, 0.38f, (Vector3){ -0.008f, b + 0.07f, 0 }, 0, OB_SILVER);
+        break; }
+    case 5: {   // ニース（Court des Anges＝天使の）：球の上に広げた天使の翼
+        float b = ObPedestal(0.09f, 0.06f, OB_MARBLE);
+        ObCyl(0.03f, 0.02f, b, b + 0.18f, 16, 0, OB_SILVER);
+        DrawSphere((Vector3){ 0, b + 0.22f, 0 }, 0.045f, MetalShade(OB_SILVER, (Vector3){ 0.3f, 0.6f, 0.7f }));
+        for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < 5; k++) {   // 羽根：外ほど長く、上へ反る
+            float ang = 15.0f + k * 15.0f, len = 0.09f + k * 0.012f;
+            ObEllip((Vector3){ sd * (0.05f + cosf(ang * DEG2RAD) * len * 0.8f), b + 0.25f + sinf(ang * DEG2RAD) * len * 0.8f, -0.01f }, len, 0.016f, 0.012f, sd * ang, 0, OB_GOLD);
+        }
+        break; }
+    case 6: {   // バレンシア：オレンジの実と葉を、銀の杯の上に
+        float b = ObPedestal(0.08f, 0.05f, (Color){ 168, 88, 52, 255 });
+        float r[] = { 0.03f, 0.015f, 0.015f, 0.05f, 0.07f }, y[] = { b, b + 0.03f, b + 0.12f, b + 0.16f, b + 0.18f };
+        ObLathe(r, y, 5, 24, 0, OB_SILVER);
+        ObEllip((Vector3){ 0, b + 0.26f, 0 }, 0.085f, 0.08f, 0.085f, 0, 0, (Color){ 240, 140, 30, 255 });
+        ObEllip((Vector3){ 0.03f, b + 0.35f, 0 }, 0.05f, 0.010f, 0.022f, 25.0f, 10.0f, (Color){ 70, 140, 60, 255 });
+        ObEllip((Vector3){ -0.03f, b + 0.35f, 0.01f }, 0.045f, 0.010f, 0.02f, -30.0f, -20.0f, (Color){ 70, 140, 60, 255 });
+        break; }
+    case 7: {   // セビリア：ヒラルダの塔（四角い塔、鐘楼、小さな塔、てっぺんの像）。金
+        float b = ObPedestal(0.09f, 0.06f, OB_WOOD);
+        ObBox(0, 0, b, 0.30f, 0.09f, 0.09f, OB_GOLD);
+        ObBox(0, 0, b + 0.30f, 0.07f, 0.075f, 0.075f, OB_SILVER);   // 鐘楼
+        ObBox(0, 0, b + 0.37f, 0.05f, 0.055f, 0.055f, OB_GOLD);
+        ObCyl(0.026f, 0.020f, b + 0.42f, b + 0.47f, 12, 0, OB_GOLD);
+        ObCyl(0.020f, 0.004f, b + 0.47f, b + 0.51f, 12, 0, OB_GOLD);
+        ObEllip((Vector3){ 0, b + 0.54f, 0 }, 0.010f, 0.025f, 0.010f, 0, 0, OB_GOLD);   // 風見の像
+        break; }
+    case 8: {   // フィレンツェ：ドゥオーモ（八角の胴と赤い丸屋根、上に小さな塔）
+        float b = ObPedestal(0.10f, 0.06f, OB_MARBLE);
+        ObCyl(0.10f, 0.10f, b, b + 0.12f, 8, PI / 8, OB_MARBLE);
+        float r[] = { 0.095f, 0.092f, 0.082f, 0.064f, 0.040f, 0.016f }, y[] = { b + 0.12f, b + 0.17f, b + 0.23f, b + 0.28f, b + 0.32f, b + 0.335f };
+        ObLathe(r, y, 6, 8, PI / 8, (Color){ 196, 92, 60, 255 });
+        for (int k = 0; k < 8; k++) { float a = PI / 8 + k * PI / 4; ObTube((Vector3){ cosf(a) * 0.094f, b + 0.12f, sinf(a) * 0.094f }, (Vector3){ cosf(a) * 0.03f, b + 0.325f, sinf(a) * 0.03f }, 0.005f, OB_MARBLE); }
+        ObCyl(0.018f, 0.016f, b + 0.335f, b + 0.39f, 8, 0, OB_MARBLE);
+        ObCyl(0.018f, 0.002f, b + 0.39f, b + 0.43f, 8, 0, OB_GOLD);
+        DrawSphere((Vector3){ 0, b + 0.44f, 0 }, 0.01f, OB_GOLD);
+        break; }
+    case 10: {  // ケルン（Rhine）：大聖堂の 2 本の尖塔
+        float b = ObPedestal(0.11f, 0.06f, OB_BLACK);
+        ObBox(0, 0, b, 0.12f, 0.20f, 0.08f, OB_SILVER);
+        for (int sd = -1; sd <= 1; sd += 2) {
+            ObBox(sd * 0.06f, 0, b + 0.12f, 0.20f, 0.06f, 0.06f, OB_SILVER);
+            ObCyl(0.043f, 0.002f, b + 0.32f, b + 0.52f, 8, PI / 8, OB_SILVER);
+            DrawSphere((Vector3){ sd * 0.06f, b + 0.53f, 0 }, 0.008f, OB_GOLD);
+        }
+        ObCyl(0.03f, 0.03f, b + 0.07f, b + 0.0705f, 16, 0, OB_GOLD);   // バラ窓（金の円）
+        break; }
+    case 11: {  // マンチェスター：街のしるしの蜂（しま模様の体、透ける羽）
+        float b = ObPedestal(0.08f, 0.06f, OB_WOOD);
+        ObCyl(0.012f, 0.010f, b, b + 0.16f, 10, 0, OB_SILVER);
+        Vector3 c = { 0, b + 0.24f, 0 };
+        for (int k = 0; k < 5; k++) ObEllip((Vector3){ c.x - 0.06f + k * 0.03f, c.y, 0 }, 0.022f, 0.045f - fabsf(k - 2) * 0.006f, 0.045f - fabsf(k - 2) * 0.006f, 0, 0, k % 2 ? OB_BLACK : OB_GOLD);
+        ObEllip((Vector3){ c.x + 0.10f, c.y + 0.01f, 0 }, 0.03f, 0.03f, 0.03f, 0, 0, OB_BLACK);   // 頭
+        for (int sd = -1; sd <= 1; sd += 2) ObEllip((Vector3){ c.x + 0.01f, c.y + 0.07f, sd * 0.04f }, 0.07f, 0.008f, 0.035f, 20.0f, sd * 25.0f, (Color){ 220, 235, 245, 255 });
+        break; }
+    case 13: {  // バンクーバー（Pacific）：カエデの葉。銀の葉を細い柱に
+        float b = ObPedestal(0.09f, 0.06f, OB_BLACK);
+        ObCyl(0.010f, 0.008f, b, b + 0.14f, 10, 0, OB_SILVER);
+        static const Vector2 LEAF[] = { { 0, 1.0f }, { 0.12f, 0.70f }, { 0.35f, 0.82f }, { 0.30f, 0.50f }, { 0.62f, 0.55f }, { 0.50f, 0.30f }, { 0.58f, 0.22f },
+                                        { 0.22f, 0.08f }, { 0.28f, -0.10f }, { 0.04f, -0.02f }, { 0.04f, -0.28f }, { -0.04f, -0.28f }, { -0.04f, -0.02f },
+                                        { -0.28f, -0.10f }, { -0.22f, 0.08f }, { -0.58f, 0.22f }, { -0.50f, 0.30f }, { -0.62f, 0.55f }, { -0.30f, 0.50f },
+                                        { -0.35f, 0.82f }, { -0.12f, 0.70f } };
+        ObFlat(LEAF, (int)(sizeof(LEAF) / sizeof(LEAF[0])), 0.30f, 0.30f, (Vector3){ 0, b + 0.22f, 0 }, 0, (Color){ 210, 70, 60, 255 });
+        break; }
+    case 14: {  // シカゴ（Lakeshore）：湖のほとりの摩天楼
+        float b = ObPedestal(0.11f, 0.06f, OB_BLACK);
+        ObBox(0.00f, 0.00f, b, 0.46f, 0.05f, 0.05f, OB_SILVER);   // いちばん高いビル
+        ObBox(0.00f, 0.00f, b, 0.36f, 0.07f, 0.07f, OB_SILVER);
+        for (int sd = -1; sd <= 1; sd += 2) ObTube((Vector3){ sd * 0.012f, b + 0.46f, 0 }, (Vector3){ sd * 0.012f, b + 0.54f, 0 }, 0.003f, OB_SILVER);   // アンテナ
+        ObBox(0.07f, 0.02f, b, 0.30f, 0.04f, 0.04f, OB_GOLD);
+        ObBox(-0.07f, -0.01f, b, 0.24f, 0.045f, 0.045f, OB_SILVER);
+        ObBox(0.03f, -0.06f, b, 0.18f, 0.04f, 0.035f, OB_SILVER);
+        ObBox(-0.04f, 0.06f, b, 0.14f, 0.04f, 0.04f, OB_GOLD);
+        break; }
+    case 16: {  // 西安（Terracotta）：青銅の鼎（3 本足の器、耳つき）
+        float b = ObPedestal(0.10f, 0.04f, (Color){ 150, 50, 40, 255 });
+        for (int k = 0; k < 3; k++) { float a = k * 2.0f * PI / 3; rlPushMatrix(); rlTranslatef(cosf(a) * 0.065f, b, sinf(a) * 0.065f); ObCyl(0.012f, 0.015f, 0.0f, 0.11f, 8, 0, OB_BRONZE); rlPopMatrix(); }
+        float r[] = { 0.06f, 0.10f, 0.115f, 0.12f, 0.12f }, y[] = { b + 0.10f, b + 0.15f, b + 0.21f, b + 0.26f, b + 0.27f };
+        ObLathe(r, y, 5, 28, 0, OB_BRONZE);
+        for (int sd = -1; sd <= 1; sd += 2) ObBox(sd * 0.09f, 0, b + 0.27f, 0.07f, 0.015f, 0.05f, OB_BRONZE);   // 耳
+        break; }
+    case 17: {  // 大阪（Naniwa）：城（石垣、白い壁と緑の屋根を重ね、金の飾り）
+        float b = ObPedestal(0.11f, 0.04f, OB_BLACK);
+        ObCyl(0.13f, 0.10f, b, b + 0.08f, 4, PI / 4, (Color){ 150, 146, 140, 255 });   // 石垣
+        Color wall = { 240, 238, 232, 255 }, roof = { 90, 140, 120, 255 };
+        float yy = b + 0.08f, w = 0.12f;
+        for (int k = 0; k < 4; k++) {
+            ObBox(0, 0, yy, 0.06f, w, w * 0.85f, wall);
+            ObCyl(w * 0.95f, w * 0.40f, yy + 0.06f, yy + 0.10f, 4, PI / 4, roof);
+            yy += 0.09f; w *= 0.78f;
+        }
+        for (int sd = -1; sd <= 1; sd += 2) ObEllip((Vector3){ sd * 0.03f, yy + 0.02f, 0 }, 0.010f, 0.02f, 0.008f, sd * 20.0f, 0, OB_GOLD);   // しゃちほこ
+        break; }
+    case 18: {  // ザルツブルク（Mozart）：金の竪琴
+        float b = ObPedestal(0.09f, 0.06f, OB_MARBLE);
+        Vector3 prevL = { 0 }, prevR = { 0 };
+        for (int i = 0; i <= 14; i++) {   // 2 本の腕：下でつながり、上で外へ開いて先がくるりと内へ
+            float u = (float)i / 14;
+            float x = 0.03f + 0.10f * sinf(u * 2.2f) - 0.03f * u * u, y = b + 0.02f + u * 0.38f;
+            Vector3 L = { -x, y, 0 }, R = { x, y, 0 };
+            if (i > 0) { ObTube(prevL, L, 0.010f, OB_GOLD); ObTube(prevR, R, 0.010f, OB_GOLD); }
+            prevL = L; prevR = R;
+        }
+        ObTube((Vector3){ -0.11f, b + 0.36f, 0 }, (Vector3){ 0.11f, b + 0.36f, 0 }, 0.009f, OB_GOLD);   // 横木
+        ObTube((Vector3){ -0.035f, b + 0.03f, 0 }, (Vector3){ 0.035f, b + 0.03f, 0 }, 0.012f, OB_GOLD);
+        for (int k = 0; k < 5; k++) { float x = -0.04f + k * 0.02f; ObTube((Vector3){ x, b + 0.04f, 0 }, (Vector3){ x * 1.6f, b + 0.355f, 0 }, 0.0025f, OB_SILVER); }   // 弦
+        break; }
+    case 19: {  // ボルドー（Garonne）：ワイングラスとぶどうの房
+        float b = ObPedestal(0.10f, 0.05f, (Color){ 110, 30, 45, 255 });
+        float r[] = { 0.06f, 0.06f, 0.01f, 0.008f, 0.008f, 0.04f, 0.07f, 0.075f, 0.065f }, y[] = { b, b + 0.01f, b + 0.02f, b + 0.03f, b + 0.16f, b + 0.20f, b + 0.27f, b + 0.34f, b + 0.40f };
+        ObLathe(r, y, 9, 28, 0, OB_SILVER);
+        ObCyl(0.066f, 0.0f, b + 0.25f, b + 0.25f, 28, 0, (Color){ 120, 20, 40, 255 });   // 中のワイン
+        for (int k = 0; k < 12; k++) {   // ぶどう：下ほど少ない房
+            int row = k < 4 ? 0 : k < 7 ? 1 : k < 9 ? 2 : k < 11 ? 3 : 4, idx = k - (row == 0 ? 0 : row == 1 ? 4 : row == 2 ? 7 : row == 3 ? 9 : 11);
+            int cnt = row == 0 ? 4 : row == 1 ? 3 : row == 2 ? 2 : row == 3 ? 2 : 1;
+            float x = 0.10f + (idx - (cnt - 1) * 0.5f) * 0.026f, yy = b + 0.16f - row * 0.024f;
+            DrawSphere((Vector3){ x, yy, 0.03f }, 0.014f, MetalShade((Color){ 120, 60, 140, 255 }, (Vector3){ 0.4f, 0.6f, 0.7f }));
+        }
+        ObEllip((Vector3){ 0.10f, b + 0.19f, 0.03f }, 0.035f, 0.008f, 0.02f, 15.0f, 0, (Color){ 90, 140, 60, 255 });
+        break; }
+    case 20: {  // ナポリ・ファイナル（Vesuvio）：火山。黒い山、金の火口と立ちのぼる炎
+        float b = ObPedestal(0.13f, 0.07f, OB_BLACK);
+        float r[] = { 0.15f, 0.12f, 0.08f, 0.05f, 0.04f, 0.035f }, y[] = { b, b + 0.08f, b + 0.18f, b + 0.26f, b + 0.29f, b + 0.28f };
+        ObLathe(r, y, 6, 28, 0, (Color){ 70, 62, 60, 255 });
+        ObCyl(0.04f, 0.04f, b + 0.29f, b + 0.30f, 24, 0, OB_GOLD);
+        for (int k = 0; k < 5; k++) {   // 炎：金の雫を上へ
+            float a = k * 72.0f * DEG2RAD;
+            ObEllip((Vector3){ cosf(a) * 0.02f, b + 0.37f + (k % 2) * 0.04f, sinf(a) * 0.02f }, 0.03f, 0.09f, 0.03f, cosf(a) * 12.0f, 0, k % 2 ? OB_GOLD : (Color){ 240, 150, 50, 255 });
+        }
+        for (int k = 0; k < 4; k++) { float a = k * 1.7f; ObTube((Vector3){ cosf(a) * 0.04f, b + 0.28f, sinf(a) * 0.04f }, (Vector3){ cosf(a) * 0.13f, b + 0.03f, sinf(a) * 0.13f }, 0.006f, OB_GOLD); }   // 溶岩の筋
+        break; }
+    default: {  // 予備：銀の杯
+        float b = ObPedestal(0.09f, 0.06f, OB_BLACK);
+        float r[] = { 0.03f, 0.02f, 0.06f, 0.10f, 0.11f }, y[] = { b, b + 0.12f, b + 0.20f, b + 0.32f, b + 0.40f };
+        ObLathe(r, y, 5, 28, 0, OB_SILVER);
+        break; }
+    }
+    rlPopMatrix();
+}

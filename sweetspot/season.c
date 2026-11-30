@@ -2276,6 +2276,8 @@ static void RenderPhoto(const NewsItem *it)
         Camera3D cam = { 0 }; cam.up = (Vector3){ 0, 1, 0 }; cam.projection = CAMERA_PERSPECTIVE;
         if (kind == PH_COURT) { cam.position = (Vector3){ 0, 9.5f, 25.0f }; cam.target = (Vector3){ 0, 0, -2.0f }; cam.fovy = 44; }
         else { cam.position = (Vector3){ 1.2f, 1.35f, -8.5f }; cam.target = (Vector3){ 0, 1.15f, -12.6f }; cam.fovy = 30; }
+        bool trophyPic = kind == PH_PLAYER && (it->kind == NK_YOU_TITLE || it->kind == NK_CHAMP || it->kind == NK_YOU_TITLE_LOW || it->kind == NK_YOU_TITLE_TOP);
+        if (trophyPic) { cam.position = (Vector3){ 0.5f, 1.2f, -10.2f }; cam.target = (Vector3){ 0, 2.2f, -12.6f }; cam.fovy = 38; }   // 下から見上げて、空を背にする   // 優勝：掲げたトロフィーまで入れる
         BeginMode3D(cam);
         DrawCourt();
         DrawStadium(cam.position, (Vector3){ 0, -10, 0 }, 0.4f, 1.0f, (Vector3){ 0, -10, 0 }, 99.0f);
@@ -2292,6 +2294,13 @@ static void RenderPhoto(const NewsItem *it)
             a.celebDur = 3.0f; a.celebT = it->kind == NK_YOU_SMASH ? 0.6f : 1.6f;
             if (it->kind == NK_YOU_SMASH) a.broken = 1.0f;   // 折れたラケット
             DrawFigure((Vector3){ 0, 0, -12.6f }, false, shirt, &a, 0.0f);
+            if (trophy) {   // その大会のトロフィー（表彰の場面と同じ持ち方）
+                float sc = a.scale > 0.0f ? a.scale : 1.0f, e = a.celebDur - a.celebT, hy = (2.02f + 0.06f * sinf(e * 1.6f)) * sc;
+                float th = EventTrophyHeight(ev, gSeason.women);
+                Vector3 base = { 0, hy + 0.03f - 0.30f * th, -12.6f + 0.06f * sc };
+                if (EventTrophyDish(ev, gSeason.women)) base.y = hy - 0.5f * th;
+                DrawEventTrophy(ev, gSeason.women, base, 0.5f);
+            }
         }
         EndMode3D();
     }

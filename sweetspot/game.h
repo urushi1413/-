@@ -897,6 +897,9 @@ const char *TourEndMessage(const Tournament *t);   // 大会が終わったと�
 void DrawTrophy3D(int slam, bool women, Vector3 base, float spin);   // 実在のトロフィーを参考にした形（base は一番下）
 float TrophyHeight(int slam, bool women);
 bool  TrophyIsDish(int slam, bool women);
+void  DrawEventTrophy(int ev, bool women, Vector3 base, float spin);   // シーズンの大会：大会のモチーフのオブジェ（グランドスラムは上の杯）
+float EventTrophyHeight(int ev, bool women);
+bool  EventTrophyDish(int ev, bool women);
 void TourBeginReveal(const Tournament *t, int fromRound);   // ほかの試合の結果を 1 試合ずつ見せ始める
 bool TourRevealActive(void);
 void TourRevealSkip(void);
