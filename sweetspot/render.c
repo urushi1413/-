@@ -313,7 +313,7 @@ static void CourtWordmark(void)
     rlColor4ub(c.r, c.g, c.b, c.a);
     for (int side = -1; side <= 1; side += 2) {   // 奥（AI 側）は手前から読める向き、手前は奥から読める向き
         float zc = side * (HALF_LEN + 2.1f), y = 0.0018f;
-        float s = (float)-side;   // 奥（side = -1）：文字の上は奥（-z）、左右は +x が右
+        float s = 1.0f;   // どちらも自分のカメラ（手前 +z の後ろから奥を見る）から読める向き。前は手前の文字を奥から読む向きにしていて、自分からは逆さだった
         rlNormal3f(0, 1, 0);
         rlTexCoord2f(0, 1); rlVertex3f(-w / 2 * s, y, zc - h / 2 * s);   // 描いた絵は上下が逆に入っている
         rlTexCoord2f(0, 0); rlVertex3f(-w / 2 * s, y, zc + h / 2 * s);
