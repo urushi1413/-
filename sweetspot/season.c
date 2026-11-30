@@ -199,6 +199,32 @@ static int EntrantPoints(int ev, const Tournament *t, int e)
 }
 static void AwardEvent(int ev, const Tournament *t)
 {
+    {   // ニュース用：大物食い・予選上がりの快進撃・決勝のスコア（順位はポイントを入れる前のもの）
+        int ord[SEASON_POOL], rk[SEASON_POOL]; RankOrder(ord);
+        for (int i = 0; i < gSeason.n; i++) rk[ord[i]] = i + 1;
+        int me = SeasonYou(), best = 0;
+        gSeason.giantW[ev] = gSeason.giantL[ev] = -1; gSeason.giantScore[ev][0] = 0; gSeason.qrunP[ev] = -1; gSeason.finalScore[ev][0] = 0;
+        if (EV[ev].tier != 3) {
+            for (int r = 0; r < t->rounds; r++) for (int m = 0; m < (t->size >> (r + 1)); m++) {
+                int wi = t->winner[r][m], ea = t->ent[r][2 * m], eb = t->ent[r][2 * m + 1];
+                if (wi < 0 || ea < 0 || eb < 0) continue;
+                int li = wi == ea ? eb : ea, pw = t->pool[wi], pl = t->pool[li];
+                if (pw < 0 || pl < 0 || pw >= gSeason.n || pl >= gSeason.n || pw == me || pl == me) continue;
+                int gap = rk[pw] - rk[pl];
+                if (t->seed[li] > 0 && rk[pl] <= 16 && gap >= 20 && gap + r * 10 > best) {
+                    best = gap + r * 10;
+                    gSeason.giantW[ev] = (short)pw; gSeason.giantL[ev] = (short)pl; gSeason.giantWr[ev] = (short)rk[pw]; gSeason.giantLr[ev] = (short)rk[pl]; gSeason.giantR[ev] = (signed char)r;
+                    snprintf(gSeason.giantScore[ev], sizeof(gSeason.giantScore[ev]), "%.23s", t->score[r][m]);
+                }
+            }
+            int bw = 0;
+            for (int i = 0; i < t->size; i++) if (t->qmark[i] && t->pool[i] >= 0 && t->pool[i] != me) {
+                int w = TourEntrantWins(t, i);
+                if (w >= t->rounds - 2 && w > bw) { bw = w; gSeason.qrunP[ev] = (short)t->pool[i]; gSeason.qrunR[ev] = (signed char)w; }
+            }
+        }
+        if (t->rounds >= 1 && t->winner[t->rounds - 1][0] >= 0) snprintf(gSeason.finalScore[ev], sizeof(gSeason.finalScore[ev]), "%.23s", t->score[t->rounds - 1][0]);
+    }
     bool in[SEASON_POOL] = { 0 };
     for (int i = 0; i < t->nEnt; i++) {
         int pi = t->pool[i];
@@ -255,6 +281,7 @@ void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
     gSeasonOwnsCustom = true;   // 今の自分の選手を、このセーブの選手として持っていく
     unsigned seed = (unsigned)GetRandomValue(1, 0x7fffffff);
     memset(&gSeason, 0, sizeof(gSeason));
+    for (int e = 0; e < SEASON_EVENTS; e++) { gSeason.giantW[e] = gSeason.giantL[e] = gSeason.qrunP[e] = -1; }
     gSeason.active = true; gSeason.women = women; gSeason.lengthMode = lengthMode; gSeason.youPersona = gYouPersona;
     gSeason.aiLevel = aiLevel; gSeason.style = style;
     int n = 0;
@@ -536,6 +563,7 @@ void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score)
     if (round >= 0 && ev >= 0 && ev < SEASON_EVENTS && gSeason.nM[ev] < 8) {   // 本戦の試合：ニュースに 1 試合ずつ出す（予選は出さない）
         int j = gSeason.nM[ev]++;
         gSeason.mOpp[ev][j] = (short)opp; gSeason.mRound[ev][j] = (signed char)round; gSeason.mWon[ev][j] = won;
+        gSeason.mMyRank[ev][j] = (short)SeasonRank(SeasonYou()); gSeason.mOppRank[ev][j] = (short)SeasonRank(opp);
         memcpy(gSeason.mScore[ev][j], gSeason.h2h[opp].lastScore, sizeof(gSeason.mScore[ev][j])); gSeason.mScore[ev][j][23] = 0;
     }
 }
@@ -585,6 +613,12 @@ void SeasonSave(void)
         for (size_t i = 0; i < sizeof(Tournament); i++) fprintf(f, "%02x", b[i]);
         fprintf(f, "\n");
     }
+    for (int e = 0; e < SEASON_EVENTS; e++) {
+        for (int j = 0; j < gSeason.nM[e] && j < 8; j++) fprintf(f, "mu%d_%d=%d %d\n", e, j, gSeason.mMyRank[e][j], gSeason.mOppRank[e][j]);
+        if (gSeason.giantW[e] >= 0) fprintf(f, "gk%d=%d %d %d %d %d %s\n", e, gSeason.giantW[e], gSeason.giantL[e], gSeason.giantWr[e], gSeason.giantLr[e], gSeason.giantR[e], gSeason.giantScore[e][0] ? gSeason.giantScore[e] : "-");
+        if (gSeason.finalScore[e][0]) fprintf(f, "fs%d=%s\n", e, gSeason.finalScore[e]);
+        if (gSeason.qrunP[e] >= 0) fprintf(f, "qr%d=%d %d\n", e, gSeason.qrunP[e], gSeason.qrunR[e]);
+    }
     for (int e = 0; e < SEASON_EVENTS; e++) for (int j = 0; j < gSeason.nM[e] && j < 8; j++)
         fprintf(f, "mt%d_%d=%d %d %d %s\n", e, j, gSeason.mOpp[e][j], gSeason.mRound[e][j], gSeason.mWon[e][j], gSeason.mScore[e][j][0] ? gSeason.mScore[e][j] : "-");
     for (int e = 0; e < SEASON_EVENTS; e++) if (gSeason.rivalOpp[e] >= 0) fprintf(f, "rv%d=%d %d %d\n", e, gSeason.rivalOpp[e], gSeason.rivalWon[e], gSeason.rivalWhy[e]);
@@ -607,7 +641,7 @@ bool SeasonLoad(void)
     FILE *f = fopen(fname, "r");
     if (!f) return false;
     memset(&gSeason, 0, sizeof(gSeason));
-    for (int e = 0; e < SEASON_EVENTS; e++) gSeason.rivalOpp[e] = -1;
+    for (int e = 0; e < SEASON_EVENTS; e++) { gSeason.rivalOpp[e] = -1; gSeason.giantW[e] = gSeason.giantL[e] = gSeason.qrunP[e] = -1; }
     static char line[40000];   // 途中の大会の行（16 進）は長い
     int ver = 0;
     while (fgets(line, sizeof(line), f)) {
@@ -622,6 +656,22 @@ bool SeasonLoad(void)
                 for (int i = 0; i < sz; i++) { unsigned v; sscanf(h + 2 * i, "%2x", &v); b[i] = (unsigned char)v; }
                 gSeason.inEvent = true;
             }
+        }
+        else if (!strncmp(line, "mu", 2) && sscanf(line, "mu%d_%d=", &i, &a) == 2 && i >= 0 && i < SEASON_EVENTS && a >= 0 && a < 8) {
+            int r1, r2; if (sscanf(strchr(line, '=') + 1, "%d %d", &r1, &r2) == 2) { gSeason.mMyRank[i][a] = (short)r1; gSeason.mOppRank[i][a] = (short)r2; }
+        }
+        else if (!strncmp(line, "gk", 2) && sscanf(line, "gk%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) {
+            int v[5]; char sc[32] = { 0 };
+            if (sscanf(strchr(line, '=') + 1, "%d %d %d %d %d %31[^\n]", &v[0], &v[1], &v[2], &v[3], &v[4], sc) >= 5) {
+                gSeason.giantW[i] = (short)v[0]; gSeason.giantL[i] = (short)v[1]; gSeason.giantWr[i] = (short)v[2]; gSeason.giantLr[i] = (short)v[3]; gSeason.giantR[i] = (signed char)v[4];
+                snprintf(gSeason.giantScore[i], sizeof(gSeason.giantScore[i]), "%s", strcmp(sc, "-") ? sc : "");
+            }
+        }
+        else if (!strncmp(line, "fs", 2) && sscanf(line, "fs%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) {
+            char sc[32] = { 0 }; if (sscanf(strchr(line, '=') + 1, "%31[^\n]", sc) == 1) snprintf(gSeason.finalScore[i], sizeof(gSeason.finalScore[i]), "%s", sc);
+        }
+        else if (!strncmp(line, "qr", 2) && sscanf(line, "qr%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) {
+            int pp, rr; if (sscanf(strchr(line, '=') + 1, "%d %d", &pp, &rr) == 2) { gSeason.qrunP[i] = (short)pp; gSeason.qrunR[i] = (signed char)rr; }
         }
         else if (!strncmp(line, "mt", 2) && sscanf(line, "mt%d_%d=", &i, &a) == 2 && i >= 0 && i < SEASON_EVENTS && a >= 0 && a < 8) {
             int o, r, wn; char sc[32] = { 0 };
@@ -1237,7 +1287,8 @@ static void TabSchedule(int ev, int me)
 typedef enum { NK_YOU_TITLE, NK_YOU_RESULT, NK_YOU_INJURY, NK_YOU_RANK, NK_YOU_MILESTONE, NK_CHAMP, NK_UPSET, NK_INJURY,
                NK_SCANDAL, NK_OPINION, NK_COACH, NK_SPONSOR, NK_STREAK, NK_PREVIEW, NK_ABOUTYOU, NK_YOU_QUAL,
                NK_YOU_TITLE_LOW, NK_YOU_TITLE_TOP, NK_YOU_RESULT_LOW, NK_YOU_RESULT_TOP, NK_OPINION_TOP, NK_OPINION_LOW, NK_ABOUTYOU_BAD,
-               NK_YOU_SMASH, NK_YOU_SWAT, NK_YOU_BOO, NK_YOU_WALKOFF, NK_YOU_REPBAD, NK_YOU_REPGOOD, NK_RIVAL_WIN, NK_RIVAL_LOSS, NK_YOU_MWIN, NK_YOU_MLOSS, NK_COUNT } NewsKind;
+               NK_YOU_SMASH, NK_YOU_SWAT, NK_YOU_BOO, NK_YOU_WALKOFF, NK_YOU_REPBAD, NK_YOU_REPGOOD, NK_RIVAL_WIN, NK_RIVAL_LOSS, NK_YOU_MWIN, NK_YOU_MLOSS,
+               NK_YOU_GIANT, NK_GIANT, NK_YOU_MARATHON, NK_YOU_WSTREAK, NK_YOU_FIRSTWIN, NK_YOU_SLUMP, NK_QRUN, NK_COUNT } NewsKind;
 struct NewsItem { int kind, tpl, week, ev, a, b, n, m; };
 typedef struct { const char *hEn, *hJa, *bEn, *bJa; } NewsTpl;
 // 置き換え：{A} 主役 {B} 相手 {EV} 大会 {CITY} 街 {COURT} コート {SURF} コート種別 {N} {M} 数 {RA} {RB} 順位 {NEXT} 次の大会 {YOU} 自分
@@ -1485,6 +1536,49 @@ static const NewsTpl NT_YOU_MLOSS[] = {
       "{B} was too solid for {YOU} in the {MR} of {EV}: {SCORE}.\nThe {COURT} crowd gave {YOU} warm applause on the way out.",
       "{EV}の{MR}、{B}が{SCORE}で{YOU}を退けた。\n{COURT}を去る{YOU}に、観客はあたたかい拍手を送った。" },
 };
+// 大物食い・激闘・連勝・初勝利・スランプ・予選上がりの快進撃
+//   {MYR} {OPR}：その試合のときの順位（自分・相手。ほかの選手の大物食いは勝った方・負けた方） {WIN} 勝った方 {SETS} セット数
+static const NewsTpl NT_YOU_GIANT[] = {
+    { "GIANT KILLING! World #{MYR} {YOU} stuns #{OPR} {B}", "大金星！世界{MYR}位の{YOU}が{OPR}位の{B}を撃破",
+      "Nobody saw this coming. {YOU}, ranked #{MYR}, knocked out #{OPR} {B} {SCORE} in the {MR} of {EV}.\nThe {COURT} crowd was on its feet for the last point, and social media exploded within minutes.\n\"I just told myself: there is nothing to lose,\" said {YOU}. \"I still cannot believe it.\"\n{B} was gracious: \"{YOU} played without fear. Today the better player won.\"",
+      "誰も予想しなかった。世界{MYR}位の{YOU}が、{EV}の{MR}で{OPR}位の{B}を{SCORE}で破った。\n最後のポイントが決まると{COURT}の観客は総立ちになり、SNS は数分で大騒ぎになった。\n「失うものは何もない、と自分に言い聞かせた。まだ信じられない」と{YOU}。\n敗れた{B}は「{YOU}は恐れずに打ってきた。今日はいい方が勝った」と相手をたたえた。" },
+    { "Upset of the year? {YOU} topples {B} in {CITY}", "今季最大の番狂わせ？{YOU}、{CITY}で{B}を倒す",
+      "#{MYR} beats #{OPR}. {YOU} took down {B} {SCORE} at {EV} and the tennis world is talking about one name tonight.\nBetting sites had {YOU} as a huge outsider. \"My phone has not stopped,\" {YOU} laughed after the {MR}.",
+      "{MYR}位が{OPR}位を倒した。{EV}で{YOU}が{B}を{SCORE}で下し、今夜のテニス界はこの名前で持ちきりだ。\n戦前の予想では{YOU}は大穴扱いだった。「携帯が鳴りやまない」と{MR}のあと{YOU}は笑った。" },
+};
+static const NewsTpl NT_GIANT[] = {
+    { "Shock in {CITY}: #{MYR} {A} knocks out #{OPR} {B}", "大波乱：世界{MYR}位の{A}が{OPR}位の{B}を破る",
+      "{A}, ranked #{MYR}, beat seeded {B} (#{OPR}) {SCORE} in the {MR} of {EV}.\n\"I have watched {B} on TV for years,\" {A} said. \"Today I just played my game.\"\n{B} left {COURT} without speaking to the press.",
+      "{EV}の{MR}で、世界{MYR}位の{A}がシード選手の{B}（{OPR}位）を{SCORE}で破った。\n「{B}はずっとテレビで見ていた選手。今日は自分のテニスをするだけだった」と{A}。\n{B}は会見に応じず{COURT}を後にした。" },
+    { "{B} stunned by {A} at {EV}", "{B}、{EV}でまさかの敗退",
+      "Seeded {B} is out of {EV} after a {SCORE} loss to world #{MYR} {A} in the {MR}.\nIt is the biggest win of {A}'s career so far.",
+      "シードの{B}が、{MR}で世界{MYR}位の{A}に{SCORE}で敗れ、{EV}から姿を消した。\n{A}にとってはキャリア最大の勝利となった。" },
+};
+static const NewsTpl NT_YOU_MARATHON[] = {
+    { "{SETS}-set epic: {WIN} survives in the {MR} at {EV}", "{SETS}セットの死闘、{EV}の{MR}は{WIN}に軍配",
+      "{YOU} and {B} fought for every point in the {MR} of {EV}. In the end it was {WIN}, {SCORE}.\nThe {COURT} crowd gave both players a standing ovation. \"My legs are gone,\" {WIN} admitted.",
+      "{EV}の{MR}、{YOU}と{B}は 1 ポイントずつ激しく競り合い、最後は{WIN}が{SCORE}で制した。\n{COURT}の観客は二人に総立ちの拍手を送った。「もう脚が動かない」と{WIN}は苦笑いした。" },
+};
+static const NewsTpl NT_YOU_WSTREAK[] = {
+    { "{YOU} on a roll: {N} wins in a row", "{YOU}、破竹の{N}連勝",
+      "{YOU} has now won {N} matches in a row. Confidence is high and the ranking is moving (#{RA}).\n\"I am not thinking about the streak,\" {YOU} insisted. \"Only the next ball.\"",
+      "{YOU}が{N}連勝。自信は深まり、ランキングも{RA}位まで来た。\n「連勝のことは考えていない。次の 1 球だけ」と{YOU}は話した。" },
+};
+static const NewsTpl NT_YOU_FIRSTWIN[] = {
+    { "First tour win for {YOU}", "{YOU}、ツアー初勝利",
+      "{YOU} has a first main-draw win on the tour, at {EV}.\n\"I will remember this one for the rest of my life,\" {YOU} said. Family and friends were in the stands.",
+      "{YOU}が{EV}でツアー本戦の初勝利を挙げた。\n「この 1 勝は一生忘れない」と{YOU}。客席には家族や友人の姿があった。" },
+};
+static const NewsTpl NT_YOU_SLUMP[] = {
+    { "{YOU} searching for answers after {N} early exits", "{YOU}、{N}大会続けて初戦敗退",
+      "It has been a difficult stretch: {YOU} has lost the first match at {N} events in a row.\n\"I know the level is there. I need one win to start again,\" {YOU} said. The coach is planning extra practice weeks.",
+      "苦しい時期が続く。{YOU}は{N}大会続けて初戦で敗れた。\n「力はあるはず。もう一度始めるための 1 勝がほしい」と{YOU}。コーチは練習の時間を増やすつもりだという。" },
+};
+static const NewsTpl NT_QRUN[] = {
+    { "Qualifier {A} reaches the {MR} at {EV}", "予選上がりの{A}、{EV}で{MR}進出の快進撃",
+      "{A} came through qualifying in {CITY} and has not stopped winning since. The run ends only at the {MR} stage or later.\n\"A week ago nobody here knew my name,\" {A} smiled.",
+      "{CITY}で予選から勝ち上がった{A}が、本戦でも勝ち続けて{MR}まで進んだ。\n「1 週間前は誰も自分の名前を知らなかった」と{A}は笑顔を見せた。" },
+};
 static const NewsTpl *KindTpl(int k, int *n)
 {
     #define T(a) *n = (int)(sizeof(a) / sizeof(a[0])); return a
@@ -1497,6 +1591,8 @@ static const NewsTpl *KindTpl(int k, int *n)
         case NK_OPINION_TOP: T(NT_OPINION_TOP); case NK_OPINION_LOW: T(NT_OPINION_LOW); case NK_ABOUTYOU_BAD: T(NT_ABOUTYOU_BAD);
         case NK_YOU_SMASH: T(NT_YOU_SMASH); case NK_YOU_SWAT: T(NT_YOU_SWAT); case NK_YOU_BOO: T(NT_YOU_BOO); case NK_YOU_WALKOFF: T(NT_YOU_WALKOFF);
         case NK_YOU_REPBAD: T(NT_YOU_REPBAD); case NK_YOU_REPGOOD: T(NT_YOU_REPGOOD); case NK_RIVAL_WIN: T(NT_RIVAL_WIN); case NK_RIVAL_LOSS: T(NT_RIVAL_LOSS); case NK_YOU_MWIN: T(NT_YOU_MWIN); case NK_YOU_MLOSS: T(NT_YOU_MLOSS);
+        case NK_YOU_GIANT: T(NT_YOU_GIANT); case NK_GIANT: T(NT_GIANT); case NK_YOU_MARATHON: T(NT_YOU_MARATHON); case NK_YOU_WSTREAK: T(NT_YOU_WSTREAK);
+        case NK_YOU_FIRSTWIN: T(NT_YOU_FIRSTWIN); case NK_YOU_SLUMP: T(NT_YOU_SLUMP); case NK_QRUN: T(NT_QRUN);
         default: T(NT_ABOUTYOU);
     }
     #undef T
@@ -1511,6 +1607,11 @@ static const char *KindTag(int k)
         case NK_YOU_REPBAD: case NK_YOU_REPGOOD: return TR("REPUTATION", "評判");
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: return TR("RIVALRY", "因縁");
         case NK_YOU_MWIN: case NK_YOU_MLOSS: return TR("MATCH", "試合");
+        case NK_YOU_GIANT: case NK_GIANT: return TR("GIANT KILLING", "大金星");
+        case NK_YOU_MARATHON: return TR("EPIC", "激闘");
+        case NK_YOU_WSTREAK: case NK_YOU_FIRSTWIN: return TR("YOU", "あなた");
+        case NK_YOU_SLUMP: return TR("SLUMP", "不振");
+        case NK_QRUN: return TR("CINDERELLA", "快進撃");
         case NK_OPINION_TOP: case NK_OPINION_LOW: case NK_ABOUTYOU_BAD: return TR("OPINION", "意見");
         case NK_YOU_INJURY: case NK_INJURY: return TR("INJURY", "けが");
         case NK_CHAMP: return TR("RESULT", "結果");
@@ -1533,6 +1634,11 @@ static Color KindColor(int k)
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: return UiHex(0xE86A9A);
         case NK_YOU_MWIN: return UiHex(0xC9F04A);
         case NK_YOU_MLOSS: return UiHex(0x8A97AB);
+        case NK_YOU_GIANT: case NK_GIANT: return UiHex(0xFF5A5A);
+        case NK_YOU_MARATHON: return UiHex(0xE8C24A);
+        case NK_YOU_WSTREAK: case NK_YOU_FIRSTWIN: return UiHex(0xC9F04A);
+        case NK_YOU_SLUMP: return UiHex(0x8A97AB);
+        case NK_QRUN: return UiHex(0x7FD8C8);
         case NK_YOU_RESULT: case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_YOU_QUAL: return UiHex(0xC9F04A);
         case NK_YOU_INJURY: case NK_INJURY: return UiHex(0xF0907A);
         case NK_UPSET: case NK_SCANDAL: return UiHex(0xD9733B);
@@ -1544,19 +1650,62 @@ static Color KindColor(int k)
 static unsigned NRand(unsigned *s) { *s = *s * 1103515245u + 12345u; return (*s >> 16) & 0x7fff; }
 static int TitlesUpTo(int pi, int w) { int c = 0; for (int e = 0; e <= w && e < SEASON_EVENTS; e++) if (gSeason.champ[e] == pi) c++; return c; }
 // 本戦の 1 試合ごとの記事（新しい試合から）。done：大会が終わった週（最後の試合は結果の記事があるので出さない）
+static int ScoreSets(const char *sc) { int k = 0; for (const char *p = sc; *p; p++) if (*p == '-') k++; return k; }
+static bool ScoreLastTB(const char *sc) { const char *l = strrchr(sc, ' '); l = l ? l + 1 : sc; return !strncmp(l, "7-6", 3) || !strncmp(l, "6-7", 3); }
+// 1 試合の記事の種類：大物食い・激闘・ふつう
+static int MatchKind(int w, int j)
+{
+    bool won = gSeason.mWon[w][j];
+    int myr = gSeason.mMyRank[w][j], opr = gSeason.mOppRank[w][j];
+    if (won && opr > 0 && opr <= 20 && myr - opr >= 25) return NK_YOU_GIANT;
+    const char *sc = gSeason.mScore[w][j]; int ns = ScoreSets(sc);
+    if (ns >= 5 || (ns == 3 && SeasonSetsToWin(w) == 2 && ScoreLastTB(sc))) return NK_YOU_MARATHON;
+    return won ? NK_YOU_MWIN : NK_YOU_MLOSS;
+}
 static int MatchItems(int w, NewsItem *out, int max, bool done)
 {
     int n = 0, me = SeasonYou(), cnt = gSeason.nM[w] < 8 ? gSeason.nM[w] : 8;
     unsigned s = (gSeason.seed ? gSeason.seed : 12345u) ^ (unsigned)(w * 104729 + 4242);
-    if (done && cnt > 0) cnt--;
     for (int j = cnt - 1; j >= 0 && n < max; j--) {
         int o = gSeason.mOpp[w][j];
         if (o < 0 || o >= gSeason.n) continue;
-        if (done && gSeason.rivalOpp[w] == o) continue;   // 因縁の試合は別の記事がある
-        int k = gSeason.mWon[w][j] ? NK_YOU_MWIN : NK_YOU_MLOSS, nt; KindTpl(k, &nt);
+        int k = MatchKind(w, j), nt; KindTpl(k, &nt);
+        bool plain = k == NK_YOU_MWIN || k == NK_YOU_MLOSS;
+        if (done && plain && j == cnt - 1) continue;   // 終わった週の最後の試合は結果の記事がある（大物食い・激闘は別に出す）
+        if (done && plain && gSeason.rivalOpp[w] == o) continue;   // 因縁の試合は別の記事がある
         s = s * 1103515245u + 12345u + (unsigned)j;
         out[n++] = (NewsItem){ k, (int)((s >> 16) % nt), w, w, me, o, gSeason.mRound[w][j], j };
     }
+    return n;
+}
+// 週 w の追加の記事：初勝利・連勝・スランプ・ほかの選手の大物食い・予選上がりの快進撃（大会が終わった週）
+static bool Played(int r) { return r != SR_NONE && r != SR_SKIPPED && r != SR_INJURED && r != SR_PLAYING; }
+static int WinsIn(int e) { int c = 0; for (int j = 0; j < gSeason.nM[e] && j < 8; j++) c += gSeason.mWon[e][j]; return c; }
+static int ExtraItems(int w, NewsItem *out, int max)
+{
+    int n = 0, me = SeasonYou();
+    unsigned s = (gSeason.seed ? gSeason.seed : 12345u) ^ (unsigned)(w * 6151 + 99);
+    #define PUSHX(K, A, B, N, M) do { if (n < max) { int nt; KindTpl(K, &nt); s = s * 1103515245u + 12345u; out[n++] = (NewsItem){ K, (int)((s >> 16) % nt), w, w, A, B, N, M }; } } while (0)
+    if (gSeason.giantW[w] >= 0 && gSeason.giantL[w] >= 0) PUSHX(NK_GIANT, gSeason.giantW[w], gSeason.giantL[w], gSeason.giantR[w], 0);
+    if (gSeason.qrunP[w] >= 0 && gSeason.qrunP[w] != gSeason.champ[w]) PUSHX(NK_QRUN, gSeason.qrunP[w], -1, gSeason.qrunR[w], 0);
+    // 初勝利：本戦の初めての勝ちがこの週
+    int before = 0; for (int e = 0; e < w; e++) before += WinsIn(e);
+    if (before == 0 && WinsIn(w) > 0) PUSHX(NK_YOU_FIRSTWIN, me, -1, 0, 0);
+    // 連勝：5・10・15・20 を越えた週（予選の負けで止まる）
+    int st = 0, stBefore = 0;
+    for (int e = 0; e <= w; e++) {
+        if (e == w) stBefore = st;
+        if (gSeason.myRes[e] == SR_QUAL || gSeason.myRes[e] == SR_RETIRED) st = 0;
+        for (int j = 0; j < gSeason.nM[e] && j < 8; j++) st = gSeason.mWon[e][j] ? st + 1 : 0;
+    }
+    for (int T = 5; T <= 20; T += 5) if (stBefore < T && st >= T) { PUSHX(NK_YOU_WSTREAK, me, -1, st, 0); break; }
+    // スランプ：出た大会で 3 回（5 回）続けて本戦の勝ちなし
+    if (Played(gSeason.myRes[w]) && WinsIn(w) == 0) {
+        int c = 0;
+        for (int e = w; e >= 0; e--) { if (!Played(gSeason.myRes[e])) continue; if (WinsIn(e) > 0) break; c++; }
+        if (c == 3 || c == 5) PUSHX(NK_YOU_SLUMP, me, -1, c, 0);
+    }
+    #undef PUSHX
     return n;
 }
 // 試合のあとに出す見出し（組み合わせ表に出す）。なければ ""
@@ -1596,7 +1745,7 @@ static int WeekItems(int w, NewsItem *out, int max)
     bool incident = gSeason.cWalk[w] || gSeason.cSmash[w] || gSeason.cSwat[w];
     if (gSeason.rivalOpp[w] >= 0) { int o = gSeason.rivalOpp[w]; PUSH(gSeason.rivalWon[w] ? NK_RIVAL_WIN : NK_RIVAL_LOSS, me, o, gSeason.h2h[o].w, gSeason.h2h[o].l); }
     if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me) PUSH(NK_CHAMP, gSeason.champ[w], gSeason.runner[w], TitlesUpTo(gSeason.champ[w], w), 0);
-    if (gSeason.upset[w] >= 0) PUSH(NK_UPSET, gSeason.upset[w], -1, 0, 0);
+    if (gSeason.upset[w] >= 0 && gSeason.upset[w] != gSeason.giantL[w]) PUSH(NK_UPSET, gSeason.upset[w], -1, 0, 0);
     if (gSeason.injNews[w] >= 0) PUSH(NK_INJURY, gSeason.injNews[w], -1, 0, 0);
     int before = w > 0 ? gSeason.rankAfter[w - 1] : gSeason.rankStart, after = gSeason.rankAfter[w];
     static const int MS[] = { 1, 5, 10, 20, 50 };
@@ -1624,7 +1773,14 @@ static int WeekItems(int w, NewsItem *out, int max)
     if (NRand(&s) % 100 < 12) { int k = (int)(NRand(&s) % 30); if (ord[k] != me) PUSH(NK_SPONSOR, ord[k], -1, 0, 0); }
     if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me && TitlesUpTo(gSeason.champ[w], w) >= 3 && NRand(&s) % 100 < 70) PUSH(NK_STREAK, gSeason.champ[w], -1, TitlesUpTo(gSeason.champ[w], w), 0);
     #undef PUSH
-    if (n < max) n += MatchItems(w, out + n, max - n, true);
+    {   // 試合の記事・大物食いなどは、その週の結果の記事のすぐ後ろに並べる（話題の記事より上）
+        NewsItem tmp[24]; int m = 0;
+        m += MatchItems(w, tmp + m, 24 - m, true);
+        m += ExtraItems(w, tmp + m, 24 - m);
+        int at = n > 0 && out[0].a == me ? 1 : 0;
+        if (m > max - n) m = max - n;
+        if (m > 0) { memmove(out + at + m, out + at, (size_t)(n - at) * sizeof(NewsItem)); memcpy(out + at, tmp, (size_t)m * sizeof(NewsItem)); n += m; }
+    }
     return n;
 }
 // 一覧（新しい順）：いちばん上に次の大会の展望
@@ -1665,6 +1821,60 @@ static int NewsCriticOf(int pi)
         for (int i = 0; i < n; i++) if (tmp[i].kind == NK_ABOUTYOU_BAD && tmp[i].a == pi) return 1;
     }
     return 0;
+}
+// 記事のスコア（勝った方から見た）
+static const char *ItemScore(const NewsItem *it)
+{
+    int w = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0;
+    if (it->kind == NK_GIANT) return gSeason.giantScore[w];
+    if (it->kind == NK_CHAMP || it->kind == NK_STREAK) return gSeason.finalScore[w];
+    if (it->m >= 0 && it->m < 8 && it->m < gSeason.nM[w]) return gSeason.mScore[w][it->m];
+    return "";
+}
+// 自分から見たスコアに直す（"6-4 3-6" → "4-6 6-3"）
+static void FlipScore(const char *in, char *out, int cap)
+{
+    int k = 0;
+    for (const char *p = in; *p && k < cap - 8; ) {
+        int a, b, used = 0;
+        if (sscanf(p, "%d-%d%n", &a, &b, &used) == 2 && used > 0) { k += snprintf(out + k, cap - k, "%d-%d", b, a); p += used; }
+        else out[k++] = *p++;
+    }
+    out[k] = 0;
+}
+// 記事の下に付けるスコア：自分の大会の記事は全試合、決勝・大物食いは 1 行
+static void ScoreBox(const NewsItem *it, char *out, int cap)
+{
+    out[0] = 0;
+    int w = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0, k = 0;
+    switch (it->kind) {
+        case NK_YOU_TITLE: case NK_YOU_TITLE_LOW: case NK_YOU_TITLE_TOP: case NK_YOU_RESULT: case NK_YOU_RESULT_LOW: case NK_YOU_RESULT_TOP:
+        case NK_YOU_INJURY: case NK_RIVAL_WIN: case NK_RIVAL_LOSS: case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_WALKOFF: {
+            if (gSeason.nM[w] == 0) return;
+            k += snprintf(out + k, cap - k, "%s", TR("RESULTS THIS WEEK", "今大会の成績"));
+            for (int j = 0; j < gSeason.nM[w] && j < 8 && k < cap - 120; j++) {
+                NewsItem t = *it; t.n = gSeason.mRound[w][j]; t.ev = w;
+                char rn[64]; NewsFill(&t, "{MR}", rn, sizeof(rn));
+                char my[40]; if (gSeason.mWon[w][j]) snprintf(my, sizeof(my), "%s", gSeason.mScore[w][j]); else FlipScore(gSeason.mScore[w][j], my, sizeof(my));
+                k += snprintf(out + k, cap - k, "\n%s  %s  %s %s  (#%d)  %s", rn, gSeason.mWon[w][j] ? TR("W", "○") : TR("L", "●"), TR("vs", "対"),
+                              SeasonPlayerName(gSeason.mOpp[w][j]), gSeason.mOppRank[w][j], my);
+            }
+            return;
+        }
+        case NK_CHAMP: case NK_STREAK:
+            if (gSeason.finalScore[w][0] && gSeason.champ[w] >= 0 && gSeason.runner[w] >= 0) {
+                char a[64]; snprintf(a, sizeof(a), "%s", SeasonPlayerName(gSeason.champ[w]));
+                snprintf(out, cap, "%s  %s  d.  %s  %s", TR("FINAL", "決勝"), a, SeasonPlayerName(gSeason.runner[w]), gSeason.finalScore[w]);
+            }
+            return;
+        case NK_GIANT: {
+            NewsItem t = *it; char rn[64]; NewsFill(&t, "{MR}", rn, sizeof(rn));
+            char a[64]; snprintf(a, sizeof(a), "%s", SeasonPlayerName(gSeason.giantW[w]));
+            snprintf(out, cap, "%s  %s (#%d)  d.  %s (#%d)  %s", rn, a, gSeason.giantWr[w], SeasonPlayerName(gSeason.giantL[w]), gSeason.giantLr[w], gSeason.giantScore[w]);
+            return;
+        }
+        default: return;
+    }
 }
 // 型の {…} を置き換える
 static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
@@ -1709,7 +1919,15 @@ static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
                         const char *t = TourRoundNameT(&tt, it->n); int q = 0; for (; *t && q < 60; t++) if (!(gLang == LANG_JA && *t == ' ')) tmp[q++] = *t; tmp[q] = 0; }
                     v = tmp;
                 }
-                else if (!strcmp(key, "SCORE")) { v = it->week >= 0 && it->week < SEASON_EVENTS && it->m >= 0 && it->m < 8 ? gSeason.mScore[it->week][it->m] : ""; }
+                else if (!strcmp(key, "SCORE")) v = ItemScore(it);
+                else if (!strcmp(key, "MYR") || !strcmp(key, "OPR")) {
+                    bool my = key[0] == 'M'; int wk = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0, mm = it->m >= 0 && it->m < 8 ? it->m : 0;
+                    int r = it->kind == NK_GIANT ? (my ? gSeason.giantWr[wk] : gSeason.giantLr[wk]) : (my ? gSeason.mMyRank[wk][mm] : gSeason.mOppRank[wk][mm]);
+                    snprintf(tmp, sizeof(tmp), "%d", r); v = tmp;
+                }
+                else if (!strcmp(key, "WIN")) { int wk = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0, mm = it->m >= 0 && it->m < 8 ? it->m : 0; v = gSeason.mWon[wk][mm] ? SeasonYouName() : (it->b >= 0 ? SeasonPlayerName(it->b) : ""); snprintf(tmp, sizeof(tmp), "%s", v); v = tmp; }
+                else if (!strcmp(key, "SETS")) { int wk = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0, mm = it->m >= 0 && it->m < 8 ? it->m : 0; snprintf(tmp, sizeof(tmp), "%d", ScoreSets(gSeason.mScore[wk][mm])); v = tmp; }
+                else if (!strcmp(key, "GOAL")) { int rk = SeasonRank(SeasonYou()); v = rk > 50 ? TR("the top 50", "トップ50") : rk > 10 ? TR("the top 10", "トップ10") : rk > 1 ? TR("world No.1", "世界1位") : TR("staying No.1", "1位キープ"); }
                 else if (!strcmp(key, "ROUND")) { const char *rt = ResText(ev); const char *rn = rt; static char rb[48]; snprintf(rb, sizeof(rb), "%s", RoundShort(ev)); v = rb; (void)rn; }
                 int vl = (int)strlen(v); if (k + vl >= cap - 1) vl = cap - 1 - k;
                 memcpy(out + k, v, vl); k += vl;
@@ -1760,7 +1978,8 @@ static int PhotoKind(const NewsItem *it)
         case NK_OPINION: case NK_ABOUTYOU: case NK_SCANDAL: case NK_COACH: case NK_SPONSOR: case NK_YOU_QUAL:
         case NK_OPINION_TOP: case NK_OPINION_LOW: case NK_ABOUTYOU_BAD: case NK_YOU_REPBAD: case NK_YOU_REPGOOD: case NK_YOU_WALKOFF: return PH_PRESS;
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: case NK_YOU_MLOSS: return PH_COURT;
-        case NK_YOU_MWIN: return PH_PLAYER;
+        case NK_YOU_MWIN: case NK_YOU_GIANT: case NK_GIANT: case NK_YOU_WSTREAK: case NK_YOU_FIRSTWIN: case NK_QRUN: return PH_PLAYER;
+        case NK_YOU_SLUMP: return PH_PRESS;
         case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_BOO: case NK_YOU_TITLE_LOW: case NK_YOU_TITLE_TOP: case NK_YOU_RESULT_LOW: case NK_YOU_RESULT_TOP: return PH_PLAYER;
         case NK_YOU_TITLE: case NK_STREAK: case NK_INJURY: case NK_YOU_INJURY: case NK_CHAMP: case NK_YOU_RESULT: return PH_PLAYER;
         default: return PH_COURT;
@@ -1854,24 +2073,29 @@ static float DrawPhoto(const NewsItem *it, float x, float y, float w, float h)
 }
 
 // ---- 記事のコメント（読者の声）：記事の種類・あなたの評判・順位で選ぶ ----
-enum { CM_FAV, CM_YOUGOOD, CM_YOUBAD, CM_YOUDEFEND, CM_YOULOSS, CM_OTHERBAD, CM_INJ, CM_OPIN, CM_UPSET, CM_CHAMP, CM_RIVAL, CM_GEAR, CM_LOWHOPE, CM_COUNT };
-static const char *CM[CM_COUNT][5][2] = {
-    [CM_FAV]      = { { "{A} wins this, obviously.", "どうせ{A}が勝つでしょ" }, { "It's {A}'s to lose.", "{A}一択" }, { "Rooting for {B} this time.", "今回は{B}に期待してる" }, { "{A} and {B} in the final, calling it now.", "決勝は{A}対{B}で決まり" }, { "Anyone but {A} please, I want a new name.", "{A}以外が勝ってほしい。新しい名前が見たい" } },
-    [CM_YOUGOOD]  = { { "Big hopes for {YOU}!", "{YOU}には期待してる！" }, { "{YOU} is so fun to watch.", "{YOU}のテニス見てて楽しい" }, { "Grand Slam next? :)", "次はグランドスラムだな" }, { "New fan here.", "ファンになった" }, { "Saw {YOU} practice, so nice to the kids.", "練習見に行ったけど、子どもにも優しかった" } },
-    [CM_YOUBAD]   = { { "Can't stand {YOU}'s attitude.", "{YOU}は態度悪くて嫌い" }, { "Stop breaking rackets.", "ラケット壊す人は見たくない" }, { "Kids are watching, come on.", "子どもが真似したらどうするの" }, { "So much talent, such a waste.", "実力はあるのにもったいない" }, { "Booed {YOU} from my seat, not sorry.", "会場でブーイングした。後悔はない" } },
-    [CM_YOUDEFEND]= { { "I like the passion, honestly.", "情熱があっていいじゃん" }, { "Tennis needs characters.", "これくらいの方が面白い" }, { "Everyone gets angry sometimes.", "誰だって怒るときはある" }, { "Let {YOU} play, haters.", "外野がうるさいだけ" }, { "Bad boy energy, love it.", "悪童キャラ好き" } },
-    [CM_YOULOSS]  = { { "There's always next week.", "次がある" }, { "Keep going {YOU}!", "まだまだこれから" }, { "Opponent was just better today.", "今日は相手が強すぎた" }, { "Needs a better second serve.", "セカンドサーブが課題だな" }, { "Still a good week overall.", "全体ではいい週だったと思う" } },
-    [CM_OTHERBAD] = { { "{A} again...", "{A}またか" }, { "A fine is not enough.", "罰金だけじゃ甘い" }, { "I get {A}'s frustration though.", "{A}の気持ちもわかる" }, { "Unfollowing {A}.", "{A}のファンやめる" }, { "Drama sells, the tour knows it.", "ツアーも話題になって喜んでるでしょ" } },
-    [CM_INJ]      = { { "Get well soon {A}!", "{A}早く良くなって" }, { "Don't rush back.", "無理しないで" }, { "The schedule is brutal.", "日程がきつすぎる" }, { "This changes the whole draw.", "これで組み合わせが一気に変わる" }, { "Hope it's nothing serious.", "大したことないといいけど" } },
-    [CM_OPIN]     = { { "{A} is right.", "{A}の言う通り" }, { "Win more, complain less.", "文句言う前に勝て" }, { "Good point, nobody talks about this.", "いい意見。誰も言わないこと" }, { "Players never happy, lol.", "選手っていつも文句言ってるな" }, { "Respect for speaking up.", "声を上げたのは立派" } },
-    [CM_UPSET]    = { { "Didn't see that coming.", "まさかの…" }, { "What happened to {A}?", "{A}どうした" }, { "This is why I love tennis.", "これだからテニスは面白い" }, { "My bracket is ruined.", "予想が全部外れた" }, { "{A} looked tired all week.", "{A}、今週ずっと疲れてそうだった" } },
-    [CM_CHAMP]    = { { "{A} is unreal.", "{A}強すぎ" }, { "{B} played well too.", "{B}も頑張った" }, { "Watched the final, amazing.", "決勝見てた、最高だった" }, { "Boring final, too one-sided.", "決勝は一方的でつまらなかった" }, { "{A} for number one!", "{A}が 1 位になるべき" } },
-    [CM_RIVAL]    = { { "This rivalry is everything.", "この因縁の対決アツい" }, { "Can't wait for the next one.", "次の対戦が楽しみ" }, { "{B} vs {YOU} is must-watch tennis.", "{B}対{YOU}は見逃せない" }, { "They clearly don't like each other, lol.", "絶対仲悪いでしょこの二人" }, { "Best match of the week.", "今週いちばんの試合" } },
-    [CM_GEAR]     = { { "The new look suits {A}.", "新しいの似合ってる" }, { "Good move by {A}.", "{A}、いい決断" }, { "Will it help though?", "それで勝てるようになるのかな" }, { "Shut up and take my money.", "同じの買う" }, { "Change for the sake of change.", "変えればいいってもんじゃない" } },
-    [CM_LOWHOPE]  = { { "Rooting for you {A}!", "{A}応援してる！" }, { "Lower-ranked players deserve more.", "下位の選手の賞金もっと上げて" }, { "Saw {A} in qualifying, great player.", "予選で{A}見たけど、いい選手だった" }, { "This is the real tour life.", "これがツアーの現実か" }, { "Hope {A} breaks through soon.", "早く上に来てほしい" } },
+enum { CM_FAV, CM_PREYOU, CM_YOUGOOD, CM_MWIN, CM_YOUBAD, CM_YOUDEFEND, CM_YOULOSS, CM_OTHERBAD, CM_INJ, CM_OPIN, CM_UPSET, CM_CHAMP, CM_RIVAL, CM_GEAR, CM_LOWHOPE, CM_GIANT, CM_COUNT };
+#define CM_VAR 10   // カテゴリごとのコメントの数
+static const char *CM[CM_COUNT][CM_VAR][2] = {
+    [CM_FAV] = { { "{A} wins this, obviously.", "どうせ{A}が勝つでしょ" }, { "It's {A}'s to lose.", "{A}一択" }, { "Rooting for {B} this time.", "今回は{B}に期待してる" }, { "{A} and {B} in the final, calling it now.", "決勝は{A}対{B}で決まり" }, { "Anyone but {A} please, I want a new name.", "{A}以外が勝ってほしい。新しい名前が見たい" }, { "{B} looked sharp in practice.", "{B}、練習の調子よさそう" }, { "Draw looks tough for {A}.", "{A}は山が厳しいな" }, { "Already bought tickets for the final!", "決勝のチケットもう買った！" }, { "Dark horse pick: someone outside the top 10.", "穴はトップ10の外から出ると思う" }, { "{SURF} suits {B} more than {A}.", "{SURF}なら{A}より{B}の方が合ってる" } },
+    [CM_PREYOU] = { { "How far can {YOU} go this week?", "{YOU}はどこまで行けるかな" }, { "Hoping {YOU} gets a good draw.", "{YOU}、いい山に入ってほしい" }, { "Will go watch {YOU}'s first match.", "{YOU}の初戦見に行く" }, { "{YOU} on {SURF}? Interested to see it.", "{SURF}の{YOU}がどうなるか楽しみ" }, { "A win or two for {YOU} would be nice.", "{YOU}は 1 つ 2 つ勝てたら上出来" }, { "Quietly backing {YOU} this week.", "今週はひそかに{YOU}推し" }, { "{YOU} needs points before the ranking cut.", "{YOU}はそろそろポイントがほしいところ" }, { "Is {YOU} fit after last week?", "{YOU}、先週の疲れは大丈夫か" }, { "Not expecting much from {YOU} here, honestly.", "正直ここでの{YOU}にはあまり期待してない" }, { "Bring it, {YOU}!", "{YOU}、やってやれ！" } },
+    [CM_YOUGOOD] = { { "Big hopes for {YOU}!", "{YOU}には期待してる！" }, { "{YOU} is so fun to watch.", "{YOU}のテニス見てて楽しい" }, { "{GOAL} next? :)", "次は{GOAL}だな" }, { "New fan here.", "ファンになった" }, { "Saw {YOU} practice, so nice to the kids.", "練習見に行ったけど、子どもにも優しかった" }, { "That forehand though.", "あのフォアは反則" }, { "Told my friends about {YOU} months ago.", "何か月も前から{YOU}推してた" }, { "Proud of you {YOU}!", "{YOU}おめでとう！" }, { "The work is paying off.", "努力が実ってる" }, { "Getting a {YOU} shirt for sure.", "{YOU}のシャツ買う" } },
+    [CM_MWIN] = { { "Next round, let's go!", "次も勝って！" }, { "Clean win.", "危なげない勝ち" }, { "Watched the whole thing, great level.", "全部見てた。いいレベルだった" }, { "{B} had chances, but {YOU} stayed calm.", "{B}にもチャンスはあったけど、{YOU}が落ち着いてた" }, { "That {SCORE} doesn't show how close it was.", "{SCORE}以上に競ってた" }, { "{YOU}'s serve was on fire.", "{YOU}のサーブがキレてた" }, { "Who's next for {YOU}?", "次の相手だれ？" }, { "Better than the last event already.", "もう前の大会よりいい" }, { "Feeling a deep run this week.", "今週は上まで行きそう" }, { "{B} will be back, but today was {YOU}'s.", "{B}はまた来るけど、今日は{YOU}の日" } },
+    [CM_YOUBAD] = { { "Can't stand {YOU}'s attitude.", "{YOU}は態度悪くて嫌い" }, { "Stop breaking rackets.", "ラケット壊す人は見たくない" }, { "Kids are watching, come on.", "子どもが真似したらどうするの" }, { "So much talent, such a waste.", "実力はあるのにもったいない" }, { "Booed {YOU} from my seat, not sorry.", "会場でブーイングした。後悔はない" }, { "Respect the umpire.", "審判へのリスペクトがない" }, { "Winning isn't everything.", "勝てばいいってもんじゃない" }, { "Sponsors must be nervous.", "スポンサーもひやひやしてるだろうな" }, { "Grow up, {YOU}.", "{YOU}、大人になって" }, { "Was a fan. Not anymore.", "ファンだったけどもう無理" } },
+    [CM_YOUDEFEND] = { { "I like the passion, honestly.", "情熱があっていいじゃん" }, { "Tennis needs characters.", "これくらいの方が面白い" }, { "Everyone gets angry sometimes.", "誰だって怒るときはある" }, { "Let {YOU} play, haters.", "外野がうるさいだけ" }, { "Bad boy energy, love it.", "悪童キャラ好き" }, { "The legends did worse.", "昔の名選手はもっとひどかった" }, { "Give {YOU} a break.", "少しは大目に見てやれ" }, { "At least {YOU} cares.", "本気だからこそでしょ" }, { "Media blowing it up as usual.", "またメディアが大げさに書いてる" }, { "Still my favourite player.", "それでも一番好きな選手" } },
+    [CM_YOULOSS] = { { "There's always next week.", "次がある" }, { "Keep going {YOU}!", "まだまだこれから" }, { "Opponent was just better today.", "今日は相手が強すぎた" }, { "Needs a better second serve.", "セカンドサーブが課題だな" }, { "Still a good week overall.", "全体ではいい週だったと思う" }, { "Heads up, {YOU}.", "{YOU}、顔を上げて" }, { "Too many unforced errors today.", "今日はミスが多すぎた" }, { "Rest and come back stronger.", "休んで次で取り返そう" }, { "Expected more, honestly.", "正直もっとやれると思ってた" }, { "Learning experience.", "いい勉強になったはず" } },
+    [CM_OTHERBAD] = { { "{A} again...", "{A}またか" }, { "A fine is not enough.", "罰金だけじゃ甘い" }, { "I get {A}'s frustration though.", "{A}の気持ちもわかる" }, { "Unfollowing {A}.", "{A}のファンやめる" }, { "Drama sells, the tour knows it.", "ツアーも話題になって喜んでるでしょ" }, { "Wait for the full video before judging.", "全部の映像を見てから判断しよう" }, { "{A} should apologise.", "{A}は謝るべき" }, { "This is blown out of proportion.", "大げさに騒ぎすぎ" }, { "The umpire wasn't great either.", "審判もひどかった" }, { "Not a good look for the sport.", "テニスのイメージが悪くなる" } },
+    [CM_INJ] = { { "Get well soon {A}!", "{A}早く良くなって" }, { "Don't rush back.", "無理しないで" }, { "The schedule is brutal.", "日程がきつすぎる" }, { "This changes the whole draw.", "これで組み合わせが一気に変わる" }, { "Hope it's nothing serious.", "大したことないといいけど" }, { "Too many matches this year.", "今年は試合が多すぎた" }, { "Saw it coming, {A} was limping.", "{A}、足を引きずってたもんな" }, { "Health first.", "体が一番" }, { "Ugh, I had tickets to see {A}.", "{A}見るためにチケット取ってたのに" }, { "Come back stronger.", "戻ってくるのを待ってる" } },
+    [CM_OPIN] = { { "{A} is right.", "{A}の言う通り" }, { "Win more, complain less.", "文句言う前に勝て" }, { "Good point, nobody talks about this.", "いい意見。誰も言わないこと" }, { "Players never happy, lol.", "選手っていつも文句言ってるな" }, { "Respect for speaking up.", "声を上げたのは立派" }, { "Easy to say from the top.", "上にいる人だから言えること" }, { "Would love a longer interview.", "もっと長いインタビューで聞きたい" }, { "Agree 100%.", "100%同意" }, { "Not sure about this one.", "これはちょっとどうかな" }, { "The tour should listen.", "ツアーは耳を傾けるべき" } },
+    [CM_UPSET] = { { "Didn't see that coming.", "まさかの…" }, { "What happened to {A}?", "{A}どうした" }, { "This is why I love tennis.", "これだからテニスは面白い" }, { "My bracket is ruined.", "予想が全部外れた" }, { "{A} looked tired all week.", "{A}、今週ずっと疲れてそうだった" }, { "Draw is wide open now.", "これで誰が勝つかわからなくなった" }, { "Bad day at the office for {A}.", "{A}にとっては悪い日だった" }, { "Respect to the winner.", "勝った方をたたえたい" }, { "Saw this coming, honestly.", "実は予想してた" }, { "{A} will bounce back.", "{A}はまた戻ってくる" } },
+    [CM_CHAMP] = { { "{A} is unreal.", "{A}強すぎ" }, { "{B} played well too.", "{B}も頑張った" }, { "Watched the final, amazing.", "決勝見てた、最高だった" }, { "{SCORE}... what a final.", "{SCORE}か…すごい決勝" }, { "{A} for number one!", "{A}が 1 位になるべき" }, { "Deserved champion.", "文句なしの優勝" }, { "{B} will win one soon.", "{B}もそのうち勝つ" }, { "The trophy ceremony made me cry.", "表彰式で泣いた" }, { "{A} on {SURF} is a different player.", "{SURF}の{A}は別人" }, { "Congrats {A}!", "{A}おめでとう！" } },
+    [CM_RIVAL] = { { "This rivalry is everything.", "この因縁の対決アツい" }, { "Can't wait for the next one.", "次の対戦が楽しみ" }, { "{B} vs {YOU} is must-watch tennis.", "{B}対{YOU}は見逃せない" }, { "They clearly don't like each other, lol.", "絶対仲悪いでしょこの二人" }, { "Best match of the week.", "今週いちばんの試合" }, { "Did they even shake hands?", "握手したの？" }, { "Head to head is getting interesting.", "対戦成績がおもしろくなってきた" }, { "Team {YOU} forever.", "{YOU}派です" }, { "Team {B}, sorry.", "ごめん、{B}派" }, { "Put this one on the main court next time.", "次はメインコートでやって" } },
+    [CM_GEAR] = { { "The new look suits {A}.", "新しいの似合ってる" }, { "Good move by {A}.", "{A}、いい決断" }, { "Will it help though?", "それで勝てるようになるのかな" }, { "Shut up and take my money.", "同じの買う" }, { "Change for the sake of change.", "変えればいいってもんじゃない" }, { "Old one was better.", "前の方がよかった" }, { "Pro move.", "さすがプロ" }, { "Bet the contract was huge.", "契約金すごそう" }, { "Hope it isn't a distraction.", "集中が切れないといいけど" }, { "Interesting timing.", "このタイミングで？" } },
+    [CM_LOWHOPE] = { { "Rooting for you {A}!", "{A}応援してる！" }, { "Lower-ranked players deserve more.", "下位の選手の賞金もっと上げて" }, { "Saw {A} in qualifying, great player.", "予選で{A}見たけど、いい選手だった" }, { "This is the real tour life.", "これがツアーの現実か" }, { "Hope {A} breaks through soon.", "早く上に来てほしい" }, { "Underdogs are the best stories.", "下からはい上がる話が一番好き" }, { "{A} deserves a wildcard.", "{A}にワイルドカードあげて" }, { "Following {A} from now on.", "今日から{A}を追いかける" }, { "Respect the grind.", "地道に頑張る人を応援したい" }, { "Lower events need more TV time.", "下の大会ももっと中継して" } },
+    [CM_GIANT] = { { "WHAT DID I JUST WATCH", "え、今の何！？" }, { "{A} was #{MYR}?! Unreal.", "{A}って{MYR}位でしょ！？ありえない" }, { "Screaming in the office right now.", "職場で叫んでしまった" }, { "{B} fans are very quiet tonight.", "{B}ファン、今夜は静か" }, { "Tennis is the best sport, change my mind.", "これだからテニスはやめられない" }, { "{SCORE}!!! Who saw that coming?", "{SCORE}！！誰が予想した？" }, { "Remember this day.", "この日を覚えておこう" }, { "{B} just got bageled by reality.", "{B}、現実を見せられたな" }, { "Clip of the year incoming.", "今年いちばんのハイライト確定" }, { "I was there!!!", "会場にいた！！！" } },
 };
 static const char *HANDLES[] = { "tennis_fan92", "baseline_kid", "lob_queen", "ace_master", "clay_lover", "netrusher", "topspin_tom", "slice_and_dice",
-                                 "deuce_again", "ballkid_88", "grasscourt_g", "rally_mama", "courtside_ken", "second_serve", "love_all", "break_point" };
+                                 "deuce_again", "ballkid_88", "grasscourt_g", "rally_mama", "courtside_ken", "second_serve", "love_all", "break_point",
+                                 "volley_vibes", "tiebreak_tina", "string_theory", "sweetspot_fan", "umpire_watch", "dropshot_dan", "hardcourt_hana", "night_session" };
 typedef struct { const char *handle; char text[200]; int likes; } NewsComment;
 static int NewsComments(const NewsItem *it, NewsComment *out, int max)
 {
@@ -1880,18 +2104,24 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max)
     bool you = it->a == SeasonYou();
     bool bad = gSeason.rep <= -20 || (it->week >= 0 && it->week < SEASON_EVENTS && (gSeason.cSmash[it->week] || gSeason.cSwat[it->week] || gSeason.cWalk[it->week]));
     switch (it->kind) {
-        case NK_PREVIEW: cats[nc++] = CM_FAV; cats[nc++] = CM_FAV; cats[nc++] = gSeason.rep <= -20 ? CM_YOUBAD : CM_YOUGOOD; break;
-        case NK_CHAMP: case NK_STREAK: cats[nc++] = CM_CHAMP; cats[nc++] = CM_CHAMP; cats[nc++] = CM_FAV; break;
-        case NK_UPSET: cats[nc++] = CM_UPSET; cats[nc++] = CM_UPSET; cats[nc++] = CM_FAV; break;
+        case NK_PREVIEW: cats[nc++] = CM_FAV; cats[nc++] = CM_FAV; cats[nc++] = gSeason.rep <= -20 ? CM_YOUBAD : CM_PREYOU; break;   // 展望：大会の前の予想と、あなたへの期待
+        case NK_YOU_MWIN: cats[nc++] = CM_MWIN; cats[nc++] = bad ? CM_YOUBAD : CM_MWIN; cats[nc++] = CM_YOUGOOD; break;
+        case NK_YOU_MLOSS: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOULOSS; cats[nc++] = bad ? CM_YOUBAD : CM_YOULOSS; break;
+        case NK_CHAMP: case NK_STREAK: cats[nc++] = CM_CHAMP; cats[nc++] = CM_CHAMP; cats[nc++] = CM_CHAMP; break;
+        case NK_UPSET: cats[nc++] = CM_UPSET; cats[nc++] = CM_UPSET; cats[nc++] = CM_UPSET; break;
         case NK_INJURY: case NK_YOU_INJURY: cats[nc++] = CM_INJ; cats[nc++] = CM_INJ; cats[nc++] = CM_INJ; break;
         case NK_SCANDAL: cats[nc++] = CM_OTHERBAD; cats[nc++] = CM_OTHERBAD; cats[nc++] = CM_OTHERBAD; break;
         case NK_OPINION: case NK_OPINION_TOP: cats[nc++] = CM_OPIN; cats[nc++] = CM_OPIN; cats[nc++] = CM_OPIN; break;
         case NK_OPINION_LOW: cats[nc++] = CM_LOWHOPE; cats[nc++] = CM_OPIN; cats[nc++] = CM_LOWHOPE; break;
         case NK_COACH: case NK_SPONSOR: cats[nc++] = CM_GEAR; cats[nc++] = CM_GEAR; cats[nc++] = CM_OPIN; break;
+        case NK_YOU_GIANT: case NK_GIANT: cats[nc++] = CM_GIANT; cats[nc++] = CM_GIANT; cats[nc++] = it->kind == NK_YOU_GIANT ? CM_YOUGOOD : CM_UPSET; break;
+        case NK_YOU_SLUMP: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOULOSS; break;
+        case NK_QRUN: cats[nc++] = CM_LOWHOPE; cats[nc++] = CM_UPSET; cats[nc++] = CM_LOWHOPE; break;
+        case NK_YOU_MARATHON: cats[nc++] = CM_YOUGOOD; cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOUGOOD; break;
         case NK_RIVAL_WIN: case NK_RIVAL_LOSS: cats[nc++] = CM_RIVAL; cats[nc++] = CM_RIVAL; cats[nc++] = bad ? CM_YOUBAD : it->kind == NK_RIVAL_WIN ? CM_YOUGOOD : CM_YOULOSS; break;
         case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_BOO: case NK_YOU_WALKOFF: case NK_YOU_REPBAD: case NK_ABOUTYOU_BAD:
             cats[nc++] = CM_YOUBAD; cats[nc++] = CM_YOUBAD; cats[nc++] = CM_YOUDEFEND; cats[nc++] = CM_YOUBAD; break;
-        case NK_YOU_RESULT_TOP: case NK_YOU_QUAL: case NK_YOU_RESULT: case NK_YOU_MLOSS:
+        case NK_YOU_RESULT_TOP: case NK_YOU_QUAL: case NK_YOU_RESULT:
             cats[nc++] = CM_YOULOSS; cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; cats[nc++] = CM_YOULOSS; break;
         default:   // あなたの優勝・上昇・人気・あなたへの評価
             cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; cats[nc++] = CM_YOUGOOD; cats[nc++] = bad ? CM_YOUDEFEND : CM_YOUGOOD; break;
@@ -1900,7 +2130,7 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max)
     int n = 0; unsigned usedMask[CM_COUNT] = { 0 }; int usedH = 0;
     for (int i = 0; i < nc && n < max; i++) {
         int c = cats[i], k, tries = 0;
-        do { k = (int)(NRand(&s) % 5); } while ((usedMask[c] & (1u << k)) && ++tries < 10);
+        do { k = (int)(NRand(&s) % CM_VAR); } while ((usedMask[c] & (1u << k)) && ++tries < 10);
         usedMask[c] |= 1u << k;
         int h; tries = 0;
         do { h = (int)(NRand(&s) % (sizeof(HANDLES) / sizeof(HANDLES[0]))); } while ((usedH & (1 << h)) && ++tries < 10);
@@ -1977,10 +2207,25 @@ static void TabNews(int ev)
     const char *meta = it->kind == NK_PREVIEW ? TextFormat("%s  ・  %s", EV[e2].name, SeasonEventPlace(e2)) : TextFormat(TR("Week %d  ・  %s", "%d 週目  ・  %s"), it->week + 1, EV[e2].name);
     UiText(UF_JP400, meta, px + tw + 14, py + 4, 13, C_MUTED, 0);
     py += 40;
-    py += DrawPhoto(it, px, py, pw, 200) + 14;   // 写真（大会のコート・コートの選手・記者会見）
+    char box[1024]; ScoreBox(it, box, sizeof(box));   // スコア（記事の下に）
+    int boxLines = 0; if (box[0]) { boxLines = 1; for (const char *q = box; *q; q++) if (*q == '\n') boxLines++; }
+    float photoH = 200.0f - (boxLines > 2 ? (boxLines - 2) * 20.0f : 0.0f); if (photoH < 90.0f) photoH = 90.0f;   // スコアが長いときは写真を低く
+    py += DrawPhoto(it, px, py, pw, photoH) + 14;   // 写真（大会のコート・コートの選手・記者会見）
     py += WrapText(UF_JP700, head, px, py, 26, pw, 36, C_TEXT, true) + 10;
     UiRect(px, py, pw, 2, kc); py += 18;
-    py += WrapText(UF_JP400, body, px, py, 15, pw, 24, UiHex(0xC8D1DE), true) + 14;
+    py += WrapText(UF_JP400, body, px, py, 15, pw, 24, UiHex(0xC8D1DE), true) + 10;
+    if (box[0]) {   // スコアの枠
+        float bh = boxLines * 20.0f + 12;
+        UiRound(px, py, pw, bh, 8, UiHex(0x16233A));
+        float ly2 = py + 6; const char *q = box;
+        for (int li = 0; li < boxLines; li++) {
+            const char *e = strchr(q, '\n'); int l = e ? (int)(e - q) : (int)strlen(q);
+            char ln[256]; if (l > 255) l = 255; memcpy(ln, q, l); ln[l] = 0;
+            UiText(li == 0 && boxLines > 1 ? UF_JP700 : UF_JP500, ln, px + 12, ly2, 13, li == 0 && boxLines > 1 ? C_MUTED : C_TEXT, 0);
+            ly2 += 20; q = e ? e + 1 : q + l;
+        }
+        py += bh + 12;
+    }
     // 読者のコメント（いいねの多い順）
     {
         NewsComment cm[4]; int nc = NewsComments(it, cm, 3);

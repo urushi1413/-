@@ -945,6 +945,10 @@ typedef struct {
     int  injuries;
     struct { short w, l; signed char lastEv, lastRound; bool lastWon; char lastScore[24]; } h2h[SEASON_POOL];   // 対戦成績（自分から見た）
     short mOpp[SEASON_EVENTS][8]; signed char mRound[SEASON_EVENTS][8]; unsigned char mWon[SEASON_EVENTS][8], nM[SEASON_EVENTS]; char mScore[SEASON_EVENTS][8][24];   // 本戦の 1 試合ごと（ニュース用）
+    short mMyRank[SEASON_EVENTS][8], mOppRank[SEASON_EVENTS][8];   // その試合のときの順位（大物食いの記事）
+    short giantW[SEASON_EVENTS], giantL[SEASON_EVENTS], giantWr[SEASON_EVENTS], giantLr[SEASON_EVENTS]; signed char giantR[SEASON_EVENTS]; char giantScore[SEASON_EVENTS][24];   // ほかの選手の大物食い（いちばん大きいもの）
+    char finalScore[SEASON_EVENTS][24];   // 決勝のスコア（優勝者から見た）
+    short qrunP[SEASON_EVENTS]; signed char qrunR[SEASON_EVENTS];   // 予選上がりの快進撃（選手・勝った数）
     bool inEvent;            // 大会の途中でホームに戻っている（組み合わせはセーブに入れて、続きから再開）
 } Season;
 extern Season gSeason;
