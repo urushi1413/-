@@ -1420,7 +1420,7 @@ static void RenderPhoto(const NewsItem *it)
         }
         Camera3D cam = { 0 }; cam.position = (Vector3){ 0.35f, 1.42f, 2.3f }; cam.target = (Vector3){ 0, 1.28f, 0 }; cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 30; cam.projection = CAMERA_PERSPECTIVE;
         BeginMode3D(cam);
-        a.celebKind = CELEB_NONE;
+        a.celebKind = CELEB_PRESS; a.celebDur = 3.0f; a.celebT = 1.5f; a.holdBall = false;   // ラケットを持たず、手は机の上
         DrawFigure((Vector3){ 0, 0, -0.05f }, false, shirt, &a, 0.0f);   // カメラの方を向く（机で腰から下は隠れる）
         DrawCube((Vector3){ 0, 0.95f, 0.55f }, 2.6f, 0.06f, 0.7f, UiHex(0xE8EDF5));          // 机（白い布）
         DrawCube((Vector3){ 0, 0.47f, 0.89f }, 2.6f, 0.94f, 0.04f, UiHex(0x2F6FE0));         // 机の前の幕

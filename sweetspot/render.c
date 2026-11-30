@@ -1158,6 +1158,11 @@ bool CelebPose(const SwingAnim *a, CelebOut *o)
             t.lean = -0.05f; t.headUp = 1.0f;
             t.racketGone = true; t.rkPos = V3(0.45f, 0.03f, 0.35f); t.rkDir = V3(0.2f, 0.0f, 0.98f); t.rkNrm = V3(0.0f, 1.0f, 0.0f);
         } break;
+        case CELEB_PRESS:        // 記者会見：手ぶらで、両手を机の上に置いて少し前かがみ
+            rh = V3(0.20f, 0.99f, 0.36f); rd = V3(0.0f, 0.0f, 1.0f); lh = V3(-0.20f, 0.99f, 0.36f);
+            t.lean = 0.10f; t.headUp = 0.15f;
+            t.racketGone = true; t.rkPos = V3(0.0f, -5.0f, 0.0f); t.rkDir = V3(0.0f, 0.0f, 1.0f); t.rkNrm = V3(0.0f, 1.0f, 0.0f);   // ラケットは画面の外
+            break;
         case CELEB_ARMS_UP:      // 両手を高く上げる（V 字）
             rh = V3(0.48f, 1.95f, 0.02f); rd = V3(0.35f, 0.88f, -0.15f); lh = V3(-0.48f, 1.95f, 0.02f);
             t.lean = -0.06f; t.headUp = 1.0f;

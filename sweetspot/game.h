@@ -227,6 +227,7 @@ enum { CELEB_NONE, CELEB_FIST, CELEB_VAMOS, CELEB_ROAR, CELEB_COMEON, CELEB_RANT
        RIT_HAIR,        // 髪を耳にかけてから、ボールをつく（フェデラー、シフィオンテク）
        RIT_STRINGS,     // 後ろを向いてガットを直してから、ボールをつく（シャラポワ）
        CELEB_TROPHY,    // 優勝：トロフィーを頭の上に掲げる（ラケットは足もとに置く）
+       CELEB_PRESS,     // 記者会見：ラケットを持たず、両手を机の上に置く（ニュースの写真）
        CELEB_COUNT };
 #define RIT_BOUNCE_T 0.42f
 // 髪型
