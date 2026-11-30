@@ -82,15 +82,15 @@ void ReadTouch(PlayerInput *in, float aimSens)
                 k = gTTn++;
                 gTT[k] = (TouchTrack){ id, TB_PAD, p, p };
                 in->shot = SHOT_FLAT; in->serve = SERVE_FLAT; in->source = SRC_KEY_L; in->autoAim = true;
-                continue;
+            } else {   // （払う操作でここで抜けない：下で「触れている」印を付ける。前は抜けていて、同じフレームで「離れた」と判定され、毎フレーム振っていた）
+                if (b < 0 && p.x > GetScreenWidth() * 0.5f) continue;   // 右半分のボタン以外は使わない
+                k = gTTn++;
+                gTT[k] = (TouchTrack){ id, b >= 0 ? b : -1, p, p };
+                if (b >= 0) {   // 打つボタン：溜め始める
+                    int shot, serve; InputSource src; ButtonShot(b, &shot, &serve, &src);
+                    in->shot = shot; in->serve = serve; in->source = src;
+                } else { gStickOn = true; gStickC = p; }
             }
-            if (b < 0 && p.x > GetScreenWidth() * 0.5f) continue;   // 右半分のボタン以外は使わない
-            k = gTTn++;
-            gTT[k] = (TouchTrack){ id, b >= 0 ? b : -1, p, p };
-            if (b >= 0) {   // 打つボタン：溜め始める
-                int shot, serve; InputSource src; ButtonShot(b, &shot, &serve, &src);
-                in->shot = shot; in->serve = serve; in->source = src;
-            } else { gStickOn = true; gStickC = p; }
         }
         if (k < 0) continue;
         seen[k] = true;

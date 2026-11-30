@@ -101,7 +101,7 @@ static int KeyOfSource(int src)
 
 void ReadKeyboardMouse(PlayerInput *in, bool mouseActive, bool skipMouseDelta, float aimSens, float dt)
 {
-    *in = (PlayerInput){ .shot = -1, .serve = -1, .source = SRC_NONE };
+    *in = (PlayerInput){ .shot = -1, .serve = -1, .source = SRC_NONE, .releaseShot = -1, .releaseServe = -1 };   // releaseShot・releaseServe は -1（0 だとフラットになり、どのボタンでもフラットしか打てなかった）
 
     // 移動（はじめは WASD）
     if (ActDown(ACT_LEFT))  in->move.x -= 1.0f;
