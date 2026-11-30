@@ -217,7 +217,7 @@ static bool DefensiveVoice(const Contact *c, ShotType t, float distFromNet, floa
 }
 
 // 設定の保存（sweetspot_settings.txt）：メニューで変えた設定を次に起動したときも使う
-typedef struct { int sets, women, you, opp, level, style, court, assist, feed, lanes, cam, hud, guides; float sens, vol; int lang, tod, wx, look, slide, bounce, ruleNet, ruleBody, hintReal, feedback, tempo, shake, bodyModel, modelOutline, records; } Settings;
+typedef struct { int sets, women, you, opp, level, style, court, assist, feed, lanes, cam, hud, guides; float sens, vol; int lang, tod, wx, look, slide, bounce, ruleNet, ruleBody, hintReal, feedback, tempo, shake, bodyModel, modelOutline, records, touch; } Settings;
 static const char *SETTINGS_FILE = "sweetspot_settings.txt";
 static void SaveSettingsFile(const Settings *s)
 {
@@ -230,6 +230,7 @@ static void SaveSettingsFile(const Settings *s)
     fprintf(f, "hit_shake=%d\n", s->shake);
     fprintf(f, "body_model=%d\n", s->bodyModel);
     fprintf(f, "model_outline2=%d\n", s->modelOutline);
+    fprintf(f, "touch_swipe=%d\n", s->touch);
     fprintf(f, "look=%d\nslide=%d\nbounce_ritual=%d\nrule_net_touch=%d\nrule_body_shot=%d\n", s->look, s->slide, s->bounce, s->ruleNet, s->ruleBody);
     fprintf(f, "sets=%d\nwomen=%d\nplay_as=%d\nopponent=%d\nai_level=%d\nstyle=%d\ncourt=%d\nassist=%d\npro_feed=%d\naim_lanes=%d\ncamera=%d\nscreen_info=%d\nguides=%d\nsensitivity=%.2f\nvolume=%.2f\nlanguage=%d\ntime_of_day=%d\nweather=%d\nname=%s\n",
             s->sets, s->women, s->you, s->opp, s->level, s->style, s->court, s->assist, s->feed, s->lanes, s->cam, s->hud, s->guides, s->sens, s->vol, s->lang, s->tod, s->wx, gPlayerName);
@@ -270,6 +271,7 @@ static bool LoadSettingsFile(Settings *s)
         else if (!strcmp(key, "slide")) s->slide = iv;
         else if (!strcmp(key, "bounce_ritual")) s->bounce = iv;
         else if (!strcmp(key, "model_outline2")) s->modelOutline = iv;
+        else if (!strcmp(key, "touch_swipe")) s->touch = iv;
         else if (!strcmp(key, "body_model")) s->bodyModel = iv;
         else if (!strcmp(key, "hit_shake")) s->shake = iv;
         else if (!strcmp(key, "tempo")) s->tempo = iv;
@@ -898,10 +900,10 @@ int main(void)
     // 設定：前回の設定を読む（なければ今の初期値）
     KeysReset();
 #define SaveSettings() do { Settings s_ = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, (int)gSurface, assistLevel, proFeed, aimLanes, \
-                                            camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast }; SaveSettingsFile(&s_); } while (0)
+                                            camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast, gTouchSwipe }; SaveSettingsFile(&s_); } while (0)
     {
         Settings s = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, (int)gSurface, assistLevel, proFeed, aimLanes,
-                       camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast };
+                       camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast, gTouchSwipe };
         bool loaded = LoadSettingsFile(&s);
         firstRun = !loaded;   // 設定ファイルがない＝初めての起動
         if (!loaded) gLang = SystemLangIsJapanese() ? LANG_JA : LANG_EN;   // 初めての起動は、パソコン・ブラウザの言語に合わせる（前は日本語に決め打ちで、海外の人に読めない画面を出していた）
@@ -926,6 +928,7 @@ int main(void)
             gTempo = Clamp(s.tempo, 0, 2);
             feedbackLevel = Clamp(s.feedback, 0, 2);
             gRecordToast = s.records != 0;
+            gTouchSwipe = s.touch != 0;
             hintRealDone = s.hintReal != 0;
         }
         AtmosNewMatch();
@@ -1066,7 +1069,7 @@ int main(void)
         if (app != APP_PLAY) {
             SfxCrowd(false, 0.0f);   // メニューの間は観客の音を止める
             enum { MI_PLAY, MI_TOURNAMENT, MI_MODE, MI_SETS, MI_TOUR, MI_PLAYER, MI_OPP, MI_AI, MI_STYLE, MI_COURT, MI_ASSIST, MI_FEED, MI_SENS, MI_AIM, MI_SOUND, MI_CAMERA, MI_HUD, MI_GUIDES, MI_LANG, MI_RESTART, MI_TITLE, MI_QUIT,
-                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_SEA_SLOT, MI_SEA_PLAYER, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
+                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_SEA_SLOT, MI_SEA_PLAYER, MI_TOUCH, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
             static int keyCap = -1;   // キー設定：押されたキーを待っている操作（-1 = 待っていない）
             static bool quitAsk = false;   // 「ゲームを終了しますか？」を聞いている（タイトルに戻るつもりで押す人が多いので確認する）
             static char keyMsg[96] = ""; static float keyMsgT = 0.0f;
@@ -1090,7 +1093,7 @@ int main(void)
                 items[n++] = MI_TOUR; items[n++] = MI_PLAYER; if (gYouPersona == 0 && !youRandom) items[n++] = MI_CP_EDIT; items[n++] = MI_OPP; items[n++] = MI_AI;
                 items[n++] = MI_COURT; items[n++] = MI_TIME; items[n++] = MI_WEATHER; items[n++] = MI_STYLE; items[n++] = MI_START; items[n++] = MI_BACK;
             } else if (menuPage == 2 && MOBILE_ONLY) {
-                items[n++] = MI_ASSIST; items[n++] = MI_FEEDBACK; items[n++] = MI_RECORDS; items[n++] = MI_SENS; items[n++] = MI_SOUND; items[n++] = MI_LOOK; items[n++] = MI_BODY; if (gBodyModel == 1) items[n++] = MI_OUTLINE; items[n++] = MI_SHAKE; items[n++] = MI_HUD; items[n++] = MI_LANG; items[n++] = MI_PG_RULES; items[n++] = MI_BACK;
+                items[n++] = MI_TOUCH; items[n++] = MI_ASSIST; items[n++] = MI_FEEDBACK; items[n++] = MI_RECORDS; items[n++] = MI_SENS; items[n++] = MI_SOUND; items[n++] = MI_LOOK; items[n++] = MI_BODY; if (gBodyModel == 1) items[n++] = MI_OUTLINE; items[n++] = MI_SHAKE; items[n++] = MI_HUD; items[n++] = MI_LANG; items[n++] = MI_PG_RULES; items[n++] = MI_BACK;
             } else if (menuPage == 8) {   // 自分の選手を作る
                 if (!MOBILE_ONLY) items[n++] = MI_NAME;
                 for (int a = 0; a < CP_STATS; a++) items[n++] = MI_CP_LV0 + a;
@@ -1285,6 +1288,7 @@ int main(void)
                     case MI_CP_TYPE:  gCustom.type = (gCustom.type + CP_TYPE_COUNT + change) % CP_TYPE_COUNT; CustomRebuild(); CustomSave(); break;
                     case MI_LOOK:   gLook = (gLook + 3 + change) % 3; break;
                     case MI_SEA_LEN: seasonLen = (seasonLen + 3 + change) % 3; break;
+                    case MI_TOUCH:   gTouchSwipe = !gTouchSwipe; break;
                     case MI_SEA_SLOT: SeasonSetSlot((SeasonGetSlot() - 1 + SEASON_SLOTS + change) % SEASON_SLOTS + 1); seasonHasSave = SeasonSaveExists(); break;
                     case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
                         int k = it - MI_CP_LOOK0, cnt = CustomLookCount(k);
@@ -1635,6 +1639,7 @@ int main(void)
                     case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
                         static const char *EN[CPL_COUNT] = { "Skin", "Hair color", "Shirt", "Shorts", "Shoes" }, *JA[CPL_COUNT] = { "肌", "髪の色", "シャツ", "ショーツ", "靴" };
                         int k = items[i] - MI_CP_LOOK0; label = gLang == LANG_JA ? JA[k] : EN[k]; value = CustomLookName(k); } break;
+                    case MI_TOUCH:    label = TR("Touch controls", "操作"); value = gTouchSwipe ? TR("SWIPE (one pad)", "払う（右半分で 1 つ）") : TR("BUTTONS", "ボタン"); break;
                     case MI_SEASON:   label = TR("SEASON", "シーズン"); value = TR("21 events, ranking, 1 year", "21 大会・ランキング・1 年"); break;
                     case MI_SEA_CONT: label = TR("CONTINUE THIS SAVE", "このセーブを続ける"); value = ""; break;
                     case MI_SEA_PLAYER: label = TR("Your player (this save)", "自分の選手（このセーブ）"); value = TR("spend season points", "シーズンで増えた点数を割り振る"); break;
@@ -1769,7 +1774,8 @@ int main(void)
                 DrawText(keyMsg, W / 2 - mw / 2, py + ph - 32, 20, ORANGE);
             }
             if ((titleMain || menuPage == 0) && MOBILE_ONLY) {
-                DrawText(MOBILE_AUTORUN ? TR("Tap to choose. In a match you run to the ball automatically: press a button to swing, slide your finger to aim.", "タップで選ぶ。試合では球の所へ自動で走る。ボタンを押して離すと打つ、押したまま指を動かすと狙い") : TR("Tap to choose. Left half of the screen: move. Press a button to swing, slide your finger to aim.", "タップで選ぶ。画面の左半分で動く。ボタンを押して離すと打つ、押したまま指を動かすと狙い"),
+                DrawText(gTouchSwipe ? TR("Tap to choose. Left half: move. Right half: press and release to hit - no swipe = flat, up = topspin, down = slice (far = lob / drop).", "タップで選ぶ。左半分で動く。右半分を押して離すと打つ：そのまま＝フラット、上へ払う＝トップ、下へ＝スライス（大きく＝ロブ・ドロップ）")
+                         : MOBILE_AUTORUN ? TR("Tap to choose. In a match you run to the ball automatically: press a button to swing, slide your finger to aim.", "タップで選ぶ。試合では球の所へ自動で走る。ボタンを押して離すと打つ、押したまま指を動かすと狙い") : TR("Tap to choose. Left half of the screen: move. Press a button to swing, slide your finger to aim.", "タップで選ぶ。画面の左半分で動く。ボタンを押して離すと打つ、押したまま指を動かすと狙い"),
                          titleMain ? px : px + 30, H - 58, 16, Fade(LIGHTGRAY, 0.85f));
             } else if (titleMain || menuPage == 0) {
                 DrawText(TextFormat(TR("In game: %s move, mouse aim + click to hit (keys only: %s/%s/%s)   Change keys: SETTINGS > Keys", "試合中：%s 移動、マウスで狙ってクリックで打つ（キーだけなら %s/%s/%s）   キーは 設定 → キー設定 で変えられる"),
@@ -2379,7 +2385,7 @@ int main(void)
                 bool serveReleased = in.released[P.chargeSrc];
                 if (serveReleased) {
                     P.anim.windup = 0.0f;
-                    ServeType type = (ServeType)P.chargingServe;
+                    ServeType type = in.releaseServe >= 0 ? (ServeType)in.releaseServe : (ServeType)P.chargingServe;   // スマホの払う操作：離したときの払い方
                     P.chargingServe = -1;
                     // 直前のフレームの間で、理想の打点の高さに一番近かった瞬間を使う（高すぎる球は打てない）
                     int best = -1;
@@ -2553,6 +2559,10 @@ int main(void)
         if (!playerServing && mode != MODE_SERVE && !botControls && P.downT <= 0.0f) {
             if (P.chargingShot < 0) {
                 if (in.shot >= 0) {
+                    if (in.autoAim && ball.active && ball.lastHitter == HITTER_OPP) {   // スマホの払う操作：相手のいない方へ（指を左右に動かせば変えられる）
+                        float side = ai.pos.x > 0.4f ? -1.0f : ai.pos.x < -0.4f ? 1.0f : (GetRandomValue(0, 1) ? 1.0f : -1.0f);
+                        P.aimSlide = side * AIM_CURVE_K * 0.75f;
+                    }
                     P.chargingShot = in.shot;
                     P.chargeSrc = in.source;
                     P.charge = 0.0f;
@@ -2582,7 +2592,7 @@ int main(void)
                 P.anim.smash = P.anim.windStroke == 2;
                 bool released = in.released[P.chargeSrc];
                 if (released) {
-                    ShotType rt = (ShotType)P.chargingShot;
+                    ShotType rt = in.releaseShot >= 0 ? (ShotType)in.releaseShot : (ShotType)P.chargingShot;   // スマホの払う操作：離したときの払い方
                     float rcharge = P.charge;
                     P.chargingShot = -1;
                     P.anim.windup = 0.0f;
@@ -4253,6 +4263,9 @@ int main(void)
                 y += 22;
                 Color mc = (serveMsg[0] == 'I' || serveMsg[0] == 'A') ? GREEN : (serveMsg[0] == 'L' ? YELLOW : RED);
                 HudText(serveMsg, 20, y, 22, mc); y += 30;
+            } else if (MOBILE_ONLY && gTouchSwipe) {   // スマホ版（払う操作）のサーブの説明
+                HudText(TR("Press the right half to toss, release at the top to hit.", "右半分を押してトス、いちばん高い所で離して打つ"), 20, y, 18, RAYWHITE); y += 22;
+                HudText(TR("Release with no swipe = flat, swipe up = kick, down = slice, far down = underarm.", "そのまま離す＝フラット、上へ払う＝キック、下へ＝スライス、下へ大きく＝アンダー"), 20, y, 18, RAYWHITE); y += 22;
             } else if (MOBILE_ONLY) {   // スマホ版のサーブの説明
                 HudText(TR("Press a button to toss, release at the top to hit.", "ボタンを押してトス、いちばん高い所で離して打つ"), 20, y, 18, RAYWHITE); y += 22;
                 HudText(TR("Kick = safe, Flat = fast, Under = underarm. Slide your finger to aim.", "キック＝入りやすい、フラット＝速い、アンダー＝下から。押したまま指で狙い"), 20, y, 18, RAYWHITE); y += 22;

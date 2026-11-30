@@ -1262,7 +1262,10 @@ typedef struct {
     InputSource source;         // 押した入力（離されたら振る）
     bool released[SRC_COUNT];   // 離された入力
     bool crouch;                // しゃがむ（Q を押している間）
+    int  releaseShot, releaseServe;   // スマホの払う操作：離したときに決まった球種・サーブ（-1 = 押したときのまま）
+    bool autoAim;               // スマホの払う操作：押した瞬間に、相手のいない方へ狙いを置く
 } PlayerInput;
+extern int gTouchSwipe;         // スマホの操作：1 = 払う（右半分の 1 つの面）、0 = ボタン（前の操作）
 
 void ReadKeyboardMouse(PlayerInput *in, bool mouseActive, bool skipMouseDelta, float aimSens, float dt);
 // キーの割り当て（設定で変えられる）
