@@ -47,6 +47,7 @@ void DrawBallAfterimage(const Vector3 *pts, int n, Vector3 camPos, float vr, flo
 #define TR(en, ja) (gLang == LANG_JA ? (ja) : (en))
 #define TL(en, ja) (en)   // 試合中のテロップ（コール・判定・警告）は英語のまま（いずれ音声のコールにする）
 void UiFontInit(void);
+const Font *UiSmoothFont(void);
 bool UiJapaneseOk(void);
 void UiDrawText(const char *t, int x, int y, int size, Color c);
 // ---- 新しい画面の部品（ui_kit.c）。座標・大きさは HTML のモック（1600×900）の値のまま ----
@@ -945,6 +946,10 @@ bool SeasonInjuryRoll(void);
 void SeasonInjured(void);
 int  SeasonScreen(int W, int H, float time);
 void SeasonSetTab(int t);
+bool SeasonCourtColors(int ev, Color *in, Color *out);   // 大会ごとのハードコートの色（なければ false）
+const char *SeasonEventCity(int ev);                     // 街の名前（コートに描く）
+extern int gCourtEvent;
+Color CourtColorIn(void); Color CourtColorOut(void); void CourtPrepare(void);
 void SeasonSetSub(int t, int sub);
 Rectangle SeasonMenuRowRect(int i, int n);                 // すべての設定（ハブの見た目）：項目の場所
 void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub);

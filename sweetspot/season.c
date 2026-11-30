@@ -65,6 +65,29 @@ static float PersonaStr(int p, int surf) { return TourPersonaStrength(p, surf); 
 const char *SeasonEventName(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].name; }
 const char *SeasonEventCourt(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].court; }
 const char *SeasonEventPlace(int ev) { const SeasonEvent *e = &EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS]; return gLang == LANG_JA ? e->placeJa : e->placeEn; }
+// 街の名前：場所の英語の最初の部分（「SYDNEY, AUSTRALIA - JAN」→「SYDNEY」）
+const char *SeasonEventCity(int ev)
+{
+    static char buf[40];
+    const char *p = EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].placeEn;
+    int n = 0; while (p[n] && p[n] != ',' && n < 39) { buf[n] = p[n]; n++; } buf[n] = 0;
+    return buf;
+}
+// 大会ごとのハードコートの色（内側 / 外側）。実際の大会の色をまねるが、そのままにはしない
+bool SeasonCourtColors(int ev, Color *in, Color *out)
+{
+    ev = ((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS;
+    if (EV[ev].surface != SURF_HARD) return false;
+    switch (ev) {
+        case 1:  *in = (Color){ 52, 120, 205, 255 }; *out = (Color){ 28, 62, 128, 255 }; return true;    // Sydney：明るい青 / 濃い青
+        case 15: *in = (Color){ 40, 88, 160, 255 };  *out = (Color){ 52, 120, 82, 255 }; return true;    // Boston：青 / 緑
+        case 3:  *in = (Color){ 50, 98, 170, 255 };  *out = (Color){ 92, 62, 128, 255 }; return true;    // Palm Springs：青 / 紫
+        case 4:  *in = (Color){ 34, 128, 140, 255 }; *out = (Color){ 22, 84, 92, 255 }; return true;     // Tampa Bay：青緑
+        case 2: case 18: case 19: *in = (Color){ 30, 58, 112, 255 }; *out = (Color){ 42, 46, 54, 255 }; return true;   // 室内：濃い青 / 黒っぽい灰
+        case 20: *in = (Color){ 28, 30, 36, 255 };   *out = (Color){ 54, 58, 66, 255 }; return true;     // Naples Finals：黒 / 濃い灰
+        default: return false;
+    }
+}
 int SeasonEventTier(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].tier; }
 int SeasonEventSurface(int ev) { return EV[((ev % SEASON_EVENTS) + SEASON_EVENTS) % SEASON_EVENTS].surface; }
 static int PointsFor(int ev, int wins)

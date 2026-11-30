@@ -31,6 +31,7 @@ void UiFontInit(void)
     }
 }
 bool UiJapaneseOk(void) { return gJaOk; }
+const Font *UiSmoothFont(void) { return gJaOk ? &gJaFont : NULL; }   // なめらかな字（コートの街の名前など）
 
 static bool UseJa(void) { return gLang == LANG_JA && gJaOk; }
 // シーズンのハブの中で前からの画面を描くとき：字を新しいフォント（Noto Sans JP、SDF）で描く。座標・大きさは今までどおり画面のピクセル

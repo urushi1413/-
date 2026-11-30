@@ -276,6 +276,54 @@ void LineAlongZ(float x, float z0, float z1)
     DrawCube((Vector3){ x, 0.002f, (z0 + z1) * 0.5f }, LINE_DRAW_W, 0.004f, fabsf(z1 - z0), RAYWHITE);
 }
 
+// シーズンの大会のコート：大会ごとの色と、ベースラインの後ろの街の名前
+int gCourtEvent = -1;   // 今の試合の大会（-1 = 大会ではない）
+Color CourtColorIn(void)  { Color i, o; if (gCourtEvent >= 0 && SeasonCourtColors(gCourtEvent, &i, &o)) return i; return SURFACES[gSurface].court; }
+Color CourtColorOut(void) { Color i, o; if (gCourtEvent >= 0 && SeasonCourtColors(gCourtEvent, &i, &o)) return o; return SURFACES[gSurface].outside; }
+static RenderTexture2D sWordRT; static int sWordEv = -2;
+void CourtPrepare(void)   // 3D を描く前に呼ぶ（街の名前の絵を作っておく。大会が変わったときだけ）
+{
+    int ev = (gCourtEvent >= 0 && gSurface != SURF_GRASS) ? gCourtEvent : -1;
+    if (ev == sWordEv) return;
+    sWordEv = ev;
+    if (ev < 0) return;
+    const char *city = SeasonEventCity(ev);
+    if (!sWordRT.id) { sWordRT = LoadRenderTexture(1024, 128); SetTextureFilter(sWordRT.texture, TEXTURE_FILTER_BILINEAR); }
+    BeginTextureMode(sWordRT);
+    ClearBackground(BLANK);
+    const Font *sf = UiSmoothFont();
+    if (sf) {   // なめらかな字で、少し字間をあけて
+        float fs = 112.0f, sp = 14.0f; Vector2 m = MeasureTextEx(*sf, city, fs, sp);
+        if (m.x > 1000.0f) { fs *= 1000.0f / m.x; sp *= 1000.0f / m.x; m = MeasureTextEx(*sf, city, fs, sp); }
+        DrawTextEx(*sf, city, (Vector2){ 512 - m.x / 2, 64 - m.y / 2 }, fs, sp, WHITE);
+    } else {
+        int fs = 104, w = MeasureText(city, fs);
+        if (w > 1000) { fs = fs * 1000 / w; w = MeasureText(city, fs); }
+        DrawText(city, 512 - w / 2, 64 - fs / 2, fs, WHITE);
+    }
+    EndTextureMode();
+}
+static void CourtWordmark(void)
+{
+    if (sWordEv < 0 || !sWordRT.id) return;
+    float w = 8.5f, h = w / 8.0f;   // 絵の縦横比 1024:128
+    Color c = Fade(WHITE, gSurface == SURF_CLAY ? 0.55f : 0.80f);
+    rlSetTexture(sWordRT.texture.id);
+    rlBegin(RL_QUADS);
+    rlColor4ub(c.r, c.g, c.b, c.a);
+    for (int side = -1; side <= 1; side += 2) {   // 奥（AI 側）は手前から読める向き、手前は奥から読める向き
+        float zc = side * (HALF_LEN + 2.1f), y = 0.0018f;
+        float s = (float)-side;   // 奥（side = -1）：文字の上は奥（-z）、左右は +x が右
+        rlNormal3f(0, 1, 0);
+        rlTexCoord2f(0, 1); rlVertex3f(-w / 2 * s, y, zc - h / 2 * s);   // 描いた絵は上下が逆に入っている
+        rlTexCoord2f(0, 0); rlVertex3f(-w / 2 * s, y, zc + h / 2 * s);
+        rlTexCoord2f(1, 0); rlVertex3f( w / 2 * s, y, zc + h / 2 * s);
+        rlTexCoord2f(1, 1); rlVertex3f( w / 2 * s, y, zc - h / 2 * s);
+    }
+    rlEnd();
+    rlSetTexture(0);
+}
+
 void DrawCourt(void)
 {
     const Surface *sf = &SURFACES[gSurface];
@@ -283,8 +331,9 @@ void DrawCourt(void)
     //   遠くのコートに地面の色（緑）が透けて出ていた。この平らな層は奥行きを使わず、描く順（地面 → コート → 縞 → ライン）で重ねる。
     //   DrawCourt は 3D の一番初めに呼ぶので、後から描く物（選手・スタンド・ネット）の隠れ方は変わらない
     rlDrawRenderBatchActive(); rlDisableDepthTest();
-    DrawPlane((Vector3){ 0, -0.001f, 0 }, (Vector2){ 40.0f, 60.0f }, sf->outside);
-    DrawPlane((Vector3){ 0, 0.0f, 0 }, (Vector2){ DOUBLES_W, COURT_LEN }, sf->court);
+    DrawPlane((Vector3){ 0, -0.001f, 0 }, (Vector2){ 40.0f, 60.0f }, CourtColorOut());
+    DrawPlane((Vector3){ 0, 0.0f, 0 }, (Vector2){ DOUBLES_W, COURT_LEN }, CourtColorIn());
+    (void)sf;
     if (gSurface == SURF_GRASS) {
         // 芝の刈り目（縞）
         for (int i = 0; i < 12; i++) {
@@ -313,6 +362,7 @@ void DrawCourt(void)
     LineAlongZ(0.0f, -SERVICE_Z, SERVICE_Z);
     LineAlongZ(0.0f,  HALF_LEN - 0.10f,  HALF_LEN);   // センターマーク
     LineAlongZ(0.0f, -HALF_LEN, -HALF_LEN + 0.10f);
+    CourtWordmark();
     rlDrawRenderBatchActive(); rlEnableDepthTest();
 
     // ネット（たるみを再現するため細かく分けて描く）

@@ -1917,6 +1917,7 @@ int main(void)
         }
         if (restart) {
             seasonPts = 0;
+            gCourtEvent = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? tour.event : -1;   // 大会ごとのコートの色・街の名前
             if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
             gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             sugPending = 0;
@@ -3802,6 +3803,7 @@ int main(void)
         UpdateSpeedBoard(speedBoardKmh);   // スピードメーター（数字が変わったときだけ描き直す）
         BeginDrawing();
         PixelBegin(); DrawSky(cam);   // 空（時間帯と天気）
+        CourtPrepare();   // シーズンの大会：街の名前の絵
         BeginMode3D(cam);
             DrawCourt();
             if (mode == MODE_MATCH) DrawStadium(cam.position, ball.pos, crowdExcite, (float)GetTime(), lineCallPos, lineCallT);
@@ -4169,8 +4171,8 @@ int main(void)
             DrawRectangle(px, py, pw, ph, Fade((Color){ 20, 60, 110, 255 }, 0.92f * al));
             // 外側（下）とライン（上へ 5cm）とコートの内側
             int edgeY = py + ph / 2 + 30;
-            DrawRectangle(px, py + 26, pw, edgeY - py - 26, Fade(SURFACES[gSurface].court, al));
-            DrawRectangle(px, edgeY, pw, py + ph - edgeY, Fade(SURFACES[gSurface].outside, al));
+            DrawRectangle(px, py + 26, pw, edgeY - py - 26, Fade(CourtColorIn(), al));
+            DrawRectangle(px, edgeY, pw, py + ph - edgeY, Fade(CourtColorOut(), al));
             DrawRectangle(px, edgeY - (int)(LINE_W * S), pw, (int)(LINE_W * S), Fade(RAYWHITE, al));
             // 球：中心はラインの外側の縁から lineDist だけ外。線に沿う向きの位置は真ん中に置く
             float cx = px + pw * 0.5f, cy = edgeY + hawk.lineDist * S;
