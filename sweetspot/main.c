@@ -116,9 +116,11 @@ static void DrawMatchSummary(const char *title, const char *sub, const char *foo
     int px = W / 2 - pw / 2, py = SummaryTop();
     if (px + pw > rightLimit - 10) px = rightLimit - 10 - pw;
     if (px < 4) px = 4;
-    Color head = { 70, 40, 110, 240 }, rowA = { 20, 80, 50, 235 }, rowB = { 25, 95, 60, 235 };
+    bool sea = gCourtEvent >= 0;   // シーズンの大会：ハブと同じ色と字
+    if (sea) UiSdfTextMode(true);
+    Color head = sea ? UiHex(0x16233A) : (Color){ 70, 40, 110, 240 }, rowA = sea ? UiHex(0x111B2A) : (Color){ 20, 80, 50, 235 }, rowB = sea ? UiHex(0x0E1826) : (Color){ 25, 95, 60, 235 };
     Color you = RAYWHITE, aiC = (Color){ 255, 215, 90, 255 };
-    DrawRectangle(px, py, pw, SUMMARY_DRAWN, (Color){ 10, 26, 20, 255 });   // 下地：後ろの絵や文字が、行のすき間や半透明の行から透けて文字に重ならないように
+    DrawRectangle(px, py, pw, SUMMARY_DRAWN, sea ? UiHex(0x0A111C) : (Color){ 10, 26, 20, 255 });   // 下地：後ろの絵や文字が、行のすき間や半透明の行から透けて文字に重ならないように
     DrawRectangle(px, py, pw, 70, head);
     // セットのスコア（右）と見出し（左）：見出しはセットのスコアにかからない大きさに
     char sets[64] = { 0 };
@@ -130,7 +132,7 @@ static void DrawMatchSummary(const char *title, const char *sub, const char *foo
       DrawText(title, px + 24, py + 18 + (36 - tfs) / 2, tfs, RAYWHITE); }
     int y = py + 74;
     if (sub && sub[0]) {   // 見出しの下の 1 行（負けたときの「惜しさ」、今日のコーチ）。行を少し詰めて、表の高さは変えない
-        DrawRectangle(px, y, pw, 30, (Color){ 50, 30, 85, 245 });
+        DrawRectangle(px, y, pw, 30, sea ? UiHex(0x1F3156) : (Color){ 50, 30, 85, 245 });
         int sf = 20; while (sf > 12 && MeasureText(sub, sf) > pw - 40) sf--;
         DrawText(sub, px + 20, y + 5 + (20 - sf) / 2, sf, RAYWHITE);
         y += 32; rowH = SUMMARY_ROW_H - 3;
@@ -184,6 +186,7 @@ static void DrawMatchSummary(const char *title, const char *sub, const char *foo
     DrawRectangle(px, y, pw, 40, Fade(BLACK, 0.75f));
     { int ff = 20; while (ff > 12 && MeasureText(footer, ff) > pw - 20) ff--;   // 長い案内は小さくして表の幅に収める
       DrawText(footer, px + pw / 2 - MeasureText(footer, ff) / 2, y + 10, ff, LIGHTGRAY); }
+    UiSdfTextMode(false);
 }
 
 // 体勢が崩れて取った球か（ラケットでぎりぎり取って地面に当たる音を鳴らす）：飛びついた、または手が届くぎりぎり。
@@ -1202,9 +1205,10 @@ int main(void)
             if (!nameEditing && (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT)))  change = -1;
             if (!nameEditing && (IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT))) change = +1;
             if (!nameEditing && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) activate = true;
+            bool smLook = seasonMenu || menuPage == 9 || (menuPage == 8 && seasonEditBack);   // シーズンの画面（設定・セーブ・自分の選手）はハブと同じ見た目
             Vector2 mp = GetMousePosition();
             for (int i = 0; i < n && !keyWaiting; i++) {
-                Rectangle rr = seasonMenu ? SeasonMenuRowRect(i, n) : (Rectangle){ (float)px + 20, (float)(rowY0 + i * rowH), (float)pw - 40, (float)rowH - 4 };
+                Rectangle rr = smLook ? SeasonMenuRowRect(i, n) : (Rectangle){ (float)px + 20, (float)(rowY0 + i * rowH), (float)pw - 40, (float)rowH - 4 };
                 if (CheckCollisionPointRec(mp, rr)) {
                     if (menuFrames > 10 && Vector2Length(GetMouseDelta()) > 0.0f) menuSel = i;   // 開いた直後のマウスの跳びは無視
                     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))  { menuSel = i; activate = true; }
@@ -1443,9 +1447,11 @@ int main(void)
                 gSurface = keepSurf;
                 // 左側を暗くして文字を読みやすく
                 DrawRectangleGradientH(0, 0, W * 6 / 10, H, Fade(BLACK, 0.80f), Fade(BLACK, 0.0f));
-            } else if (seasonMenu) {   // シーズンの「すべての設定」：ハブと同じ見た目
-                const char *st = menuPage == 5 ? TR("Keys", "キー設定") : menuPage == 7 ? TR("Rules", "ルール") : TR("All settings", "すべての設定");
+            } else if (smLook) {   // シーズンの「すべての設定」・シーズンの始め方・自分の選手：ハブと同じ見た目
+                const char *st = menuPage == 5 ? TR("Keys", "キー設定") : menuPage == 7 ? TR("Rules", "ルール") : menuPage == 9 ? TR("Season", "シーズン") : menuPage == 8 ? TR("Your player", "自分の選手") : TR("All settings", "すべての設定");
                 const char *ss = menuPage == 5 ? (keyCap >= 0 ? TR("Press a key  (Esc: cancel)", "割り当てるキーを押す（Esc：やめる）") : TR("Enter / click: change key", "Enter / クリック：キーを変える"))
+                               : menuPage == 9 ? TR("Pick a save: continue it, or set up and start a new season. Esc: back", "セーブを選んで続ける。新しく始めるときは設定を決めてから。Esc：戻る")
+                               : menuPage == 8 ? TR("Spend your points. Esc: back", "点数を割り振る。Esc：戻る")
                                : TR("Changes apply from the next match. Esc: back", "次の試合から効きます。Esc：戻る");
                 SeasonMenuBackdrop(W, H, st, ss);
             } else {
@@ -1472,7 +1478,7 @@ int main(void)
                     if (dc[0]) DrawText(TextFormat(TR("CHALLENGE CLEARED!  Your code: %s", "チャレンジ達成！ あなたのコード：%s"), dc), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
                     else DrawText(TR("CHALLENGE: beat AI NORMAL or PRO on REAL and get the full game free", "チャレンジ：AI「ふつう」か「プロ」に「リアル」で勝つと、製品版が無料"), px + 4, 258, 20, (Color){ 255, 215, 70, 255 });
                 }
-            } else if (!seasonMenu) {
+            } else if (!smLook) {
                 bool leftPanel = menuPage == 1 || menuPage == 3;
                 if (!leftPanel) { DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.75f)); DrawRectangleLines(px, py, pw, ph, Fade(RAYWHITE, 0.4f)); }
                 else DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.55f));
@@ -1543,7 +1549,7 @@ int main(void)
             for (int i = 0; i < n; i++) {
                 int ry = rowY0 + i * rowH;
                 bool sel = i == menuSel;
-                if (sel && !seasonMenu) {
+                if (sel && !smLook) {
                     if (titleMain) { DrawRectangle(px - 10, ry, pw, rowH - 6, Fade(YELLOW, 0.20f)); DrawRectangle(px - 10, ry, 6, rowH - 6, YELLOW); }
                     else DrawRectangle(px + 20, ry, pw - 40, rowH - 4, Fade(YELLOW, 0.18f));
                 }
@@ -1562,7 +1568,7 @@ int main(void)
                     Color lc2 = sel ? YELLOW : RAYWHITE;
                     DrawText(ActionName(a), px + 40, ry + (rowH - 4 - fs) / 2, fs, lc2);
                     const char *v = keyCap == a ? (fmodf((float)GetTime(), 0.8f) < 0.5f ? TR("press a key...", "キーを押す…") : "") : TextFormat("[ %s ]", KeyName(gKeys[a]));
-                    if (seasonMenu) { SeasonMenuRow(i, n, ActionName(a), keyCap == a ? v : KeyName(gKeys[a]), sel, true); continue; }
+                    if (smLook) { SeasonMenuRow(i, n, ActionName(a), keyCap == a ? v : KeyName(gKeys[a]), sel, true); continue; }
                     DrawText(v, px + pw - 40 - MeasureText(v, fs), ry + (rowH - 4 - fs) / 2, fs, keyCap == a ? ORANGE : lc2);
                     continue;
                 }
@@ -1648,7 +1654,7 @@ int main(void)
                                                    : (tour.active && tour.event >= 0) ? TR("RETIRE AND BACK TO TITLE", "棄権してタイトルへ") : TR("BACK TO TITLE SCREEN", "タイトル画面に戻る"); break;
                     case MI_QUIT:    label = TR("QUIT GAME", "ゲームを終了する"); break;
                 }
-                if (seasonMenu) {   // ハブの見た目の行（開く項目は「>」だけ）
+                if (smLook) {   // ハブの見た目の行（開く項目は「>」だけ）
                     bool opens = items[i] == MI_KEYS || items[i] == MI_PG_RULES || items[i] == MI_BACK || items[i] == MI_KEYRESET || items[i] == MI_NAME;
                     SeasonMenuRow(i, n, label, value, sel, opens);
                     continue;
@@ -1739,7 +1745,7 @@ int main(void)
             }
             // ---- 下の案内 ----
             const char *hint = MOBILE_ONLY ? TR("Tap: choose / change", "タップ：選ぶ・変える") : TR("W/S select   A/D change   Enter OK   Esc back   (mouse: L-click next, R-click back)", "W/S：選ぶ   A/D：変える   Enter：決定   Esc：戻る（マウス：左クリックで次、右クリックで前）");
-            if (!seasonMenu) DrawText(hint, titleMain ? px : ((menuPage == 1 || menuPage == 3) ? px + 20 : px + 30), H - 34, 16, LIGHTGRAY);   // ハブの見た目では下のキーの案内を出している
+            if (!smLook) DrawText(hint, titleMain ? px : ((menuPage == 1 || menuPage == 3) ? px + 20 : px + 30), H - 34, 16, LIGHTGRAY);   // ハブの見た目では下のキーの案内を出している
             if (SHOW_VERSION && titleMain) {   // 表紙の右上に版（リリースまで）
                 const char *ver = TextFormat(TR("v%s dev  %s", "v%s 開発版  %s"), GAME_VERSION, BUILD_ID);
                 int vf = 18; while (vf > 12 && MeasureText(ver, vf) > W - 40) vf--;

@@ -465,13 +465,28 @@ const char *TourEndMessage(const Tournament *t)
     return msg;
 }
 
+// シーズンの画面の色（ハブと同じ。release/mock/Main.dc.html）
+#define T_BG    UiHex(0x0A111C)
+#define T_CARD  UiHex(0x111B2A)
+#define T_CARDB UiHex(0x1E2B3F)
+#define T_LIME  UiHex(0xC9F04A)
+#define T_GOLD  UiHex(0xE8C24A)
+#define T_MUTED UiHex(0x8A97AB)
+#define T_TEXT  UiHex(0xE8EDF5)
+#define T_ME    UiHex(0x1F3156)
+static void TCard(float x, float y, float w, float h, Color fill)   // 角丸のカード（枠つき）
+{
+    DrawRectangleRounded((Rectangle){ x, y, w, h }, 12.0f / fminf(w, h), 8, T_CARDB);
+    DrawRectangleRounded((Rectangle){ x + 1, y + 1, w - 2, h - 2 }, 11.0f / fminf(w - 2, h - 2), 8, fill);
+}
+static Color SurfAccent(int s) { return s == SURF_CLAY ? UiHex(0xD9733B) : s == SURF_GRASS ? UiHex(0x3FA35B) : UiHex(0x2F6FE0); }
 // シーズンの予選：本戦の組み合わせ表は、予選を勝ち抜いてから出す。ここでは予選の道のりだけ
 static void DrawQualifying(const Tournament *t, int W, int H, float time)
 {
-    Color bg = t->surface == SURF_CLAY ? (Color){ 120, 55, 30, 255 } : t->surface == SURF_GRASS ? (Color){ 30, 70, 40, 255 } : (Color){ 20, 70, 130, 255 };
-    ClearBackground(bg);
+    ClearBackground(T_BG);
+    DrawRectangle(0, 0, W, 6, SurfAccent(t->surface));
     const char *title = TourTitle(t);
-    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 30, 44, YELLOW);
+    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 30, 44, SeasonEventTier(t->event) == 0 ? T_GOLD : T_TEXT);
     const char *sub = TextFormat("%s  -  %s", SeasonEventPlace(t->event), TR("QUALIFYING", "予選"));
     UiDrawText(sub, W / 2 - UiMeasureText(sub, 20) / 2, 84, 20, LIGHTGRAY);
     const char *ex = TextFormat(TR("Win %d qualifying match%s to reach the main draw of %d.", "予選を %d 試合勝ち抜くと、%d 人の本戦に入れる"), t->nQual, t->nQual > 1 ? "es" : "", t->size);
@@ -481,10 +496,10 @@ static void DrawQualifying(const Tournament *t, int W, int H, float time)
     for (int q = 0; q < t->nQual; q++) {
         int x = x0 + q * (bw + gap);
         bool cur = q == t->qualIdx, done = q < t->qualIdx;
-        DrawRectangle(x, y0, bw, 200, Fade(BLACK, cur ? 0.45f : 0.25f));
-        if (cur) DrawRectangleLinesEx((Rectangle){ (float)x, (float)y0, (float)bw, 200 }, 3.0f, Fade(YELLOW, 0.6f + 0.4f * sinf(time * 4.0f)));
+        TCard((float)x, (float)y0, (float)bw, 200, cur ? T_ME : T_CARD);
+        if (cur) DrawRectangleRoundedLinesEx((Rectangle){ (float)x, (float)y0, (float)bw, 200 }, 12.0f / 200.0f, 8, 2.0f, Fade(T_LIME, 0.6f + 0.4f * sinf(time * 4.0f)));
         const char *rn = t->nQual >= 2 ? (q == 0 ? TR("QUALIFYING R1", "予選 1 回戦") : TR("QUALIFYING FINAL", "予選決勝")) : TR("QUALIFYING", "予選");
-        UiDrawText(rn, x + 20, y0 + 16, 22, cur ? YELLOW : LIGHTGRAY);
+        UiDrawText(rn, x + 20, y0 + 16, 22, cur ? T_LIME : T_MUTED);
         int op = t->qualList[q];
         UiDrawText(TR("vs", "対"), x + 20, y0 + 60, 20, LIGHTGRAY);
         UiDrawText(SeasonPlayerName(op), x + 20, y0 + 88, 28, done ? GRAY : RAYWHITE);
@@ -497,21 +512,22 @@ static void DrawQualifying(const Tournament *t, int W, int H, float time)
     const char *nd = TextFormat(TR("Main draw: %d players  -  shown after you qualify", "本戦：%d 人  -  予選を勝ち抜いたら組み合わせが出る"), t->size);
     UiDrawText(nd, W / 2 - UiMeasureText(nd, 18) / 2, y0 + 240, 18, Fade(LIGHTGRAY, 0.8f));
     const char *msg = TourEndMessage(t);
-    UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 70, 24, YELLOW);
+    UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 70, 24, T_LIME);
 }
 
 // ファイナルの総当たり：2 つの組の表（勝敗）と、終わった試合の結果
 static void DrawRR(const Tournament *t, int W, int H, float time)
 {
-    ClearBackground((Color){ 22, 24, 30, 255 });
+    ClearBackground(T_BG);
+    DrawRectangle(0, 0, W, 6, T_GOLD);
     const char *title = TourTitle(t);
-    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 24, 44, YELLOW);
+    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 24, 44, T_GOLD);
     const char *sub = TextFormat("%s  -  %s", SeasonEventPlace(t->event), TR("ROUND ROBIN: top 2 of each group reach the semifinals", "ラウンドロビン：各組の上位 2 人が準決勝へ"));
     UiDrawText(sub, W / 2 - UiMeasureText(sub, 18) / 2, 78, 18, LIGHTGRAY);
     for (int g = 0; g < 2; g++) {
         int x = 80 + g * 580, y = 130, w = 520;
-        DrawRectangle(x, y, w, 230, Fade(BLACK, 0.35f));
-        UiDrawText(g == 0 ? TR("GROUP A", "グループ A") : TR("GROUP B", "グループ B"), x + 20, y + 14, 24, YELLOW);
+        TCard((float)x, (float)y, (float)w, 230, T_CARD);
+        UiDrawText(g == 0 ? TR("GROUP A", "グループ A") : TR("GROUP B", "グループ B"), x + 20, y + 14, 24, T_LIME);
         UiDrawText(TR("W-L", "勝敗"), x + w - 90, y + 18, 18, LIGHTGRAY);
         int mem[4]; for (int p = 0; p < 4; p++) mem[p] = GroupMember(t, g, p);
         for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (mem[i] >= 0 && mem[j] >= 0 && (t->rrW[mem[j]] > t->rrW[mem[i]] || (t->rrW[mem[j]] == t->rrW[mem[i]] && t->rrBeat[mem[j]][mem[i]]))) { int x2 = mem[i]; mem[i] = mem[j]; mem[j] = x2; }
@@ -519,10 +535,10 @@ static void DrawRR(const Tournament *t, int W, int H, float time)
             int e = mem[i]; if (e < 0) continue;
             int ry = y + 56 + i * 42;
             bool me = t->slot[e] < 0;
-            if (me) DrawRectangle(x + 10, ry - 4, w - 20, 36, Fade((Color){ 60, 110, 200, 255 }, 0.6f));
-            if (i == 1) DrawRectangle(x + 10, ry + 34, w - 20, 2, Fade(YELLOW, 0.4f));   // 準決勝に進める線
-            UiDrawText(TextFormat("%d", i + 1), x + 20, ry, 22, i < 2 ? YELLOW : LIGHTGRAY);
-            UiDrawText(t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : TourEntrantName(t, e), x + 56, ry, 22, me ? YELLOW : RAYWHITE);
+            if (me) DrawRectangleRounded((Rectangle){ (float)x + 10, (float)ry - 4, (float)w - 20, 36 }, 0.3f, 6, T_ME);
+            if (i == 1) DrawRectangle(x + 10, ry + 34, w - 20, 2, Fade(T_LIME, 0.4f));   // 準決勝に進める線
+            UiDrawText(TextFormat("%d", i + 1), x + 20, ry, 22, i < 2 ? T_LIME : T_MUTED);
+            UiDrawText(t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : TourEntrantName(t, e), x + 56, ry, 22, me ? T_LIME : T_TEXT);
             UiDrawText(TextFormat("%d-%d", t->rrW[e], t->rrL[e]), x + w - 90, ry, 22, RAYWHITE);
         }
     }
@@ -534,22 +550,30 @@ static void DrawRR(const Tournament *t, int W, int H, float time)
             int a = GroupMember(t, g, RR_PAIR[k][m][0]), b = GroupMember(t, g, RR_PAIR[k][m][1]);
             if (a < 0 || b < 0) continue;
             int w = t->rrBeat[a][b] ? a : b, l = w == a ? b : a;
-            UiDrawText(TextFormat(TR("%s d. %s  %s", "%s が %s に勝ち  %s"), TourEntrantName(t, w), TourEntrantName(t, l), t->rrScore[k][g * 2 + m]), 200 + g * 540, y + m * 24, 16, (t->slot[w] < 0 || t->slot[l] < 0) ? YELLOW : RAYWHITE);
+            UiDrawText(TextFormat(TR("%s d. %s  %s", "%s が %s に勝ち  %s"), TourEntrantName(t, w), TourEntrantName(t, l), t->rrScore[k][g * 2 + m]), 200 + g * 540, y + m * 24, 16, (t->slot[w] < 0 || t->slot[l] < 0) ? T_LIME : T_TEXT);
         }
         y += 58;
     }
     const char *msg = TourEndMessage(t);
-    UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 60, 24, YELLOW);
+    UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 60, 24, T_LIME);
     (void)time;
 }
 
+static void TourDrawInner(const Tournament *t, int W, int H, float time);
 void TourDraw(const Tournament *t, int W, int H, float time)
+{
+    if (t->event >= 0) UiSdfTextMode(true);   // シーズン：ハブと同じ字
+    TourDrawInner(t, W, H, time);
+    UiSdfTextMode(false);
+}
+static void TourDrawInner(const Tournament *t, int W, int H, float time)
 {
     if (t->event >= 0 && t->qualOpp >= 0) { DrawQualifying(t, W, H, time); return; }
     if (t->rr || (t->rrOut && t->nEnt == 8 && t->size == 4 && false)) { DrawRR(t, W, H, time); return; }
     bool ev = t->event >= 0;
-    ClearBackground(ev ? (t->surface == SURF_CLAY ? SlamColor(1) : t->surface == SURF_GRASS ? SlamColor(2) : SlamColor(0)) : SlamColor(t->slam));
-    Color accent = (ev ? t->surface == SURF_GRASS && SeasonEventTier(t->event) == 0 : t->slam == 2) ? (Color){ 200, 170, 230, 255 } : YELLOW;   // ウィンブルドンは紫
+    ClearBackground(ev ? T_BG : SlamColor(t->slam));
+    if (ev) DrawRectangle(0, 0, W, 6, SurfAccent(t->surface));
+    Color accent = ev ? (SeasonEventTier(t->event) == 0 ? T_GOLD : T_LIME) : t->slam == 2 ? (Color){ 200, 170, 230, 255 } : YELLOW;   // ウィンブルドンは紫
     const char *title = TourTitle(t);
     UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 18, 44, accent);
     const char *surfName = t->surface == SURF_CLAY ? TR("CLAY", "クレー") : t->surface == SURF_GRASS ? (gAllWhite ? TR("GRASS (all white)", "芝（服は白だけ）") : TR("GRASS", "芝")) : TR("HARD", "ハード");
@@ -609,8 +633,9 @@ void TourDraw(const Tournament *t, int W, int H, float time)
             if (r > 0 && (t->winner[r - 1][i] < 0 || inPh < 0.75f)) e = -1;   // まだ決まっていない（見せていない）
             float myPh = r < t->rounds ? RevPhase(r, i / 2) : 2.0f;     // この枠の人の試合
             bool active = myPh >= 0.0f && myPh < 1.0f;
-            Color box = (e >= 0 && t->slot[e] < 0) ? (Color){ 60, 110, 200, 255 } : (Color){ 30, 35, 45, 255 };
-            DrawRectangle(x, (int)y - bh / 2, colW - 16, bh, Fade(box, 0.9f));
+            Color box = (e >= 0 && t->slot[e] < 0) ? (ev ? T_ME : (Color){ 60, 110, 200, 255 }) : (ev ? T_CARD : (Color){ 30, 35, 45, 255 });
+            if (ev) DrawRectangleRounded((Rectangle){ (float)x, y - bh / 2, (float)colW - 16, (float)bh }, 0.3f, 6, box);
+            else DrawRectangle(x, (int)y - bh / 2, colW - 16, bh, Fade(box, 0.9f));
             if (active && e >= 0) {   // 試合中：枠が光る
                 float pulse = 0.5f + 0.5f * sinf(time * 14.0f);
                 DrawRectangleLinesEx((Rectangle){ (float)x - 1, y - bh / 2 - 1, (float)colW - 14, (float)bh + 2 }, 2.0f, Fade(accent, 0.5f + 0.5f * pulse * (1.0f - Clamp01((myPh - 0.4f) * 3.0f))));
