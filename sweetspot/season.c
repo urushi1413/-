@@ -1372,6 +1372,106 @@ static float WrapText(UiFontId f, const char *t, float x, float y, float px, flo
     line[ll] = 0; if (ll && draw) UiText(f, line, x, yy, px, c, 0);
     return yy + (ll ? lineH : 0) - y;
 }
+
+// ---- ニュースの写真：ゲームの 3D で描いた絵（コート・コートの選手・記者会見）。記事を選んだら 1 回だけ描いて取っておく ----
+enum { PH_COURT, PH_PLAYER, PH_PRESS };
+#define PHOTO_W 880
+#define PHOTO_H 300
+static RenderTexture2D sPhotoRT;
+static unsigned sPhotoKey = 0xffffffffu, sWantKey = 0xffffffffu;
+static NewsItem sWantItem;
+static int PhotoKind(const NewsItem *it)
+{
+    switch (it->kind) {
+        case NK_OPINION: case NK_ABOUTYOU: case NK_SCANDAL: case NK_COACH: case NK_SPONSOR: case NK_YOU_QUAL: return PH_PRESS;
+        case NK_YOU_TITLE: case NK_STREAK: case NK_INJURY: case NK_YOU_INJURY: case NK_CHAMP: case NK_YOU_RESULT: return PH_PLAYER;
+        default: return PH_COURT;
+    }
+}
+static unsigned PhotoKey(const NewsItem *it) { return (unsigned)(it->kind * 1000003 + it->week * 7919 + (it->a + 2) * 101 + it->tpl) ^ (gLang == LANG_JA ? 0x55u : 0u); }
+// 選手の見た目を入れる（架空の選手は名前の種、自分は自分の見た目）。シャツの色を返す
+static Color PhotoLook(SwingAnim *a, int pi)
+{
+    memset(a, 0, sizeof(*a)); a->swingT = -1.0f;
+    int p = SeasonPlayerPersona(pi);
+    if (p < 0) { gOppLookSeed = -1; ApplyLook(a, -1); return YouShirt(); }
+    gOppLookSeed = p == 0 ? NameSeed(SeasonPlayerName(pi)) : -1;
+    ApplyLook(a, p);
+    return PersonaShirt(p);
+}
+static void RenderPhoto(const NewsItem *it)
+{
+    if (!sPhotoRT.id) { sPhotoRT = LoadRenderTexture(PHOTO_W, PHOTO_H); SetTextureFilter(sPhotoRT.texture, TEXTURE_FILTER_BILINEAR); }
+    int ev = it->ev >= 0 && it->ev < SEASON_EVENTS ? it->ev : 0;
+    SurfaceType keepS = gSurface; int keepC = gCourtEvent; bool keepW = gAllWhite; int keepSeed = gOppLookSeed;
+    gSurface = (SurfaceType)EV[ev].surface; gCourtEvent = ev; gAllWhite = EV[ev].tier == 0 && EV[ev].surface == SURF_GRASS;
+    int kind = PhotoKind(it);
+    if (kind != PH_PRESS) CourtPrepare();   // 街の名前の絵（別のテクスチャに描くので、写真を描き始める前に）
+    int pi = it->a >= 0 ? it->a : SeasonYou();
+    SwingAnim a; Color shirt = PhotoLook(&a, pi);
+    BeginTextureMode(sPhotoRT);
+    if (kind == PH_PRESS) {   // 記者会見：大会名の入った背景の壁、机とマイク、選手
+        ClearBackground(UiHex(0x14213A));
+        const char *nm = EV[ev].name;
+        for (int row = 0; row < 7; row++) for (int col = -1; col < 6; col++) {
+            int x = col * 200 + (row % 2) * 100, y = row * 46 + 4;
+            DrawText(nm, x, y, 14, Fade(WHITE, 0.35f));
+            DrawText(SeasonEventCity(ev), x + 40, y + 20, 12, Fade(UiHex(0xC9F04A), 0.45f));
+        }
+        Camera3D cam = { 0 }; cam.position = (Vector3){ 0.35f, 1.42f, 2.3f }; cam.target = (Vector3){ 0, 1.28f, 0 }; cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 30; cam.projection = CAMERA_PERSPECTIVE;
+        BeginMode3D(cam);
+        a.celebKind = CELEB_NONE;
+        DrawFigure((Vector3){ 0, 0, -0.05f }, false, shirt, &a, 0.0f);   // カメラの方を向く（机で腰から下は隠れる）
+        DrawCube((Vector3){ 0, 0.95f, 0.55f }, 2.6f, 0.06f, 0.7f, UiHex(0xE8EDF5));          // 机（白い布）
+        DrawCube((Vector3){ 0, 0.47f, 0.89f }, 2.6f, 0.94f, 0.04f, UiHex(0x2F6FE0));         // 机の前の幕
+        DrawCube((Vector3){ 0, 0.86f, 0.915f }, 2.6f, 0.05f, 0.02f, UiHex(0xC9F04A));        // 幕の線
+        for (int m = -1; m <= 1; m++) {   // マイク
+            Vector3 b = { m * 0.18f, 0.98f, 0.50f }, t2 = { m * 0.12f, 1.25f, 0.22f };
+            DrawCylinderEx(b, t2, 0.012f, 0.012f, 6, DARKGRAY);
+            DrawSphere(t2, 0.04f, m == 0 ? UiHex(0xC9F04A) : (Color){ 30, 30, 34, 255 });
+        }
+        EndMode3D();
+        DrawRectangle(0, PHOTO_H - 30, PHOTO_W, 30, Fade(BLACK, 0.45f));
+        DrawText(TR("PRESS CONFERENCE", "記者会見"), 14, PHOTO_H - 24, 16, Fade(WHITE, 0.9f));
+    } else {
+        ClearBackground((Color){ 120, 170, 220, 255 });
+        Camera3D cam = { 0 }; cam.up = (Vector3){ 0, 1, 0 }; cam.projection = CAMERA_PERSPECTIVE;
+        if (kind == PH_COURT) { cam.position = (Vector3){ 0, 9.5f, 25.0f }; cam.target = (Vector3){ 0, 0, -2.0f }; cam.fovy = 44; }
+        else { cam.position = (Vector3){ 1.2f, 1.35f, -8.5f }; cam.target = (Vector3){ 0, 1.15f, -12.6f }; cam.fovy = 30; }
+        BeginMode3D(cam);
+        DrawCourt();
+        DrawStadium(cam.position, (Vector3){ 0, -10, 0 }, 0.4f, 1.0f, (Vector3){ 0, -10, 0 }, 99.0f);
+        if (kind == PH_COURT) {
+            SwingAnim b; Color sb = PhotoLook(&b, it->b >= 0 ? it->b : pi);
+            DrawFigure((Vector3){ 0.8f, 0, 12.4f }, true, sb, &b, 0.0f);
+            SwingAnim c; Color sc = PhotoLook(&c, pi);
+            DrawFigure((Vector3){ -0.6f, 0, -12.6f }, false, sc, &c, 0.0f);
+        } else {
+            bool hurt = it->kind == NK_INJURY || it->kind == NK_YOU_INJURY;
+            a.celebKind = (it->kind == NK_YOU_TITLE || it->kind == NK_CHAMP) ? CELEB_TROPHY : hurt ? CELEB_HANDS_HEAD : CELEB_FIST;
+            a.celebDur = 3.0f; a.celebT = 1.6f;
+            DrawFigure((Vector3){ 0, 0, -12.6f }, false, shirt, &a, 0.0f);
+        }
+        EndMode3D();
+    }
+    EndTextureMode();
+    gSurface = keepS; gCourtEvent = keepC; gAllWhite = keepW; gOppLookSeed = keepSeed;
+    sPhotoKey = PhotoKey(it);
+}
+void SeasonPhotoPrepare(void) { if (sWantKey != sPhotoKey && sWantKey != 0xffffffffu) RenderPhoto(&sWantItem); }   // 描く前に呼ぶ（記事を選んだ次の画面で写真を作る）
+static float DrawPhoto(const NewsItem *it, float x, float y, float w)
+{
+    unsigned k = PhotoKey(it);
+    sWantKey = k; sWantItem = *it;
+    float h = w * PHOTO_H / PHOTO_W;
+    if (sPhotoKey == k && sPhotoRT.id) {
+        Rectangle src = { 0, 0, (float)PHOTO_W, -(float)PHOTO_H };
+        Rectangle dst = { gUi.ox + x * gUi.s, gUi.oy + y * gUi.s, w * gUi.s, h * gUi.s };
+        DrawTexturePro(sPhotoRT.texture, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
+    } else UiRound(x, y, w, h, 8, UiHex(0x16233A));
+    return h;
+}
+
 static int sNewsSel = 0;
 void SeasonNewsSelect(int i) { sNewsSel = i; }   // 確かめる用
 static void TabNews(int ev)
@@ -1433,10 +1533,11 @@ static void TabNews(int ev)
     int e2 = it->ev >= 0 && it->ev < SEASON_EVENTS ? it->ev : 0;
     const char *meta = it->kind == NK_PREVIEW ? TextFormat("%s  ・  %s", EV[e2].name, SeasonEventPlace(e2)) : TextFormat(TR("Week %d  ・  %s", "%d 週目  ・  %s"), it->week + 1, EV[e2].name);
     UiText(UF_JP400, meta, px + tw + 14, py + 4, 13, C_MUTED, 0);
-    py += 44;
-    py += WrapText(UF_JP700, head, px, py, 30, pw, 42, C_TEXT, true) + 14;
-    UiRect(px, py, pw, 2, kc); py += 24;
-    WrapText(UF_JP400, body, px, py, 17, pw, 30, UiHex(0xC8D1DE), true);
+    py += 40;
+    py += DrawPhoto(it, px, py, pw) + 16;   // 写真（大会のコート・コートの選手・記者会見）
+    py += WrapText(UF_JP700, head, px, py, 26, pw, 36, C_TEXT, true) + 10;
+    UiRect(px, py, pw, 2, kc); py += 18;
+    WrapText(UF_JP400, body, px, py, 15, pw, 25, UiHex(0xC8D1DE), true);
     // 下：関係する選手（ランキング・対戦成績）
     float by = y + h - 1 - 28 - 60;
     UiRect(px, by - 16, pw, 1, C_CARDB);
@@ -1735,6 +1836,7 @@ int SeasonScreen(int W, int H, float time)
     if (tab == 1 && (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E))) sSub[tab] = 1 - sSub[tab];
     if (tab == 3 && IsKeyPressed(KEY_E)) sSub[3] = (sSub[3] + 1) % 3;   // 選手：戦績・体調・対戦成績
     if (tab == 3 && IsKeyPressed(KEY_Q)) sSub[3] = (sSub[3] + 2) % 3;
+    SeasonPhotoPrepare();   // ニュースの写真（BeginDrawing の前に、別の絵に描く）
     BeginDrawing();
     UiBegin(W, H, C_BG);
     HubBackdrop();
