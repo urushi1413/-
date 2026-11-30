@@ -1323,7 +1323,7 @@ int main(void)
                     case MI_FEED:   proFeed = !proFeed; break;
                     case MI_SENS:   aimSens = Clamp(aimSens + 0.25f * change, 0.25f, 3.0f); break;
                     case MI_AIM:    aimLanes = !aimLanes; break;
-                    case MI_TOURNAMENT: slamSel = (slamSel + SLAM_COUNT + 1 + change) % (SLAM_COUNT + 1); break;
+                    case MI_TOURNAMENT: slamSel = (slamSel % SLAM_COUNT + SLAM_COUNT + change) % SLAM_COUNT; break;   // 4 大会を続けるシーズンはやめた（シーズンはタイトルの「シーズン」で）
                     case MI_SOUND:  SfxSetVolume(roundf(Clamp(SfxGetVolume() + 0.1f * change, 0.0f, 1.0f) * 10.0f) / 10.0f); break;
                     default: break;
                 }
@@ -1417,7 +1417,7 @@ int main(void)
                     seasonQuitArm = false;
                     if (tour.active && tour.event >= 0) {   // シーズンの大会の途中：この試合は負け（棄権）にして、大会を終える
                         int opp = TourOpponentPool(&tour);
-                        if (opp >= 0) SeasonRecordH2H(opp, false, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.round, TR("retired", "棄権"));
+                        if (opp >= 0) SeasonRecordH2H(opp, false, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, TR("retired", "棄権"));
                         if (tour.qualOpp >= 0 || !tour.playerOut) TourRecordPlayerMatch(&tour, false, &score);
                         SeasonFinishEvent(&tour);
                     }
@@ -1901,7 +1901,7 @@ int main(void)
                     bool won = score.sets[0] > score.sets[1] && !tour.retired;
                     char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
                     if (tour.retired) strncat(sc, TR(" ret.", " 棄権"), sizeof(sc) - strlen(sc) - 1);
-                    SeasonRecordH2H(TourOpponentPool(&tour), won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.round, sc);
+                    SeasonRecordH2H(TourOpponentPool(&tour), won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
                 }
                 { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); TourBeginReveal(&tour, r0); }
                 if (tour.event >= 0) SeasonAfterMatch(score.sets[0] > score.sets[1] && !tour.retired, seasonPts, tour.event);   // シーズン：疲れ・育成

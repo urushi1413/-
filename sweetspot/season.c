@@ -149,9 +149,19 @@ static int AiEntrants(int ev, int *out, bool forSim)
 {
     int ord[SEASON_POOL]; gSortSurf = EV[ev].surface; RankOrder(ord);
     int n = 0, tier = EV[ev].tier;
+    if (gSeason.injLive && ev >= 0 && ev < SEASON_EVENTS) gSeason.injNews[ev] = -1;
     for (int k = 0; k < gSeason.n; k++) {
         int pi = ord[k];
         if (gSeason.pl[pi].persona < 0) continue;   // 自分は別
+        if (gSeason.injLive) {   // ほかの選手のけが：上位 40 人は大会ごとに 3% でけが（1〜3 週休む）
+            SeasonPlayer *p = &gSeason.pl[pi];
+            if (p->injUntil >= ev) continue;   // けがで休み中
+            if (k < 40 && tier != 3 && RandRange(0.0f, 1.0f) < 0.03f) {
+                p->injUntil = (signed char)(ev + GetRandomValue(0, 2));
+                if (k < 20 && (gSeason.injNews[ev] < 0 || k < SeasonRank(gSeason.injNews[ev]) - 1)) gSeason.injNews[ev] = (short)pi;
+                continue;
+            }
+        }
         if (tier == 3) { if (k < 8 || (forSim && n < 8)) out[n++] = pi; continue; }   // ファイナル：上位 8 人
         float r = RandRange(0.0f, 1.0f);
         float skip = tier == 0 ? 0.04f : tier == 1 ? (k < 5 ? 0.15f : 0.08f) : (k < 8 ? 0.65f : 0.25f);   // 500 は上位の選手ほど休む
@@ -161,16 +171,27 @@ static int AiEntrants(int ev, int *out, bool forSim)
     return n;
 }
 // 去年の分のポイント・自分が出ない大会：自分なしで組み合わせを作って結果を決め、ポイントを入れる
+// 出場者のポイント。ファイナルは総当たりの 1 勝 200、準決勝の勝ち 400、決勝の勝ち 500（全勝優勝で 1500）
+static int EntrantPoints(int ev, const Tournament *t, int e)
+{
+    if (EV[ev].tier == 3 && t->nEnt == 8) {
+        int p = 200 * t->rrW[e];
+        if (!t->rr) {
+            if (t->ent[1][0] == e || t->ent[1][1] == e) p += 400;
+            if (t->ent[2][0] == e) p += 500;
+        }
+        return p;
+    }
+    return PointsFor(ev, TourEntrantWins(t, e));
+}
 static void AwardEvent(int ev, const Tournament *t)
 {
     bool in[SEASON_POOL] = { 0 };
-    for (int i = 0; i < t->size; i++) {
+    for (int i = 0; i < t->nEnt; i++) {
         int pi = t->pool[i];
         if (pi < 0 || pi >= gSeason.n) continue;
         in[pi] = true;
-        int wins = 0;
-        for (int r = 1; r <= t->rounds; r++) for (int j = 0; j < (t->size >> r); j++) if (t->ent[r][j] == i) wins = r;
-        gSeason.pl[pi].pts[ev] = (short)PointsFor(ev, wins);
+        gSeason.pl[pi].pts[ev] = (short)EntrantPoints(ev, t, i);
     }
     // 出なかった選手：その週は下の大会（チャレンジャー）に出たことにして、強さに応じて少しポイントを取る（ランキングが 100 位まで散らばるように）
     //   上位の選手（ペルソナ）は下の大会には出ない。自分は休み（0）
@@ -200,6 +221,7 @@ static void BuildDraw(Tournament *t, int ev, const int *list, int n)
     int size = EV[ev].size;
     TourStartDraw(t, gSeason.women, size, EV[ev].surface, SeasonSetsToWin(ev), list, persona, n, size == 32 ? 8 : size == 16 ? 4 : 2, -1);
     t->event = ev;
+    if (EV[ev].tier == 3) TourSetupRR(t);   // ファイナル：2 組の総当たりから
     int direct = size == 32 ? 28 : size == 16 ? 14 : 8;   // ランキングで入れなかった分は予選上がり（Q）
     for (int i = 0; i < t->size; i++) for (int k = direct; k < n; k++) if (t->pool[i] == list[k] && list[k] != SeasonYou()) t->qmark[i] = 1;
 }
@@ -251,6 +273,9 @@ void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
     for (int ev = 0; ev < SEASON_EVENTS; ev++) gSeason.pl[0].pts[ev] = 0;   // 自分は去年のポイントなし（下から始める）
     for (int ev = 0; ev < SEASON_EVENTS; ev++) gSeason.myRes[ev] = SR_NONE;
     gSeason.week = 0; gSeason.fatigue = 0.0f;
+    for (int i = 0; i < gSeason.n; i++) gSeason.pl[i].injUntil = -1;
+    for (int e = 0; e < SEASON_EVENTS; e++) gSeason.injNews[e] = -1;
+    gSeason.injLive = true;   // ここからはほかの選手もけがをする
     gSeason.rankStart = (short)SeasonRank(SeasonYou());
     SeasonSave();
 }
@@ -326,7 +351,8 @@ bool SeasonEnter(Tournament *t)
 int SeasonPointsForResult(const Tournament *t)
 {
     if (t->event < 0) return 0;
-    if (t->playerOut && t->outRound < 0) return t->qualIdx >= t->nQual - 1 ? QUAL_POINTS : 0;   // 予選の決勝で負け：10、1 回戦で負け：0
+    if (t->event >= 0 && EV[t->event].tier == 3) { for (int e = 0; e < t->nEnt; e++) if (t->slot[e] < 0) return EntrantPoints(t->event, t, e); return 0; }
+    if (t->playerOut && t->outRound == -1) return t->qualIdx >= t->nQual - 1 ? QUAL_POINTS : 0;   // 予選の決勝で負け：10、1 回戦で負け：0
     int wins = t->champion ? t->rounds : (t->playerOut ? t->outRound : t->round);
     return PointsFor(t->event, wins);
 }
@@ -349,7 +375,7 @@ void SeasonFinishEvent(Tournament *t)
     int pts = SeasonPointsForResult(t);
     gSeason.pl[me].pts[ev] = (short)pts;
     gSeason.myPts[ev] = (short)pts;
-    gSeason.myRes[ev] = t->champion ? SR_WON : (t->playerOut && t->outRound < 0) ? SR_QUAL : (signed char)(SR_ROUND0 + (t->playerOut ? t->outRound : t->round));
+    gSeason.myRes[ev] = t->champion ? SR_WON : t->rrOut ? SR_RR : (t->playerOut && t->outRound < 0) ? SR_QUAL : (signed char)(SR_ROUND0 + (t->playerOut ? t->outRound : t->round));
     if (t->retired) gSeason.myRes[ev] = SR_RETIRED;
     if (t->champion) { gSeason.titles++; if (EV[ev].tier == 0) gSeason.slams++; }
     t->active = false;
@@ -431,13 +457,13 @@ void SeasonSave(void)
     }
     fprintf(f, "ai=%d\nstyle=%d\nwomen=%d\nlength=%d\nweek=%d\nfatigue=%.1f\ninjury=%d\ntitles=%d\nslams=%d\nfinished=%d\nyou=%d\nn=%d\n",
             gSeason.aiLevel, gSeason.style, gSeason.women, gSeason.lengthMode, gSeason.week, gSeason.fatigue, gSeason.injuryLeft, gSeason.titles, gSeason.slams, gSeason.finished, gSeason.youPersona, gSeason.n);
-    for (int e = 0; e < SEASON_EVENTS; e++) fprintf(f, "res%d=%d %d\nev%d=%d %d %d %d\n", e, gSeason.myRes[e], gSeason.myPts[e], e, gSeason.champ[e], gSeason.runner[e], gSeason.upset[e], gSeason.rankAfter[e]);
+    for (int e = 0; e < SEASON_EVENTS; e++) fprintf(f, "res%d=%d %d\nev%d=%d %d %d %d %d\n", e, gSeason.myRes[e], gSeason.myPts[e], e, gSeason.champ[e], gSeason.runner[e], gSeason.upset[e], gSeason.rankAfter[e], gSeason.injNews[e]);
     fprintf(f, "record=%d %d %d %d %d %d %d %d %d %d\nform=%s\n", gSeason.wins, gSeason.losses, gSeason.surfW[0], gSeason.surfW[1], gSeason.surfW[2], gSeason.surfL[0], gSeason.surfL[1], gSeason.surfL[2], gSeason.injuries, gSeason.rankStart, gSeason.form[0] ? gSeason.form : "-");
     for (int i = 0; i < gSeason.n; i++) {
         const SeasonPlayer *p = &gSeason.pl[i];
         fprintf(f, "p%d=%d %d %d %.2f %.2f %.2f", i, p->persona, p->fn, p->ln, p->str[0], p->str[1], p->str[2]);
         for (int e = 0; e < SEASON_EVENTS; e++) fprintf(f, " %d", p->pts[e]);
-        fprintf(f, "\n");
+        fprintf(f, " %d\n", p->injUntil);
     }
     fclose(f);
     StorePersist(fname);
@@ -485,7 +511,7 @@ bool SeasonLoad(void)
         else if (sscanf(line, "you=%d", &a) == 1) gSeason.youPersona = a;
         else if (sscanf(line, "n=%d", &a) == 1) gSeason.n = a > SEASON_POOL ? SEASON_POOL : a;
         else if (!strncmp(line, "ev", 2) && sscanf(line, "ev%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) {
-            int c, r, u, k; if (sscanf(strchr(line, '=') + 1, "%d %d %d %d", &c, &r, &u, &k) == 4) { gSeason.champ[i] = (short)c; gSeason.runner[i] = (short)r; gSeason.upset[i] = (short)u; gSeason.rankAfter[i] = (short)k; }
+            int c, r, u, k, j = -1; if (sscanf(strchr(line, '=') + 1, "%d %d %d %d %d", &c, &r, &u, &k, &j) >= 4) { gSeason.champ[i] = (short)c; gSeason.runner[i] = (short)r; gSeason.upset[i] = (short)u; gSeason.rankAfter[i] = (short)k; gSeason.injNews[i] = (short)j; }
         }
         else if (!strncmp(line, "record=", 7)) { int v[10]; if (sscanf(line + 7, "%d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) == 10) {
             gSeason.wins = v[0]; gSeason.losses = v[1]; for (int s2 = 0; s2 < 3; s2++) { gSeason.surfW[s2] = v[2 + s2]; gSeason.surfL[s2] = v[5 + s2]; } gSeason.injuries = v[8]; gSeason.rankStart = (short)v[9]; } }
@@ -499,12 +525,14 @@ bool SeasonLoad(void)
                 p->persona = a; p->fn = (unsigned char)fn; p->ln = (unsigned char)ln; p->str[0] = s0; p->str[1] = s1; p->str[2] = s2;
                 s += used;
                 for (int e = 0; e < SEASON_EVENTS; e++) { int v, u = 0; if (sscanf(s, "%d%n", &v, &u) != 1) break; p->pts[e] = (short)v; s += u; }
+                { int v; p->injUntil = sscanf(s, "%d", &v) == 1 ? (signed char)v : -1; }
             }
         }
     }
     fclose(f);
     if (ver < 2) { memset(&gSeason, 0, sizeof(gSeason)); CustomLoad(); return false; }   // 前の形のセーブ（48 人）は続けられない
     gSeason.active = gSeason.n > 0;
+    gSeason.injLive = true;
     if (gSeason.active) gSeasonOwnsCustom = true;
     return gSeason.active;
 }
@@ -544,9 +572,10 @@ static const char *ResText(int ev)
     if (r == SR_INJURED) return TR("injured", "けがで休み");
     if (r == SR_QUAL) return TR("lost in qualifying", "予選で負け");
     if (r == SR_RETIRED) return TR("retired injured", "けがで棄権");
+    if (r == SR_RR) return TR("out in the round robin", "ラウンドロビンで敗退");
     if (r == SR_WON) return TR("CHAMPION", "優勝");
     if (r >= SR_ROUND0) {
-        Tournament tmp = { 0 }; tmp.event = ev; tmp.size = EV[ev].size; tmp.rounds = tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3;
+        Tournament tmp = { 0 }; tmp.event = ev; tmp.size = EV[ev].size; tmp.rounds = EV[ev].tier == 3 ? 2 : tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3;
         return TextFormat(TR("lost in %s", "%sで負け"), TourRoundNameT(&tmp, r - SR_ROUND0));
     }
     return "";
@@ -565,6 +594,7 @@ static int WeekNews(int w, const char **out, Color *col, int max)
     if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me)
         ADD(cText, TR("%s: %s wins, beating %s in the final", "%s：%s が優勝（決勝で %s を破る）"), EV[w].name, SeasonPlayerName(gSeason.champ[w]), gSeason.runner[w] >= 0 ? SeasonPlayerName(gSeason.runner[w]) : "-");
     if (gSeason.upset[w] >= 0) ADD(cOrange, TR("Upset: top seed %s goes out early in %s", "波乱：第 1 シードの %s が %s で早々に敗退"), SeasonPlayerName(gSeason.upset[w]), EV[w].name);
+    if (gSeason.injNews[w] >= 0) ADD(cRed, TR("Injury: %s (#%d) withdraws from %s", "けが：%s（%d 位）が %s を欠場"), SeasonPlayerName(gSeason.injNews[w]), SeasonRank(gSeason.injNews[w]), EV[w].name);
     int before = w > 0 ? gSeason.rankAfter[w - 1] : gSeason.rankStart, after = gSeason.rankAfter[w];
     if (after > 0 && before > 0 && after < before) ADD(cGreen, TR("Your ranking rises to #%d (up %d)", "あなたのランキングが %d 位に上がった（%d つ上）"), after, before - after);
     else if (after > 0 && before > 0 && after > before) ADD(cMuted, TR("Your ranking drops to #%d", "あなたのランキングは %d 位に下がった"), after);
@@ -629,8 +659,9 @@ static const char *RoundShort(int ev)   // 今季の歩み：結果を短く
     if (r == SR_WON) return TR("Champion", "優勝");
     if (r == SR_QUAL) return TR("Qualifying", "予選");
     if (r == SR_RETIRED) return TR("Retired", "棄権");
+    if (r == SR_RR) return TR("Round robin", "ラウンドロビン");
     if (r >= SR_ROUND0) {
-        Tournament tmp = { 0 }; tmp.event = ev; tmp.size = EV[ev].size; tmp.rounds = tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3;
+        Tournament tmp = { 0 }; tmp.event = ev; tmp.size = EV[ev].size; tmp.rounds = EV[ev].tier == 3 ? 2 : tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3;
         static char b[32]; const char *t = TourRoundNameT(&tmp, r - SR_ROUND0); int k = 0;
         for (; *t && k < 31; t++) if (!(gLang == LANG_JA && *t == ' ')) b[k++] = *t;   // 「1 回戦」→「1回戦」
         b[k] = 0; return b;
@@ -1280,8 +1311,8 @@ static void TabH2H(void)
         int le = gSeason.h2h[i].lastEv, lr = gSeason.h2h[i].lastRound;
         const char *rn = "";
         if (le >= 0 && le < SEASON_EVENTS) {
-            Tournament tmp = { 0 }; tmp.event = le; tmp.size = EV[le].size; tmp.rounds = tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3; tmp.nQual = tmp.size == 32 ? 2 : 1; tmp.qualIdx = lr < 0 ? -1 - lr : 0;
-            rn = TourRoundNameT(&tmp, lr < 0 ? -1 : lr);
+            Tournament tmp = { 0 }; tmp.event = le; tmp.size = EV[le].size; tmp.rounds = EV[le].tier == 3 ? 2 : tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3; tmp.nQual = tmp.size == 32 ? 2 : 1; tmp.qualIdx = lr < 0 ? -1 - lr : 0;
+            rn = lr >= 50 ? TR("round robin", "ラウンドロビン") : TourRoundNameT(&tmp, lr < 0 ? -1 : lr);
         }
         UiText(UF_JP500, TextFormat("%s  %s  -  %s  %s", le >= 0 ? EV[le].name : "", rn, gSeason.h2h[i].lastWon ? TR("W", "勝") : TR("L", "負"), gSeason.h2h[i].lastScore),
                cLast, y + 5, 14, gSeason.h2h[i].lastWon ? C_TEXT : C_MUTED, 0);

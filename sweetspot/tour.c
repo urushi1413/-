@@ -36,6 +36,7 @@ const char *TourTitle(const Tournament *t) { return t->event >= 0 ? SeasonEventN
 const char *TourRoundNameT(const Tournament *t, int round)
 {
     if (t->event < 0) return TourRoundName(round);
+    if (t->rr) return TextFormat(TR("ROUND ROBIN %d/3", "ラウンドロビン 第 %d 戦"), t->rrRound + 1);
     if (round < 0) return t->nQual >= 2 ? (t->qualIdx == 0 ? TR("QUALIFYING R1", "予選 1 回戦") : TR("QUALIFYING FINAL", "予選決勝")) : TR("QUALIFYING", "予選");
     int left = t->rounds - round;
     if (left == 1) return TR("FINAL", "決勝");
@@ -93,7 +94,7 @@ void TourStart(Tournament *t, bool women, int slam, int setsToWin)
     gRev.on = false;
     if (season) { t->season = true; t->seasonTitles = titles; memcpy(t->seasonWon, won, sizeof(won)); }
     t->active = true; t->women = women; t->slam = slam; t->surface = TourSlamSurface(slam); t->setsToWin = setsToWin;
-    t->size = 16; t->rounds = 4; t->event = -1; t->qualOpp = -1;
+    t->size = 16; t->rounds = 4; t->event = -1; t->qualOpp = -1; t->nEnt = 16;
     #undef TOUR_SIZE
     #define TOUR_SIZE 16   // グランドスラムだけのモードは 16 人
     // 出る選手：そのツアーの選手を全員（強い順に並べる）
@@ -139,7 +140,7 @@ void TourStartDraw(Tournament *t, bool women, int size, int surface, int setsToW
     memset(t, 0, sizeof(*t));
     gRev.on = false;
     t->active = true; t->women = women; t->slam = 0; t->surface = surface; t->setsToWin = setsToWin;
-    t->size = size; t->rounds = size == 32 ? 5 : size == 16 ? 4 : 3; t->event = -1; t->qualOpp = -1;
+    t->size = size; t->rounds = size == 32 ? 5 : size == 16 ? 4 : 3; t->event = -1; t->qualOpp = -1; t->nEnt = size;
     for (int i = 0; i < size; i++) { t->slot[i] = -2; t->pool[i] = -1; }
     // シードの位置（0 始まり）：1 は一番上、2 は一番下、3・4 は四分の一の境目、5〜8 は八分の一の境目（くじ）
     int pos[8] = { 0, size - 1 }, np = 2;
@@ -175,8 +176,11 @@ bool TourNextSlam(Tournament *t)
 }
 
 // 自分の今の試合の相手（選手の番号。0 = 予選上がり）。もう試合がなければ -1
+static int RROpponent(const Tournament *t);
+static void RRPlayRound(Tournament *t, int mineWon, const Score *ms);
 static int OpponentEntrant(const Tournament *t)
 {
+    if (t->active && t->rr && !t->playerOut) return RROpponent(t);
     if (!t->active || t->playerOut || t->champion || t->round >= t->rounds) return -1;
     int n = t->size >> t->round;
     for (int i = 0; i < n; i++) {
@@ -244,6 +248,7 @@ void TourRecordPlayerMatch(Tournament *t, bool playerWon, const Score *s)
         if (!playerWon) { t->playerOut = true; t->outRound = -1; TourSimRest(t); }
         return;
     }
+    if (t->rr) { RRPlayRound(t, playerWon, s); return; }   // ファイナルの総当たり
     int r = t->round, n = t->size >> r;
     for (int m = 0; m < n / 2; m++) {
         int ea = t->ent[r][2 * m], eb = t->ent[r][2 * m + 1];
@@ -273,9 +278,85 @@ void TourRecordPlayerMatch(Tournament *t, bool playerWon, const Score *s)
     t->round++;
 }
 
+// ---- ファイナルの総当たり ----
+// 組の中の対戦（試合目 k）：0 試合目 0-1・2-3、1 試合目 0-2・1-3、2 試合目 0-3・1-2
+static const int RR_PAIR[3][2][2] = { { { 0, 1 }, { 2, 3 } }, { { 0, 2 }, { 1, 3 } }, { { 0, 3 }, { 1, 2 } } };
+static int GroupMember(const Tournament *t, int g, int pos) { for (int e = 0; e < t->nEnt; e++) if (t->grp[e] == g && t->gpos[e] == pos) return e; return -1; }
+void TourSetupRR(Tournament *t)
+{
+    // シードの順（組み合わせ表の seed）：1 は A、2 は B、3・4 は分けてくじ、5〜8 も分けてくじ
+    int bySeed[8], n = 0;
+    for (int sd = 1; sd <= 8; sd++) for (int e = 0; e < t->size; e++) if (t->seed[e] == sd) bySeed[n++] = e;
+    for (int e = 0; e < t->size && n < 8; e++) { bool in = false; for (int k = 0; k < n; k++) if (bySeed[k] == e) in = true; if (!in) bySeed[n++] = e; }
+    int cnt[2] = { 0, 0 };
+    for (int k = 0; k < 8; k++) {
+        int g = k == 0 ? 0 : k == 1 ? 1 : (k % 2 == 0 ? GetRandomValue(0, 1) : 1 - t->grp[bySeed[k - 1]]);
+        if (cnt[g] >= 4) g = 1 - g;
+        t->grp[bySeed[k]] = (signed char)g; t->gpos[bySeed[k]] = (signed char)cnt[g]++;
+    }
+    t->nEnt = 8; t->rr = true; t->rrRound = 0;
+    memset(t->rrW, 0, sizeof(t->rrW)); memset(t->rrL, 0, sizeof(t->rrL)); memset(t->rrBeat, 0, sizeof(t->rrBeat));
+}
+static int RROpponent(const Tournament *t)
+{
+    int me = -1; for (int e = 0; e < t->nEnt; e++) if (t->slot[e] < 0) me = e;
+    if (me < 0 || t->rrRound >= 3) return -1;
+    for (int m = 0; m < 2; m++) {
+        int a = GroupMember(t, t->grp[me], RR_PAIR[t->rrRound][m][0]), b = GroupMember(t, t->grp[me], RR_PAIR[t->rrRound][m][1]);
+        if (a == me) return b;
+        if (b == me) return a;
+    }
+    return -1;
+}
+static int SimMatch(const Tournament *t, int ea, int eb, char *score, int n);
+// 総当たりの 1 試合目分を決める（自分の試合は mineWon で）。終わったら準決勝の表を作る
+static void RRPlayRound(Tournament *t, int mineWon, const Score *ms)
+{
+    for (int g = 0; g < 2; g++) for (int m = 0; m < 2; m++) {
+        int a = GroupMember(t, g, RR_PAIR[t->rrRound][m][0]), b = GroupMember(t, g, RR_PAIR[t->rrRound][m][1]);
+        if (a < 0 || b < 0) continue;
+        int w; char *sc = t->rrScore[t->rrRound][g * 2 + m];
+        if (t->slot[a] < 0 || t->slot[b] < 0) {
+            int me = t->slot[a] < 0 ? a : b, other = me == a ? b : a;
+            w = mineWon ? me : other;
+            if (ms) TourScoreText(ms, mineWon ? 0 : 1, sc, 24); else sc[0] = 0;
+        } else w = SimMatch(t, a, b, sc, 24);
+        int l = w == a ? b : a;
+        t->rrW[w]++; t->rrL[l]++; t->rrBeat[w][l] = 1;
+    }
+    t->rrRound++;
+    if (t->rrRound < 3) return;
+    // 順位：勝ち数、同じなら直接対決、それでも同じならくじ
+    int top[2][2];
+    for (int g = 0; g < 2; g++) {
+        int mem[4]; for (int p = 0; p < 4; p++) mem[p] = GroupMember(t, g, p);
+        for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) {
+            int x = mem[i], y = mem[j];
+            bool swap = t->rrW[y] > t->rrW[x] || (t->rrW[y] == t->rrW[x] && t->rrBeat[y][x]);
+            if (swap) { mem[i] = y; mem[j] = x; }
+        }
+        top[g][0] = mem[0]; top[g][1] = mem[1];
+    }
+    // 準決勝：A1 対 B2、B1 対 A2。ここからは 4 人の勝ち抜き（表は size 4・2 ラウンド）
+    t->rr = false;
+    t->size = 4; t->rounds = 2; t->round = 0;
+    t->ent[0][0] = top[0][0]; t->ent[0][1] = top[1][1]; t->ent[0][2] = top[1][0]; t->ent[0][3] = top[0][1];
+    for (int r = 0; r < TOUR_ROUNDS; r++) for (int m = 0; m < TOUR_SIZE / 2; m++) t->winner[r][m] = -1;
+    bool meIn = false; for (int i = 0; i < 4; i++) if (t->slot[t->ent[0][i]] < 0) meIn = true;
+    bool meThere = false; for (int e = 0; e < t->nEnt; e++) if (t->slot[e] < 0) meThere = true;
+    if (meThere && !meIn) { t->rrOut = true; t->playerOut = true; t->outRound = -2; TourSimRest(t); }
+}
+int TourEntrantWins(const Tournament *t, int e)
+{
+    int wins = 0, last = t->rr ? -1 : t->rounds;
+    for (int r = 1; r <= last; r++) for (int j = 0; j < (t->size >> r); j++) if (t->ent[r][j] == e) wins = r;
+    return wins;
+}
+
 // 自分がいない残りの試合（今のラウンドから決勝まで）をすべて決める
 void TourSimRest(Tournament *t)
 {
+    while (t->rr) RRPlayRound(t, 0, NULL);   // ファイナル：総当たりの残りから
     for (int rr = t->round; rr < t->rounds; rr++) {
         int nn = t->size >> rr;
         for (int m = 0; m < nn / 2; m++) {
@@ -357,6 +438,7 @@ const char *TourEndMessage(const Tournament *t)
     if (t->event >= 0) {   // シーズンの大会
         int pts = SeasonPointsForResult(t);
         if (t->champion) msg = TextFormat(TR("CHAMPION!  +%d points   Enter: calendar", "優勝！  +%d ポイント   Enter：予定表へ"), pts);
+        else if (t->playerOut && t->rrOut) msg = TextFormat(TR("Out in the round robin.  +%d points   Enter: calendar", "ラウンドロビンで敗退  +%d ポイント   Enter：予定表へ"), pts);
         else if (t->playerOut && t->retired) msg = TextFormat(TR("Retired injured (%s).  +%d points   Enter: calendar", "けがで棄権（%s）  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
         else if (t->playerOut) msg = TextFormat(TR("You lost in the %s.  +%d points   Enter: calendar", "%sで負けた  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
         else if (t->qualOpp >= 0) msg = TextFormat(TR("%s: vs %s   -   Enter: play", "%s：対 %s   -   Enter：試合開始"), TourRoundNameT(t, -1), TourOpponentName(t));
@@ -418,9 +500,53 @@ static void DrawQualifying(const Tournament *t, int W, int H, float time)
     UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 70, 24, YELLOW);
 }
 
+// ファイナルの総当たり：2 つの組の表（勝敗）と、終わった試合の結果
+static void DrawRR(const Tournament *t, int W, int H, float time)
+{
+    ClearBackground((Color){ 22, 24, 30, 255 });
+    const char *title = TourTitle(t);
+    UiDrawText(title, W / 2 - UiMeasureText(title, 44) / 2, 24, 44, YELLOW);
+    const char *sub = TextFormat("%s  -  %s", SeasonEventPlace(t->event), TR("ROUND ROBIN: top 2 of each group reach the semifinals", "ラウンドロビン：各組の上位 2 人が準決勝へ"));
+    UiDrawText(sub, W / 2 - UiMeasureText(sub, 18) / 2, 78, 18, LIGHTGRAY);
+    for (int g = 0; g < 2; g++) {
+        int x = 80 + g * 580, y = 130, w = 520;
+        DrawRectangle(x, y, w, 230, Fade(BLACK, 0.35f));
+        UiDrawText(g == 0 ? TR("GROUP A", "グループ A") : TR("GROUP B", "グループ B"), x + 20, y + 14, 24, YELLOW);
+        UiDrawText(TR("W-L", "勝敗"), x + w - 90, y + 18, 18, LIGHTGRAY);
+        int mem[4]; for (int p = 0; p < 4; p++) mem[p] = GroupMember(t, g, p);
+        for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (mem[i] >= 0 && mem[j] >= 0 && (t->rrW[mem[j]] > t->rrW[mem[i]] || (t->rrW[mem[j]] == t->rrW[mem[i]] && t->rrBeat[mem[j]][mem[i]]))) { int x2 = mem[i]; mem[i] = mem[j]; mem[j] = x2; }
+        for (int i = 0; i < 4; i++) {
+            int e = mem[i]; if (e < 0) continue;
+            int ry = y + 56 + i * 42;
+            bool me = t->slot[e] < 0;
+            if (me) DrawRectangle(x + 10, ry - 4, w - 20, 36, Fade((Color){ 60, 110, 200, 255 }, 0.6f));
+            if (i == 1) DrawRectangle(x + 10, ry + 34, w - 20, 2, Fade(YELLOW, 0.4f));   // 準決勝に進める線
+            UiDrawText(TextFormat("%d", i + 1), x + 20, ry, 22, i < 2 ? YELLOW : LIGHTGRAY);
+            UiDrawText(t->seed[e] ? TextFormat("[%d] %s", t->seed[e], TourEntrantName(t, e)) : TourEntrantName(t, e), x + 56, ry, 22, me ? YELLOW : RAYWHITE);
+            UiDrawText(TextFormat("%d-%d", t->rrW[e], t->rrL[e]), x + w - 90, ry, 22, RAYWHITE);
+        }
+    }
+    // 終わった試合
+    int y = 390;
+    for (int k = 0; k < t->rrRound && k < 3; k++) {
+        UiDrawText(TextFormat(TR("Match day %d", "第 %d 戦"), k + 1), 80, y, 18, LIGHTGRAY);
+        for (int g = 0; g < 2; g++) for (int m = 0; m < 2; m++) {
+            int a = GroupMember(t, g, RR_PAIR[k][m][0]), b = GroupMember(t, g, RR_PAIR[k][m][1]);
+            if (a < 0 || b < 0) continue;
+            int w = t->rrBeat[a][b] ? a : b, l = w == a ? b : a;
+            UiDrawText(TextFormat(TR("%s d. %s  %s", "%s が %s に勝ち  %s"), TourEntrantName(t, w), TourEntrantName(t, l), t->rrScore[k][g * 2 + m]), 200 + g * 540, y + m * 24, 16, (t->slot[w] < 0 || t->slot[l] < 0) ? YELLOW : RAYWHITE);
+        }
+        y += 58;
+    }
+    const char *msg = TourEndMessage(t);
+    UiDrawText(msg, W / 2 - UiMeasureText(msg, 24) / 2, H - 60, 24, YELLOW);
+    (void)time;
+}
+
 void TourDraw(const Tournament *t, int W, int H, float time)
 {
     if (t->event >= 0 && t->qualOpp >= 0) { DrawQualifying(t, W, H, time); return; }
+    if (t->rr || (t->rrOut && t->nEnt == 8 && t->size == 4 && false)) { DrawRR(t, W, H, time); return; }
     bool ev = t->event >= 0;
     ClearBackground(ev ? (t->surface == SURF_CLAY ? SlamColor(1) : t->surface == SURF_GRASS ? SlamColor(2) : SlamColor(0)) : SlamColor(t->slam));
     Color accent = (ev ? t->surface == SURF_GRASS && SeasonEventTier(t->event) == 0 : t->slam == 2) ? (Color){ 200, 170, 230, 255 } : YELLOW;   // ウィンブルドンは紫

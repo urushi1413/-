@@ -840,6 +840,16 @@ typedef struct {
     unsigned char qmark[TOUR_SIZE];   // 予選上がり（Q）
     short qualList[3];       // シーズン：予選の相手（1 回戦・決勝）
     int  nQual, qualIdx;     // 予選の試合数・今の予選の試合
+    // ファイナル：4 人ずつ 2 組の総当たり（3 試合）→ 各組の上位 2 人で準決勝・決勝
+    bool rr;                 // 総当たりの間
+    int  nEnt;               // 出場者の数（総当たりの後、本戦の表は 4 人になるので別に持つ）
+    signed char grp[8];      // 出場者の組（0 / 1）
+    signed char gpos[8];     // 組の中の順番（0〜3）
+    int  rrRound;            // 総当たりの何試合目（0〜2。3 = 終わり）
+    int  rrW[8], rrL[8];     // 総当たりの勝敗
+    signed char rrBeat[8][8];   // rrBeat[a][b] = 1：a が b に勝った
+    char rrScore[3][4][24];  // 総当たりのスコア（[試合目][組 0 の 2 試合・組 1 の 2 試合]）
+    bool rrOut;              // 自分が総当たりで負けて準決勝に出られなかった
 } Tournament;
 extern bool gAllWhite;       // ウィンブルドン：みんな白い服
 Color PersonaShirt(int persona);   // シャツの色（ウィンブルドンは白）
@@ -895,11 +905,13 @@ const char *TourRoundNameT(const Tournament *t, int round);
 float TourBoostT(const Tournament *t);                 // 今のラウンドの相手の強さの上乗せ（決勝がいちばん上）
 void TourStartDraw(Tournament *t, bool women, int size, int surface, int setsToWin, const int *poolIdx, const int *persona, int n, int nSeeds, int youAt);
 void TourSimRest(Tournament *t);                       // 自分がいない残りの試合をすべて決める
+void TourSetupRR(Tournament *t);                       // ファイナル：総当たりの組分け（シード順に 2 組へ）
+int  TourEntrantWins(const Tournament *t, int e);      // 出場者が勝った数（ポイント用。総当たりの勝ちも数える）
 // ---- シーズン（season.c）：1 年・21 大会。ランキング・予選・疲れ・けが ----
 #define SEASON_EVENTS 21
 #define SEASON_POOL   100    // ツアーの選手の数（自分・選手たち・架空の選手）。ランキングは 100 位まで
-enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_WON = 20, SR_ROUND0 = 0 };
-typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; } SeasonPlayer;
+enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_RR = -3, SR_WON = 20, SR_ROUND0 = 0 };
+typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; } SeasonPlayer;   // injUntil：けがで休む最後の週（-1 = けがなし）
 typedef struct {
     bool active, women, finished;
     int  lengthMode;         // 試合の長さ：0 現実、1 1 セット、2 タイブレーク
@@ -916,6 +928,8 @@ typedef struct {
     // キャリアの画面（戦績・ニュース・体調）用
     short champ[SEASON_EVENTS], runner[SEASON_EVENTS], upset[SEASON_EVENTS];   // 優勝・準優勝・早く負けた第 1 シード（選手表の番号、-1 = なし）
     short rankAfter[SEASON_EVENTS];   // その週のあとの自分のランキング
+    short injNews[SEASON_EVENTS];     // その週にけがで欠場した上位の選手（ニュース用。-1 = なし）
+    bool  injLive;                    // ほかの選手のけがを数えるか（去年の分を作る間は数えない）
     short rankStart;
     int  wins, losses, surfW[3], surfL[3];
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
