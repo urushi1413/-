@@ -943,6 +943,7 @@ typedef struct {
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
     int  injuries;
     struct { short w, l; signed char lastEv, lastRound; bool lastWon; char lastScore[24]; } h2h[SEASON_POOL];   // 対戦成績（自分から見た）
+    bool inEvent;            // 大会の途中でホームに戻っている（組み合わせはセーブに入れて、続きから再開）
 } Season;
 extern Season gSeason;
 extern float gFatigueK;      // 今の試合の疲れの効き（0〜1）
@@ -976,6 +977,7 @@ const char *SeasonRepName(int rep);
 // 因縁：前回の決勝・準決勝で負けた、何度も当たっている、あなたを批判した、など。0 = 因縁なし
 enum { RV_NONE, RV_REVENGE, RV_MANY, RV_CRITIC, RV_FINAL };
 int  SeasonRivalWhy(int opp);
+float SeasonCrowdFill(const Tournament *t, int *attendance);   // 観客の入り（0〜1）と人数
 const char *SeasonRivalText(int opp);            // 因縁の説明（なければ空）
 void SeasonRecordRival(int opp, bool won, int why);
 int  SeasonScreen(int W, int H, float time);
@@ -985,6 +987,8 @@ void SeasonSetSlot(int slot);
 int  SeasonGetSlot(void);
 int  SeasonSlotInfo(int slot, char *info, int n);
 void SeasonLeave(void);
+void SeasonStoreTour(const Tournament *t);   // 大会の途中でホームへ：組み合わせを取っておく（セーブにも入る）
+bool SeasonRestoreTour(Tournament *t);       // 取っておいた大会の続き
 extern bool gSeasonOwnsCustom;
 bool SeasonCourtColors(int ev, Color *in, Color *out);   // 大会ごとのハードコートの色（なければ false）
 const char *SeasonEventCity(int ev);                     // 街の名前（コートに描く）
@@ -1126,6 +1130,7 @@ float EaseOut(float u);
 Vector3 RacketLocal(const SwingAnim *a, int *strokeOut, Vector3 *tangent);
 void DrawRacketHead(Vector3 center, Vector3 normal, Color frame);
 void DrawStadium(Vector3 camPos, Vector3 ballPos, float excite, float time, Vector3 callPos, float callT);
+extern float gCrowdFill;   // 観客の入り（0〜1）
 void DrawRacket(Vector3 hand, Vector3 dir, Vector3 normal, Color frame);
 float Smooth01(float x);
 float StaggerAmount(const Contact *c, float lateralSpeed);   // 打った後の体勢の崩れ（0〜1）

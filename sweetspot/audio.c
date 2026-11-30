@@ -417,7 +417,7 @@ void SfxCrowd(bool on, float level)
     if (!IsSoundPlaying(*s)) {
         cur = GetRandomValue(0, gSlot[S_CROWD].nVar - 1);
         s = &gSlot[S_CROWD].s[cur][0];
-        SetSoundVolume(*s, 0.25f * level * gVolume);
+        SetSoundVolume(*s, 0.25f * level * gVolume * (0.30f + 0.70f * gCrowdFill));   // 観客が少ないとざわめきも小さい
         PlaySound(*s);
     }
     SetSoundVolume(*s, 0.25f * level * gVolume);

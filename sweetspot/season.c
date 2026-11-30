@@ -405,6 +405,7 @@ void SeasonFinishEvent(Tournament *t)
     if (t->retired) gSeason.myRes[ev] = SR_RETIRED;
     if (t->champion) { gSeason.titles++; if (EV[ev].tier == 0) gSeason.slams++; }
     t->active = false;
+    gSeason.inEvent = false;
     Advance(false);
 }
 void SeasonSkip(void)
@@ -439,6 +440,31 @@ bool SeasonInjuryRoll(void)
     if (gSeason.fatigue <= 60.0f) return false;
     float x = (gSeason.fatigue - 60.0f) / 40.0f;
     return RandRange(0.0f, 1.0f) < 0.0028f * x * x;
+}
+
+// ---- 観客の入り：大会の格・ラウンド・選手の人気（順位・評判）・因縁で決める ----
+float SeasonCrowdFill(const Tournament *t, int *attendance)
+{
+    int ev = t->event >= 0 && t->event < SEASON_EVENTS ? t->event : 0;
+    static const float BASE[4] = { 0.62f, 0.45f, 0.32f, 0.78f }, CAP[4] = { 15000, 10000, 5000, 12000 };   // グランドスラム・マスターズ・500・ファイナル
+    int tier = EV[ev].tier & 3;
+    float f;
+    if (t->qualOpp >= 0) f = 0.08f;   // 予選：ほとんど空席
+    else f = BASE[tier] + 0.30f * (float)(t->round + 1) / (float)(t->rounds > 0 ? t->rounds : 1);   // 決勝に近いほど入る
+    int opp = TourOpponentPool(t), me = SeasonYou(), myRank = SeasonRank(me);
+    if (opp >= 0) {
+        int p = gSeason.pl[opp].persona, r = SeasonRank(opp);
+        if (p > 0) f += 0.14f;               // スター選手
+        else if (r <= 10) f += 0.08f;
+        else if (r <= 30) f += 0.03f;
+    }
+    if (myRank <= 10) f += 0.15f; else if (myRank <= 30) f += 0.07f; else if (myRank <= 50) f += 0.03f;   // あなたの人気
+    if (gSeason.rep >= 50 || gSeason.rep <= -50) f += 0.06f;   // 人気者も悪童も客を呼ぶ
+    if (opp >= 0 && SeasonRivalWhy(opp) != RV_NONE) f += 0.10f;   // 因縁の対決
+    if (t->qualOpp >= 0) f = fminf(f, 0.30f);
+    f = Clamp(f, 0.06f, 1.0f);
+    if (attendance) *attendance = ((int)(f * CAP[tier] * (t->qualOpp >= 0 ? 0.3f : 1.0f)) + 5) / 10 * 10;
+    return f;
 }
 
 // ---- 因縁の相手 ----
@@ -512,6 +538,11 @@ const char *SeasonH2HText(int opp)
     return TextFormat(TR("Head to head: %d-%d", "対戦成績：%d 勝 %d 敗"), w, l);
 }
 
+// ---- 大会の途中でホームに戻る：組み合わせをそのまま取っておく ----
+static Tournament sTourKeep;
+void SeasonStoreTour(const Tournament *t) { sTourKeep = *t; sTourKeep.active = true; gSeason.inEvent = true; SeasonSave(); }
+bool SeasonRestoreTour(Tournament *t) { if (!gSeason.inEvent) return false; *t = sTourKeep; t->active = true; gSeason.inEvent = false; return true; }
+
 // ---- 保存（sweetspot_season.txt） ----
 // セーブは 3 つ（sweetspot_season_1.txt〜_3.txt）。自分の選手（能力・育成・見た目）もセーブごとに持つ
 static int sSlot = 1;
@@ -539,6 +570,12 @@ void SeasonSave(void)
             gSeason.aiLevel, gSeason.style, gSeason.women, gSeason.lengthMode, gSeason.week, gSeason.fatigue, gSeason.injuryLeft, gSeason.titles, gSeason.slams, gSeason.finished, gSeason.youPersona, gSeason.n);
     for (int e = 0; e < SEASON_EVENTS; e++) fprintf(f, "res%d=%d %d\nev%d=%d %d %d %d %d\n", e, gSeason.myRes[e], gSeason.myPts[e], e, gSeason.champ[e], gSeason.runner[e], gSeason.upset[e], gSeason.rankAfter[e], gSeason.injNews[e]);
     fprintf(f, "rep=%d\n", gSeason.rep);
+    if (gSeason.inEvent) {   // 途中の大会（組み合わせ・結果）をそのまま 16 進で
+        const unsigned char *b = (const unsigned char *)&sTourKeep;
+        fprintf(f, "tour=%d ", (int)sizeof(Tournament));
+        for (size_t i = 0; i < sizeof(Tournament); i++) fprintf(f, "%02x", b[i]);
+        fprintf(f, "\n");
+    }
     for (int e = 0; e < SEASON_EVENTS; e++) if (gSeason.rivalOpp[e] >= 0) fprintf(f, "rv%d=%d %d %d\n", e, gSeason.rivalOpp[e], gSeason.rivalWon[e], gSeason.rivalWhy[e]);
     for (int e = 0; e < SEASON_EVENTS; e++) if (gSeason.cSmash[e] | gSeason.cSwat[e] | gSeason.cBoo[e] | gSeason.cPen[e] | gSeason.cWalk[e] | gSeason.repAfter[e])
         fprintf(f, "cd%d=%d %d %d %d %d %d\n", e, gSeason.cSmash[e], gSeason.cSwat[e], gSeason.cBoo[e], gSeason.cPen[e], gSeason.cWalk[e], gSeason.repAfter[e]);
@@ -560,13 +597,21 @@ bool SeasonLoad(void)
     if (!f) return false;
     memset(&gSeason, 0, sizeof(gSeason));
     for (int e = 0; e < SEASON_EVENTS; e++) gSeason.rivalOpp[e] = -1;
-    char line[1024];
+    static char line[40000];   // 途中の大会の行（16 進）は長い
     int ver = 0;
     while (fgets(line, sizeof(line), f)) {
         int i, a, b; float x;
         if (sscanf(line, "v=%d", &a) == 1) ver = a;
         else if (sscanf(line, "seed=%u", &gSeason.seed) == 1) { }
         else if (sscanf(line, "rep=%d", &a) == 1) gSeason.rep = a;
+        else if (!strncmp(line, "tour=", 5)) {   // 途中の大会
+            int sz = atoi(line + 5); char *h = strchr(line + 5, ' ');
+            if (sz == (int)sizeof(Tournament) && h && (int)strlen(h + 1) >= 2 * sz) {
+                unsigned char *b = (unsigned char *)&sTourKeep; h++;
+                for (int i = 0; i < sz; i++) { unsigned v; sscanf(h + 2 * i, "%2x", &v); b[i] = (unsigned char)v; }
+                gSeason.inEvent = true;
+            }
+        }
         else if (!strncmp(line, "rv", 2) && sscanf(line, "rv%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) { int o, wn, wy; if (sscanf(strchr(line, '=') + 1, "%d %d %d", &o, &wn, &wy) == 3) { gSeason.rivalOpp[i] = (short)o; gSeason.rivalWon[i] = (signed char)wn; gSeason.rivalWhy[i] = (signed char)wy; } }
         else if (!strncmp(line, "cd", 2) && sscanf(line, "cd%d=", &i) == 1 && i >= 0 && i < SEASON_EVENTS) {
             int v[6]; if (sscanf(strchr(line, '=') + 1, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
@@ -906,11 +951,11 @@ static int HubCenter(int ev, int me, int myRank, int *sel)
     // 疲れの注意
     if (!fin && es <= 1 && gSeason.fatigue >= 65.0f) UiText(UF_JP400, TR("You are worn out - injury risk is high", "かなり疲れている - けがの危険が高い"), x, 572, 14, C_GOLD, 0);
     // ボタン
-    bool canEnter = !fin && es <= 1;
+    bool canEnter = !fin && es <= 1 && !gSeason.inEvent;
     if (!canEnter) *sel = 0;
     float by = 611, bh = 64;
     float pw = canEnter ? w - 180 - 14 : w;
-    const char *pl = fin ? TR("Finish season", "シーズンを終える") : canEnter ? TR("Enter", "出場する") : TR("Next week", "次の週へ");
+    const char *pl = fin ? TR("Finish season", "シーズンを終える") : gSeason.inEvent ? TR("Back to the event", "大会の続きへ") : canEnter ? TR("Enter", "出場する") : TR("Next week", "次の週へ");
     {   // 出場する（緑）
         bool over = UiOver(x, by, pw, bh);
         float e = UiAnim(A_PLAY, over || (sKeyFocus && *sel == 0));
@@ -921,7 +966,7 @@ static int HubCenter(int ev, int me, int myRank, int *sel)
         UiText(UF_JP700, pl, gx, by + (bh - UiTextH(UF_JP700, 20)) / 2, 20, C_BG, 0);
         UiKeyChip("ENTER", gx + tw2 + 14, by + (bh - 21.8f) / 2, 14, C_BG, C_BG, UiLift(C_LIME, 0.22f * e), 1.5f, 7, 1);
         UiPopScale();
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) act = fin ? 4 : canEnter ? 1 : 2;
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) act = fin ? 4 : (canEnter || gSeason.inEvent) ? 1 : 2;
         if (over && Vector2Length(GetMouseDelta()) > 0.0f) *sel = 0;
     }
     if (canEnter) {   // 休む
@@ -2177,13 +2222,13 @@ int SeasonScreen(int W, int H, float time)
         HubUpcoming(ev);
         bool fin = gSeason.finished;
         int es = fin ? 0 : SeasonEntryStatus(ev);
-        bool canEnter = !fin && es <= 1;
+        bool canEnter = !fin && es <= 1 && !gSeason.inEvent;
         if (canEnter && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_W))) { sel = sKeyFocus ? 1 - sel : sel; sKeyFocus = true; }
         if (Vector2Length(GetMouseDelta()) > 0.0f) sKeyFocus = false;
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) act = fin ? 4 : (canEnter && sel == 0) ? 1 : 2;
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) act = fin ? 4 : gSeason.inEvent ? 1 : (canEnter && sel == 0) ? 1 : 2;
         if (IsKeyPressed(KEY_S) && canEnter) act = 2;
         const char *K[4] = { "ENTER", "S", "R", "P" };
-        const char *Lb[4] = { fin ? TR("Finish", "終える") : canEnter ? TR("Enter", "出場") : TR("Next week", "次の週へ"), TR("Rest", "休む"), TR("Ranking", "ランキング"), TR("Settings", "設定") };
+        const char *Lb[4] = { fin ? TR("Finish", "終える") : gSeason.inEvent ? TR("Back to event", "大会の続き") : canEnter ? TR("Enter", "出場") : TR("Next week", "次の週へ"), TR("Rest", "休む"), TR("Ranking", "ランキング"), TR("Settings", "設定") };
         if (canEnter) HubFooter(K, Lb, 4, "ESC", TR("Save and quit to title", "保存してタイトルへ"));
         else { const char *K2[3] = { "ENTER", "R", "P" }, *L2[3] = { Lb[0], Lb[2], Lb[3] }; HubFooter(K2, L2, 3, "ESC", TR("Save and quit to title", "保存してタイトルへ")); }
     } else {   // ---- カレンダー・ランキング・選手 ----

@@ -574,6 +574,7 @@ void TourDraw(const Tournament *t, int W, int H, float time)
     if (t->event >= 0) UiSdfTextMode(true);   // シーズン：ハブと同じ字
     TourDrawInner(t, W, H, time);
     if (!TourRevealActive()) DrawRivalLine(t, W, H - (t->event >= 0 && t->qualOpp >= 0 ? 106 : t->rr ? 96 : 92));
+    if (t->event >= 0) { const char *h = TR("Esc: season home (news, ranking...)", "Esc：ホームへ（ニュース・ランキングなど）"); UiDrawText(h, W - UiMeasureText(h, 16) - 20, H - 26, 16, Fade(LIGHTGRAY, 0.7f)); }
     UiSdfTextMode(false);
 }
 static void TourDrawInner(const Tournament *t, int W, int H, float time)

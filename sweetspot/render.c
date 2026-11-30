@@ -528,9 +528,13 @@ static void BuildFan(MeshB *m, const Fan *fn, unsigned int *rs)
     #undef RND
 }
 
+float gCrowdFill = 0.88f;   // 観客の入り（0〜1）。大会の格・ラウンド・選手の人気で変える（シーズン）
 static void BuildFans(void)
 {
-    if (gFanCount) return;
+    static float builtFill = -1.0f;
+    if (gFanCount && fabsf(builtFill - gCrowdFill) < 0.02f) return;
+    if (gCrowdOk) { for (int i = 0; i < 3; i++) UnloadModel(gCrowd[i]); gCrowdOk = false; }   // 入りが変わった：作り直す
+    gFanCount = 0; builtFill = gCrowdFill;
     unsigned int r = 12345;
     #define RND() ((r = r * 1103515245u + 12345u) >> 8 & 0xffff) / 65535.0f
     gStandX0 = DOUBLES_W * 0.5f + 5.5f;
@@ -546,7 +550,11 @@ static void BuildFans(void)
             float len = side < 2 ? 36.0f : 2.0f * (gStandX0 - 0.5f);
             int n = (int)(len / 0.62f);
             for (int i = 0; i < n && gFanCount < FAN_MAX; i++) {
-                if (RND() < 0.12f) continue;   // 空席
+                {   // 空席：入りが少ないほど増える。後ろの段と端の席から空く（いい席から埋まる）
+                    float rowK = (float)row / (STAND_ROWS - 1), endK = fabsf((-len * 0.5f + (i + 0.5f) * len / n) / (len * 0.5f));
+                    float keep = gCrowdFill * (1.18f - 0.40f * rowK) * (1.12f - (side < 2 ? 0.30f : 0.10f) * endK);
+                    if (RND() > keep) continue;
+                }
                 float u = -len * 0.5f + (i + 0.5f) * len / n;
                 float out = 0.65f + row * STAND_STEP, y = 0.75f + row * STAND_RISE;   // 段の後ろ寄りに座る
                 Vector3 p = side == 0 ? (Vector3){ -(gStandX0 + out), y, u } : side == 1 ? (Vector3){ gStandX0 + out, y, u }

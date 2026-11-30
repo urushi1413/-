@@ -1016,7 +1016,8 @@ int main(void)
             int act = SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
             if (act == 1) {
                 gWomen = gSeason.women;
-                if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
+                if (gSeason.inEvent) { if (SeasonRestoreTour(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; } }   // 大会の続きへ
+                else if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
             } else if (act == 2) SeasonSkip();
             else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
             else if (act == 4) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
@@ -1025,6 +1026,12 @@ int main(void)
         }
         if (app == APP_BRACKET) {
             SfxCrowd(false, 0.0f);
+            if (tour.active && tour.event >= 0 && IsKeyPressed(KEY_ESCAPE) && bracketWait <= 0.0f) {   // シーズン：大会の途中でもホームへ（ニュースなどを見る）。続きはホームの「大会の続きへ」
+                if (TourRevealActive()) TourRevealSkip();
+                SeasonStoreTour(&tour); tour.active = false;
+                app = APP_SEASON;
+                continue;
+            }
             bool goKey = IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (autopilot && IsKeyPressed(KEY_SPACE));
             if (bracketWait > 0.0f) { bracketWait -= GetFrameTime(); goKey = false; }
             if (goKey && TourRevealActive()) { TourRevealSkip(); goKey = false; }   // 結果を見せている途中：飛ばすだけ
@@ -1958,10 +1965,13 @@ int main(void)
         if (restart) {
             seasonPts = 0;
             gCourtEvent = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? tour.event : -1;   // 大会ごとのコートの色・街の名前
-            if (gCourtEvent >= 0) {   // 因縁の対決：試合の始めに知らせて、観客も盛り上がる
+            if (gCourtEvent >= 0) {   // 因縁の対決：試合の始めに知らせて、観客も盛り上がる。観客の入りは大会・ラウンド・選手の人気で
+                int att = 0;
+                gCrowdFill = SeasonCrowdFill(&tour, &att);
                 const char *rv = SeasonRivalText(TourOpponentPool(&tour));
                 if (rv[0]) { snprintf(toast, sizeof(toast), "%s", rv); toastT = 4.5f; crowdExcite = fmaxf(crowdExcite, 0.7f); }
-            }
+                else if (att > 0) { snprintf(toast, sizeof(toast), TR("Attendance: %d", "観客 %d 人"), att); toastT = 3.0f; }
+            } else gCrowdFill = (tour.active && mode == MODE_MATCH) ? 0.80f + 0.05f * tour.round : 0.95f;   // グランドスラムのモードは勝ち上がるほど満員、ふつうの試合はほぼ満員
             if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
             gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             sugPending = 0;
