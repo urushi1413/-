@@ -930,6 +930,7 @@ typedef struct {
     short rankAfter[SEASON_EVENTS];   // その週のあとの自分のランキング
     short injNews[SEASON_EVENTS];     // その週にけがで欠場した上位の選手（ニュース用。-1 = なし）
     bool  injLive;                    // ほかの選手のけがを数えるか（去年の分を作る間は数えない）
+    unsigned seed;                    // ニュースの種（同じ週はいつ見ても同じ記事）
     short rankStart;
     int  wins, losses, surfW[3], surfL[3];
     char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）

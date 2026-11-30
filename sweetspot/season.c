@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 Season gSeason;
 float gFatigueK = 0.0f;   // 今の試合の疲れの効き（0〜1。シーズンの試合だけ）
@@ -240,6 +241,7 @@ static void SimEventWithoutYou(int ev)
 void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
 {
     gSeasonOwnsCustom = true;   // 今の自分の選手を、このセーブの選手として持っていく
+    unsigned seed = (unsigned)GetRandomValue(1, 0x7fffffff);
     memset(&gSeason, 0, sizeof(gSeason));
     gSeason.active = true; gSeason.women = women; gSeason.lengthMode = lengthMode; gSeason.youPersona = gYouPersona;
     gSeason.aiLevel = aiLevel; gSeason.style = style;
@@ -276,6 +278,7 @@ void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
     for (int i = 0; i < gSeason.n; i++) gSeason.pl[i].injUntil = -1;
     for (int e = 0; e < SEASON_EVENTS; e++) gSeason.injNews[e] = -1;
     gSeason.injLive = true;   // ここからはほかの選手もけがをする
+    gSeason.seed = seed;
     gSeason.rankStart = (short)SeasonRank(SeasonYou());
     SeasonSave();
 }
@@ -448,6 +451,7 @@ void SeasonSave(void)
     if (!f) return;
     {   // 一覧用のまとめ（読み込まずにセーブを選ぶ画面に出す）と、自分の選手
         int me = SeasonYou();
+        fprintf(f, "seed=%u\n", gSeason.seed);
         fprintf(f, "v=2\nsummary=%d %d %d %d %d\n", gSeason.week, SeasonRank(me), SeasonTotal(me), gSeason.titles, gSeason.finished);
         fprintf(f, "cp=%d %d %d %d %d %d %d %d %d %d", gCustom.lv[0], gCustom.lv[1], gCustom.lv[2], gCustom.lv[3], gCustom.lv[4], gCustom.lv[5], gCustom.heightCm, gCustom.type, gCustom.lefty, gCustom.oneHanded);
         for (int k = 0; k < CPL_COUNT; k++) fprintf(f, " %d", gCustom.look[k]);
@@ -480,6 +484,7 @@ bool SeasonLoad(void)
     while (fgets(line, sizeof(line), f)) {
         int i, a, b; float x;
         if (sscanf(line, "v=%d", &a) == 1) ver = a;
+        else if (sscanf(line, "seed=%u", &gSeason.seed) == 1) { }
         else if (!strncmp(line, "cp=", 3)) {   // 自分の選手（このセーブのもの）
             int v[20], k = 0; char *s2 = line + 3, *end;
             while (k < 20) { long val = strtol(s2, &end, 10); if (end == s2) break; v[k++] = (int)val; s2 = end; }
@@ -581,26 +586,6 @@ static const char *ResText(int ev)
     return "";
 }
 // 1 週分のニュース（新しい週から）。lines に書いて、数を返す
-static int WeekNews(int w, const char **out, Color *col, int max)
-{
-    int n = 0, me = SeasonYou();
-    const Color cRed = UiHex(0xF0907A), cBlue = UiHex(0x9CC0FF), cOrange = UiHex(0xD9733B), cGreen = UiHex(0xC9F04A), cGold = UiHex(0xE8C24A), cText = UiHex(0xE8EDF5), cMuted = UiHex(0x8A97AB);   // ハブの色
-    static char buf[8][256];   // 行ごとに自分の置き場に書く（TextFormat の置き場は 4 つしかなく、後で上書きされていた）
-    #define ADD(c, ...) do { if (n < max && n < 8) { snprintf(buf[n], sizeof(buf[n]), __VA_ARGS__); out[n] = buf[n]; col[n] = c; n++; } } while (0)
-    int r = gSeason.myRes[w];
-    if (r == SR_WON) ADD(cGold, TR("%s: YOU WIN THE TITLE! (+%d)", "%s：あなたが優勝！（+%d）"), EV[w].name, gSeason.myPts[w]);
-    else if (r == SR_RETIRED) ADD(cRed, TR("%s: you retired injured. Out for 2 events.", "%s：けがで棄権。2 大会休むことに"), EV[w].name);
-    else if (r != SR_NONE && r != SR_SKIPPED && r != SR_INJURED) ADD(cBlue, TR("%s: you %s (+%d)", "%s：あなたは%s（+%d）"), EV[w].name, ResText(w), gSeason.myPts[w]);
-    if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me)
-        ADD(cText, TR("%s: %s wins, beating %s in the final", "%s：%s が優勝（決勝で %s を破る）"), EV[w].name, SeasonPlayerName(gSeason.champ[w]), gSeason.runner[w] >= 0 ? SeasonPlayerName(gSeason.runner[w]) : "-");
-    if (gSeason.upset[w] >= 0) ADD(cOrange, TR("Upset: top seed %s goes out early in %s", "波乱：第 1 シードの %s が %s で早々に敗退"), SeasonPlayerName(gSeason.upset[w]), EV[w].name);
-    if (gSeason.injNews[w] >= 0) ADD(cRed, TR("Injury: %s (#%d) withdraws from %s", "けが：%s（%d 位）が %s を欠場"), SeasonPlayerName(gSeason.injNews[w]), SeasonRank(gSeason.injNews[w]), EV[w].name);
-    int before = w > 0 ? gSeason.rankAfter[w - 1] : gSeason.rankStart, after = gSeason.rankAfter[w];
-    if (after > 0 && before > 0 && after < before) ADD(cGreen, TR("Your ranking rises to #%d (up %d)", "あなたのランキングが %d 位に上がった（%d つ上）"), after, before - after);
-    else if (after > 0 && before > 0 && after > before) ADD(cMuted, TR("Your ranking drops to #%d", "あなたのランキングは %d 位に下がった"), after);
-    #undef ADD
-    return n;
-}
 // ======================= シーズンのハブ（release/mock/Main.dc.html の再現） =======================
 //   座標・大きさ・色は HTML の値のまま（1600×900）。UiBegin が画面に合わせて縮める
 #define SEASON_YEAR 2027
@@ -1096,36 +1081,374 @@ static void TabSchedule(int ev, int me)
 }
 
 // ---- カレンダー：ニュース（新しい週から。2 列に流す）----
+// ======================= ニュース（型に名前・大会を入れて記事にする） =======================
+//   週ごとに「結果」の記事（優勝・自分の結果・波乱・けが・ランキング）と、種から決まる「話題」の記事（不祥事・意見・コーチ・用具・連勝・展望）を作る
+//   同じ週はいつ見ても同じ記事（セーブの種と週から乱数）。不祥事は架空の選手だけ（実在の選手がモデルの選手には付けない）
+typedef enum { NK_YOU_TITLE, NK_YOU_RESULT, NK_YOU_INJURY, NK_YOU_RANK, NK_YOU_MILESTONE, NK_CHAMP, NK_UPSET, NK_INJURY,
+               NK_SCANDAL, NK_OPINION, NK_COACH, NK_SPONSOR, NK_STREAK, NK_PREVIEW, NK_ABOUTYOU, NK_YOU_QUAL, NK_COUNT } NewsKind;
+typedef struct { int kind, tpl, week, ev, a, b, n, m; } NewsItem;
+typedef struct { const char *hEn, *hJa, *bEn, *bJa; } NewsTpl;
+// 置き換え：{A} 主役 {B} 相手 {EV} 大会 {CITY} 街 {COURT} コート {SURF} コート種別 {N} {M} 数 {RA} {RB} 順位 {NEXT} 次の大会 {YOU} 自分
+static const NewsTpl NT_YOU_TITLE[] = {
+    { "{YOU} lifts the {EV} trophy", "{YOU}、{EV}で優勝",
+      "{YOU} is the champion in {CITY}. Point by point, the {COURT} crowd watched a player grow into the moment.\n\"I just tried to hit my spot on every ball,\" {YOU} said with the trophy. \"This week means a lot.\"\nThe title is worth {N} points and lifts {YOU} to #{RA} in the world.",
+      "{CITY}で{YOU}が優勝した。{COURT}の観客は、1 ポイントごとに大舞台に慣れていく姿を見届けた。\n「1 球 1 球、狙ったところに打つことだけ考えていた。この 1 週間は特別」と、トロフィーを手に{YOU}は話した。\nこの優勝で{N}ポイントを加え、世界ランキングは{RA}位に上がった。" },
+    { "Champion {YOU}: \"I didn't expect this\"", "優勝の{YOU}「ここまで来られるとは思わなかった」",
+      "Few picked {YOU} at the start of {EV}. Five days later, the name is on the honours board.\n\"Honestly, I came here to get matches. Now I am holding this,\" {YOU} laughed.\nWith {N} points, {YOU} climbs to #{RA}. Next stop: {NEXT}.",
+      "{EV}の開幕前、{YOU}の優勝を予想した人はほとんどいなかった。それが大会の最後には、優勝者として名前が刻まれた。\n「正直、試合をこなしに来たつもりだった。それが今これを持っている」と{YOU}は笑った。\n{N}ポイントを加えて{RA}位へ。次は{NEXT}に向かう。" },
+};
+static const NewsTpl NT_YOU_RESULT[] = {
+    { "{YOU} reaches the {ROUND} in {CITY}", "{YOU}、{EV}は{ROUND}まで",
+      "{YOU}'s run at {EV} ended in the {ROUND}. {N} points go into the ranking, which now reads #{RA}.\nThe coach's verdict: \"Good signs. The level is there, we need to keep it for longer.\"",
+      "{EV}での{YOU}の挑戦は{ROUND}で終わった。{N}ポイントを加え、ランキングは{RA}位。\nコーチは「いい兆しはある。レベルは出せている。あとはそれを長く続けること」と振り返った。" },
+    { "Lessons from {CITY} for {YOU}", "{YOU}、{CITY}で得たもの",
+      "It was not the week {YOU} wanted, but the {ROUND} at {EV} still brings {N} points (#{RA}).\n\"I will look at the video and learn,\" {YOU} said. \"The next event is soon.\"",
+      "{YOU}にとって思い通りの週ではなかったが、{EV}の{ROUND}で{N}ポイントを手にした（{RA}位）。\n「映像を見直して次に生かす。次の大会はすぐ来る」と{YOU}は前を向いた。" },
+};
+static const NewsTpl NT_YOU_QUAL[] = {
+    { "{YOU} falls in qualifying at {EV}", "{YOU}、{EV}は予選で敗退",
+      "{YOU} could not get through qualifying in {CITY}. The main draw will have to wait.\n\"The level in qualifying is very high,\" {YOU} said. \"Every match is like a final.\"",
+      "{YOU}は{CITY}の予選を突破できず、本戦入りはならなかった。\n「予選のレベルはとても高い。1 試合 1 試合が決勝のよう」と{YOU}は話した。" },
+    { "No main draw for {YOU} in {CITY}", "{YOU}、{CITY}で本戦に届かず",
+      "A tough day in qualifying for {YOU} at {EV}. With the ranking at #{RA}, {YOU} needs results to get direct entry soon.",
+      "{EV}の予選で{YOU}は敗れた。ランキングは{RA}位。本戦にそのまま入れる順位まで、結果を積み重ねたい。" },
+};
+static const NewsTpl NT_YOU_INJURY[] = {
+    { "{YOU} retires injured at {EV}", "{YOU}、{EV}でけがのため棄権",
+      "{YOU} had to stop during the match at {EV}. The medical team advised rest, and {YOU} will miss the next two events.\n\"It hurts to stop like this,\" {YOU} said. \"I will come back stronger.\"",
+      "{EV}の試合中、{YOU}はプレーを続けられなくなり棄権した。医療スタッフの判断で休養が必要となり、次の 2 大会は欠場する。\n「こんな形で終わるのは悔しい。強くなって戻ってくる」と{YOU}は話した。" },
+};
+static const NewsTpl NT_YOU_RANK[] = {
+    { "{YOU} climbs to #{RA}", "{YOU}、ランキング{RA}位に上昇",
+      "This week's ranking shows {YOU} up {N} places to #{RA}. The points from {EV} made the difference.",
+      "今週のランキングで{YOU}は{N}つ順位を上げ、{RA}位になった。{EV}で取ったポイントが効いた。" },
+};
+static const NewsTpl NT_YOU_MILESTONE[] = {
+    { "{YOU} enters the top {N}", "{YOU}、ついにトップ{N}入り",
+      "A new career high: {YOU} is now #{RA} and inside the top {N} for the first time.\n\"I wrote this goal on my phone at the start of the year,\" {YOU} admitted. \"Now I need a new one.\"",
+      "自己最高を更新した。{YOU}は{RA}位となり、初めてトップ{N}に入った。\n「年の初めにスマホのメモに書いた目標だった。新しい目標を書かないと」と{YOU}は照れくさそうに語った。" },
+};
+static const NewsTpl NT_CHAMP[] = {
+    { "{A} wins {EV}", "{A}が{EV}で優勝",
+      "{A} took the title in {CITY}, beating {B} in the final on {COURT}.\nThat makes {N} titles for {A} this season. \"The {SURF} here suited my game from the first day,\" said the champion.",
+      "{CITY}の{COURT}で行われた決勝で、{A}が{B}を破り優勝した。\n{A}は今季{N}度目の優勝。「初日からここの{SURF}が自分のテニスに合っていた」と話した。" },
+    { "{A} too strong for {B} in the {EV} final", "{EV}決勝、{A}が{B}を退ける",
+      "The final in {CITY} went the way of {A}. {B} fought hard but could not find answers to the pressure from the baseline.\n\"{B} pushed me all the way,\" said {A}. \"I had to play my best tennis.\"",
+      "{CITY}での決勝は{A}に軍配が上がった。{B}は粘ったが、ベースラインからの圧力に最後まで答えを見つけられなかった。\n「{B}に最後まで追い込まれた。最高のテニスをするしかなかった」と{A}は振り返った。" },
+    { "{A} claims {EV} crown", "{A}、{EV}を制す",
+      "Seeded players fell one by one in {CITY}, but {A} kept winning. In the final, {A} beat {B}.\nWith this title {A} now sits at #{RA} in the ranking.",
+      "{CITY}ではシード選手が次々と姿を消すなか、{A}は勝ち続けた。決勝では{B}を下した。\nこの優勝で{A}のランキングは{RA}位となった。" },
+};
+static const NewsTpl NT_UPSET[] = {
+    { "Shock in {CITY}: top seed {A} out", "波乱：第 1 シードの{A}が{EV}で早々に敗退",
+      "Top seed {A} is already out of {EV}. Nobody expected it, least of all {A}.\n\"I felt slow on the {SURF},\" {A} said. \"Sometimes the week just does not start well.\"",
+      "第 1 シードの{A}が{EV}で早くも姿を消した。誰も予想しなかった結果で、本人もその一人だった。\n「{SURF}で足が重かった。うまく入れない週もある」と{A}は肩を落とした。" },
+};
+static const NewsTpl NT_INJURY[] = {
+    { "{A} withdraws from {EV} with injury", "{A}、けがで{EV}を欠場",
+      "World #{RA} {A} has pulled out of {EV}. The team said it is a precaution after pain in practice.\n\"I want to be ready for the big events,\" {A} wrote to fans.",
+      "世界{RA}位の{A}が{EV}を欠場する。練習中に痛みが出たため、大事を取ったとチームは説明している。\n「大きな大会に万全で臨みたい」と{A}はファンに伝えた。" },
+    { "Injury blow for {A}", "{A}にけが、{EV}は欠場",
+      "{A} (#{RA}) will miss {EV}. Doctors recommended a short rest.\nIt is a blow for the event, which loses one of its biggest names.",
+      "{A}（{RA}位）が{EV}を欠場することになった。医師は短い休養を勧めた。\n大会にとっては、注目選手の一人を欠く痛手となった。" },
+};
+static const NewsTpl NT_SCANDAL[] = {
+    { "{A} fined for racket abuse", "{A}、ラケット破壊で罰金",
+      "{A} has been fined after smashing two rackets in a match last week. The umpire also gave a point penalty.\n\"I lost control. It is not an example for kids,\" {A} said in a statement. \"I apologise.\"",
+      "{A}が先週の試合でラケットを 2 本たたき壊し、罰金処分を受けた。主審からはポイントペナルティーも科されていた。\n「感情を抑えられなかった。子どもたちの手本にならない。謝りたい」と{A}は声明を出した。" },
+    { "{A} skips press conference, fined", "{A}、記者会見を欠席し罰金",
+      "{A} did not attend the press conference after a loss and was fined by the tour.\nA spokesperson said {A} \"needed time alone\" and would speak to the media next week.",
+      "{A}が敗戦後の記者会見を欠席し、ツアーから罰金を科された。\n関係者によると{A}は「一人で考える時間が必要だった」といい、来週には取材に応じるという。" },
+    { "{A} and umpire in heated exchange", "{A}、主審と激しい口論",
+      "Cameras caught a long argument between {A} and the chair umpire over a line call. {A} received a code violation.\n\"The ball was out. Everyone saw it,\" {A} insisted afterwards. The tour is reviewing the incident.",
+      "ラインの判定をめぐって、{A}が主審と長く言い争う姿がカメラに映っていた。{A}には警告が出された。\n「あの球はアウトだった。みんな見ていた」と{A}は試合後も譲らなかった。ツアーはこの件を調べている。" },
+    { "{A} late for match, warned", "{A}、試合に遅刻し警告",
+      "{A} arrived on court twelve minutes late and was warned by the referee. {A} blamed traffic in {CITY}.\nFans were not impressed: the match had been delayed already by rain.",
+      "{A}が試合に 12 分遅れてコートに現れ、レフェリーから警告を受けた。{A}は{CITY}の渋滞を理由に挙げた。\n雨ですでに開始が遅れていたこともあり、観客の反応は冷ややかだった。" },
+    { "{A} apologises for social media post", "{A}、SNS の投稿を謝罪",
+      "{A} deleted a post that mocked an opponent after a win and apologised hours later.\n\"It was meant as a joke between friends. It was wrong to post it,\" {A} wrote.",
+      "{A}が、勝利の後に相手をからかう内容の投稿をし、数時間後に削除して謝罪した。\n「仲間内の冗談のつもりだった。投稿するべきではなかった」と{A}はつづった。" },
+};
+static const NewsTpl NT_OPINION[] = {
+    { "{A}: \"The schedule is too long\"", "{A}「シーズンが長すぎる」",
+      "World #{RA} {A} spoke out about the calendar: \"We play almost every week from January to November. Bodies are not machines.\"\n{A} suggested fewer mandatory events. Several players agreed in the locker room.",
+      "世界{RA}位の{A}が日程について語った。「1 月から 11 月までほとんど毎週試合をしている。体は機械じゃない」\n{A}は出場義務のある大会を減らすべきだと訴えた。ロッカールームでは同意する選手も多い。" },
+    { "{A} wants faster courts", "{A}「コートをもっと速く」",
+      "\"Every court feels the same speed now,\" said {A} (#{RA}). \"I grew up on fast courts. Serve and volley should be rewarded.\"\nNot everyone agrees: baseliners like the long rallies.",
+      "「今はどのコートも同じ速さに感じる」と{A}（{RA}位）。「自分は速いコートで育った。サーブ＆ボレーがもっと報われるべきだ」\nただ、ラリーを好むベースラインの選手からは反対の声もある。" },
+    { "{A} on the new balls: \"They fly\"", "{A}、新しいボールに苦言「飛びすぎる」",
+      "The balls used this week are livelier than usual, according to {A}. \"I hit a normal forehand and it lands at the back fence,\" {A} joked.\nThe tournament said the balls meet all the rules.",
+      "今週の大会のボールはいつもより弾む、と{A}は話す。「普通にフォアを打っただけなのに、後ろのフェンスまで飛んでいく」と冗談まじりに語った。\n大会側は、ボールは規則どおりだとしている。" },
+    { "{A}: \"The young players are coming\"", "{A}「若い選手が迫っている」",
+      "\"Every week there is a new name that hits the ball unbelievably hard,\" said {A}. \"You cannot relax in a first round anymore.\"\nThe numbers back it up: more early upsets than last season.",
+      "「毎週のように、信じられないほど強く打つ新しい名前が出てくる」と{A}。「もう 1 回戦でも気を抜けない」\n数字もそれを裏付けている。早いラウンドでの番狂わせは去年より多い。" },
+};
+static const NewsTpl NT_ABOUTYOU[] = {
+    { "{A} on {YOU}: \"Dangerous player\"", "{A}、{YOU}を警戒「危険な存在」",
+      "Asked about the rise of {YOU}, {A} did not hesitate: \"Very dangerous. Takes the ball early and does not give you time.\"\n{YOU} is now #{RB}. The two could meet soon.",
+      "勢いに乗る{YOU}について問われた{A}は、迷わず答えた。「とても危険。早いタイミングで打ってきて、時間をくれない」\n{YOU}は現在{RB}位。二人が対戦する日は近いかもしれない。" },
+    { "{A}: \"I watched {YOU}'s match\"", "{A}「{YOU}の試合を見ていた」",
+      "\"Everyone is talking about {YOU} in the locker room,\" said {A}. \"Good timing, good head. I want to play against that.\"\nIt is a rare compliment from #{RA}.",
+      "「ロッカールームでは皆が{YOU}の話をしている」と{A}。「タイミングがいいし、頭もいい。対戦してみたい」\n{RA}位の選手からの珍しい賛辞だ。" },
+};
+static const NewsTpl NT_COACH[] = {
+    { "{A} splits with coach", "{A}、コーチと契約を解消",
+      "{A} (#{RA}) has ended a three-year partnership with the coach. \"We achieved a lot together, but I need a new voice,\" {A} said.\nA new coach is expected to be named before {NEXT}.",
+      "{A}（{RA}位）が 3 年間組んできたコーチとの契約を解消した。「一緒に多くのことを成し遂げたが、新しい声が必要だった」と{A}。\n{NEXT}までに新しいコーチが発表される見通しだ。" },
+    { "{A} adds a former champion to the team", "{A}、元王者をチームに迎える",
+      "{A} has hired a former Grand Slam champion as a part-time coach. The focus: the serve and the net game.\n\"I want more free points,\" {A} explained.",
+      "{A}が、元グランドスラム王者をパートタイムのコーチとして迎えた。テーマはサーブとネットプレーだという。\n「もっと楽にポイントを取りたい」と{A}は理由を語った。" },
+};
+static const NewsTpl NT_SPONSOR[] = {
+    { "{A} switches rackets", "{A}、ラケットを変更",
+      "{A} is using a new racket this week: a heavier frame with more power. \"It took two weeks to get used to it,\" {A} said.\nThe change shows: {A}'s first serve was the fastest of the week.",
+      "{A}が今週から新しいラケットを使っている。重めで、パワーの出るフレームだ。「慣れるまで 2 週間かかった」と{A}。\nその効果か、{A}のファーストサーブは今週いちばん速かった。" },
+    { "{A} signs new apparel deal", "{A}、新しいウェア契約",
+      "{A} (#{RA}) has signed a multi-year clothing deal. The first new outfit will be seen at {NEXT}.\n\"I helped choose the colours,\" {A} said. \"Fans will like it.\"",
+      "{A}（{RA}位）が複数年のウェア契約を結んだ。新しいウェアは{NEXT}でお披露目となる。\n「色は自分も一緒に選んだ。ファンも気に入ってくれると思う」と{A}は話した。" },
+};
+static const NewsTpl NT_STREAK[] = {
+    { "{A} on a roll: {N} titles this season", "{A}が好調、今季{N}勝目",
+      "Nobody is winning like {A} right now. This season {A} has already won {N} titles, the most on tour.\n\"I don't think about the streak,\" {A} said. \"Only the next match.\"",
+      "今いちばん勝っているのは{A}だ。今季すでに{N}大会で優勝し、ツアー最多となった。\n「連勝のことは考えていない。次の試合のことだけ」と{A}は言う。" },
+};
+static const NewsTpl NT_PREVIEW[] = {
+    { "Preview: {NEXT}", "展望：{NEXT}",
+      "Next up is {NEXT} on {SURF}. The favourites are {A} (#{RA}) and {B} (#{RB}).\n\"Whoever adapts first to the conditions will win,\" said a former champion.",
+      "次は{SURF}コートの{NEXT}。優勝候補は{A}（{RA}位）と{B}（{RB}位）だ。\n「先に環境に慣れた方が勝つ」と元王者は予想する。" },
+};
+static const NewsTpl *KindTpl(int k, int *n)
+{
+    #define T(a) *n = (int)(sizeof(a) / sizeof(a[0])); return a
+    switch (k) {
+        case NK_YOU_TITLE: T(NT_YOU_TITLE); case NK_YOU_RESULT: T(NT_YOU_RESULT); case NK_YOU_INJURY: T(NT_YOU_INJURY); case NK_YOU_RANK: T(NT_YOU_RANK);
+        case NK_YOU_MILESTONE: T(NT_YOU_MILESTONE); case NK_CHAMP: T(NT_CHAMP); case NK_UPSET: T(NT_UPSET); case NK_INJURY: T(NT_INJURY);
+        case NK_SCANDAL: T(NT_SCANDAL); case NK_OPINION: T(NT_OPINION); case NK_COACH: T(NT_COACH); case NK_SPONSOR: T(NT_SPONSOR);
+        case NK_STREAK: T(NT_STREAK); case NK_PREVIEW: T(NT_PREVIEW); case NK_YOU_QUAL: T(NT_YOU_QUAL); default: T(NT_ABOUTYOU);
+    }
+    #undef T
+}
+static const char *KindTag(int k)
+{
+    switch (k) {
+        case NK_YOU_TITLE: case NK_YOU_RESULT: case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_YOU_QUAL: return TR("YOU", "あなた");
+        case NK_YOU_INJURY: case NK_INJURY: return TR("INJURY", "けが");
+        case NK_CHAMP: return TR("RESULT", "結果");
+        case NK_UPSET: return TR("UPSET", "波乱");
+        case NK_SCANDAL: return TR("CONTROVERSY", "不祥事");
+        case NK_OPINION: case NK_ABOUTYOU: return TR("OPINION", "意見");
+        case NK_COACH: return TR("COACH", "コーチ");
+        case NK_SPONSOR: return TR("GEAR", "用具・契約");
+        case NK_STREAK: return TR("FORM", "好調");
+        default: return TR("PREVIEW", "展望");
+    }
+}
+static Color KindColor(int k)
+{
+    switch (k) {
+        case NK_YOU_TITLE: return UiHex(0xE8C24A);
+        case NK_YOU_RESULT: case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_YOU_QUAL: return UiHex(0xC9F04A);
+        case NK_YOU_INJURY: case NK_INJURY: return UiHex(0xF0907A);
+        case NK_UPSET: case NK_SCANDAL: return UiHex(0xD9733B);
+        case NK_OPINION: case NK_ABOUTYOU: return UiHex(0x9CC0FF);
+        case NK_CHAMP: case NK_STREAK: return UiHex(0xE8EDF5);
+        default: return UiHex(0x8A97AB);
+    }
+}
+static unsigned NRand(unsigned *s) { *s = *s * 1103515245u + 12345u; return (*s >> 16) & 0x7fff; }
+static int TitlesUpTo(int pi, int w) { int c = 0; for (int e = 0; e <= w && e < SEASON_EVENTS; e++) if (gSeason.champ[e] == pi) c++; return c; }
+// 週 w のニュース（新しい順に並べる前の 1 週分）。out に足して、足した数を返す
+static int WeekItems(int w, NewsItem *out, int max)
+{
+    int n = 0, me = SeasonYou();
+    unsigned s = (gSeason.seed ? gSeason.seed : 12345u) ^ (unsigned)(w * 7919 + 17);
+    #define PUSH(K, A, B, N, M) do { if (n < max) { int nt; KindTpl(K, &nt); out[n] = (NewsItem){ K, (int)(NRand(&s) % nt), w, w, A, B, N, M }; n++; } } while (0)
+    int r = gSeason.myRes[w];
+    if (r == SR_WON) PUSH(NK_YOU_TITLE, me, -1, gSeason.myPts[w], 0);
+    else if (r == SR_RETIRED) PUSH(NK_YOU_INJURY, me, -1, 0, 0);
+    else if (r == SR_QUAL) PUSH(NK_YOU_QUAL, me, -1, gSeason.myPts[w], 0);
+    else if (r != SR_NONE && r != SR_SKIPPED && r != SR_INJURED && r != SR_PLAYING) PUSH(NK_YOU_RESULT, me, -1, gSeason.myPts[w], r);
+    if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me) PUSH(NK_CHAMP, gSeason.champ[w], gSeason.runner[w], TitlesUpTo(gSeason.champ[w], w), 0);
+    if (gSeason.upset[w] >= 0) PUSH(NK_UPSET, gSeason.upset[w], -1, 0, 0);
+    if (gSeason.injNews[w] >= 0) PUSH(NK_INJURY, gSeason.injNews[w], -1, 0, 0);
+    int before = w > 0 ? gSeason.rankAfter[w - 1] : gSeason.rankStart, after = gSeason.rankAfter[w];
+    static const int MS[] = { 1, 5, 10, 20, 50 };
+    int ms = 0; for (int i = 0; i < 5; i++) if (after > 0 && after <= MS[i] && before > MS[i]) { ms = MS[i]; break; }
+    if (ms) PUSH(NK_YOU_MILESTONE, me, -1, ms, 0);
+    else if (after > 0 && before > 0 && before - after >= 5) PUSH(NK_YOU_RANK, me, -1, before - after, 0);
+    // 話題（種から）：不祥事は架空の選手だけ、意見は上位の誰でも
+    int ord[SEASON_POOL]; RankOrder(ord);
+    if (NRand(&s) % 100 < 30) {
+        int cand[SEASON_POOL], nc = 0;
+        for (int k = 10; k < gSeason.n && k < 80; k++) if (gSeason.pl[ord[k]].persona == 0) cand[nc++] = ord[k];
+        if (nc) PUSH(NK_SCANDAL, cand[NRand(&s) % nc], -1, 0, 0);
+    }
+    if (NRand(&s) % 100 < 45) {
+        int k = (int)(NRand(&s) % 30); if (ord[k] == me) k = (k + 1) % 30;
+        bool aboutYou = after > 0 && after <= 40 && (r == SR_WON || (r >= SR_ROUND0 && r < 20 && r >= 2)) && NRand(&s) % 100 < 60;
+        if (aboutYou) PUSH(NK_ABOUTYOU, ord[k], me, 0, 0); else PUSH(NK_OPINION, ord[k], -1, 0, 0);
+    }
+    if (NRand(&s) % 100 < 12) { int k = 5 + (int)(NRand(&s) % 40); if (ord[k] != me) PUSH(NK_COACH, ord[k], -1, 0, 0); }
+    if (NRand(&s) % 100 < 12) { int k = (int)(NRand(&s) % 30); if (ord[k] != me) PUSH(NK_SPONSOR, ord[k], -1, 0, 0); }
+    if (gSeason.champ[w] >= 0 && gSeason.champ[w] != me && TitlesUpTo(gSeason.champ[w], w) >= 3 && NRand(&s) % 100 < 70) PUSH(NK_STREAK, gSeason.champ[w], -1, TitlesUpTo(gSeason.champ[w], w), 0);
+    #undef PUSH
+    return n;
+}
+// 一覧（新しい順）：いちばん上に次の大会の展望
+static int BuildNews(int ev, NewsItem *out, int max)
+{
+    int n = 0;
+    int last = ev < SEASON_EVENTS ? ev : SEASON_EVENTS;
+    if (!gSeason.finished && ev < SEASON_EVENTS && n < max) {
+        int ord[SEASON_POOL]; RankOrder(ord);
+        int a = ord[0] == SeasonYou() ? ord[1] : ord[0], b = (ord[1] == SeasonYou() || ord[1] == a) ? ord[2] : ord[1];
+        if (EV[ev].tier == 2) { a = ord[2] == SeasonYou() ? ord[3] : ord[2]; b = ord[4]; }   // 500 は上位があまり出ない
+        out[n++] = (NewsItem){ NK_PREVIEW, (int)(((gSeason.seed ? gSeason.seed : 12345u) + ev) % 1), ev, ev, a, b, 0, 0 };
+    }
+    for (int w = last - 1; w >= 0 && n < max; w--) n += WeekItems(w, out + n, max - n);
+    return n;
+}
+// 型の {…} を置き換える
+static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
+{
+    int k = 0;
+    int nextEv = it->week + 1 < SEASON_EVENTS ? it->week + 1 : SEASON_EVENTS - 1;   // 記事の週の次の大会
+    for (const char *p = tpl; *p && k < cap - 1; ) {
+        if (*p == '{') {
+            const char *e = strchr(p, '}');
+            if (e) {
+                char key[12] = { 0 }; int kl = (int)(e - p - 1); if (kl > 10) kl = 10; memcpy(key, p + 1, kl);
+                const char *v = "";
+                char tmp[96];
+                int ev = it->ev >= 0 && it->ev < SEASON_EVENTS ? it->ev : 0;
+                if (!strcmp(key, "A")) v = it->a >= 0 ? SeasonPlayerName(it->a) : "";
+                else if (!strcmp(key, "B")) v = it->b >= 0 ? SeasonPlayerName(it->b) : "";
+                else if (!strcmp(key, "YOU")) v = YouName();
+                else if (!strcmp(key, "EV")) v = EV[ev].name;
+                else if (!strcmp(key, "CITY")) {
+                    if (gLang == LANG_JA) { const char *pj = EV[ev].placeJa, *cut = strstr(pj, "（"); int l = cut ? (int)(cut - pj) : (int)strlen(pj); if (l > 90) l = 90; memcpy(tmp, pj, l); tmp[l] = 0; }
+                    else { snprintf(tmp, sizeof(tmp), "%s", SeasonEventCity(ev)); for (char *c = tmp + 1; *c; c++) *c = (char)(c[-1] == ' ' || c[-1] == '\'' ? *c : tolower((unsigned char)*c)); }
+                    v = tmp;
+                }
+                else if (!strcmp(key, "COURT")) v = EV[ev].court;
+                else if (!strcmp(key, "SURF")) v = SurfName(EV[ev].surface);
+                else if (!strcmp(key, "NEXT")) v = EV[it->kind == NK_PREVIEW ? ev : nextEv].name;
+                else if (!strcmp(key, "N")) { snprintf(tmp, sizeof(tmp), "%d", it->n); v = tmp; }
+                else if (!strcmp(key, "RA")) { snprintf(tmp, sizeof(tmp), "%d", it->a >= 0 ? ((it->kind <= NK_YOU_MILESTONE || it->kind == NK_YOU_QUAL) && it->week < SEASON_EVENTS && gSeason.rankAfter[it->week] > 0 ? gSeason.rankAfter[it->week] : SeasonRank(it->a)) : 0); v = tmp; }
+                else if (!strcmp(key, "RB")) { snprintf(tmp, sizeof(tmp), "%d", it->b >= 0 ? SeasonRank(it->b) : 0); v = tmp; }
+                else if (!strcmp(key, "ROUND")) { const char *rt = ResText(ev); const char *rn = rt; static char rb[48]; snprintf(rb, sizeof(rb), "%s", RoundShort(ev)); v = rb; (void)rn; }
+                int vl = (int)strlen(v); if (k + vl >= cap - 1) vl = cap - 1 - k;
+                memcpy(out + k, v, vl); k += vl;
+                p = e + 1;
+                continue;
+            }
+        }
+        out[k++] = *p++;
+    }
+    out[k] = 0;
+}
+// 折り返して描く（日本語は字ごと、英語は空白で）。描いた高さを返す
+static float WrapText(UiFontId f, const char *t, float x, float y, float px, float maxW, float lineH, Color c, bool draw)
+{
+    char line[512]; int ll = 0, lastSp = -1; float yy = y;
+    const char *p = t;
+    while (*p) {
+        if (*p == '\n') { line[ll] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH * 1.5f; ll = 0; lastSp = -1; p++; continue; }
+        int cl = ((unsigned char)*p < 0x80) ? 1 : ((unsigned char)*p < 0xE0) ? 2 : ((unsigned char)*p < 0xF0) ? 3 : 4;
+        if (ll + cl >= (int)sizeof(line) - 1) break;
+        memcpy(line + ll, p, cl); line[ll + cl] = 0;
+        if (*p == ' ') lastSp = ll;
+        if (UiTextW(f, line, px, 0) > maxW && ll > 0) {
+            if (cl == 1 && lastSp > 0) {   // 英語：最後の空白で切る
+                line[lastSp] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH;
+                int rest = ll - lastSp - 1; memmove(line, line + lastSp + 1, rest); ll = rest; lastSp = -1;
+                continue;
+            }
+            line[ll] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH; ll = 0; lastSp = -1;
+            continue;
+        }
+        ll += cl; p += cl;
+    }
+    line[ll] = 0; if (ll && draw) UiText(f, line, x, yy, px, c, 0);
+    return yy + (ll ? lineH : 0) - y;
+}
+static int sNewsSel = 0;
+void SeasonNewsSelect(int i) { sNewsSel = i; }   // 確かめる用
 static void TabNews(int ev)
 {
-    float x = 56, y = TAB_TOP, w = 1488, h = TAB_BOT - TAB_TOP;
+    static NewsItem items[160]; static int scroll = 0, lastEv = -1;
+    int sel = sNewsSel;
+    int n = BuildNews(ev, items, 160);
+    if (lastEv != ev) { if (lastEv >= 0) sel = 0; scroll = 0; lastEv = ev; }
+    if (n == 0) sel = 0; else if (sel >= n) sel = n - 1;
+    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) sel = sel + 1 < n ? sel + 1 : sel;
+    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) sel = sel > 0 ? sel - 1 : 0;
+    // 左：一覧
+    float x = 56, y = TAB_TOP, w = 560, h = TAB_BOT - TAB_TOP;
     UiCard(x, y, w, h, 16, C_CARD, 1, C_CARDB);
-    float cx = x + 1 + 28, top = y + 1 + 28;
-    CardTitle(cx, top, TR("News", "ニュース"), NULL, 0);
-    float ny = top + 20.3f + 12;
-    if (!gSeason.finished && ev < SEASON_EVENTS) {
-        const char *nx = TextFormat(TR("Next up: %s  (%s ・ %s)", "次は %s（%s ・ %s）"), EV[ev].name, TierLong(EV[ev].tier), SurfName(EV[ev].surface));
-        UiText(UF_JP700, nx, cx, ny, 16, C_LIME, 0);
-        ny += 23.2f + 18;
+    float cx = x + 1 + 20, top = y + 1 + 22, cw = w - 2 - 40;
+    CardTitle(cx, top, TR("News", "ニュース"), TR("W / S  click", "W / S・クリック"), x + w - 1 - 20);
+    float rowH = 62, ly = top + 20.3f + 14;
+    int vis = (int)((y + h - 16 - ly) / rowH);
+    if (sel < scroll) scroll = sel;
+    if (sel >= scroll + vis) scroll = sel - vis + 1;
+    float wh = GetMouseWheelMove();
+    if (wh != 0 && UiOver(x, y, w, h)) { scroll -= (int)wh; if (scroll < 0) scroll = 0; if (scroll > n - vis) scroll = n - vis > 0 ? n - vis : 0; }
+    if (n == 0) UiText(UF_JP400, TR("The season starts here. Stories will appear on this page.", "シーズンが始まる。記事はここに届く"), cx, ly + 6, 14, C_DIM, 0);
+    for (int i = scroll; i < n && i < scroll + vis; i++) {
+        const NewsItem *it = &items[i];
+        float ry = ly + (i - scroll) * rowH;
+        bool on = i == sel, over = UiOver(cx - 8, ry, cw + 16, rowH - 6);
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) sel = i;
+        float a = UiAnim(A_RES0 + 10 + (i - scroll) % 12, over || on);
+        if (on) UiRound(cx - 8, ry, cw + 16, rowH - 6, 10, UiHex(0x1F3156));
+        else if (a > 0.01f) UiRound(cx - 8, ry, cw + 16, rowH - 6, 10, Fade(UiHex(0x16233A), 0.85f * a));
+        Color kc = KindColor(it->kind);
+        const char *tag = KindTag(it->kind);
+        float tw = UiTextW(UF_JP700, tag, 11, 0) + 14;
+        UiRound(cx, ry + 8, tw, 18, 9, Fade(kc, 0.18f));
+        UiText(UF_JP700, tag, cx + 7, ry + 8 + (18 - UiTextH(UF_JP700, 11)) / 2, 11, kc, 0);
+        const char *wk = it->kind == NK_PREVIEW ? TR("NEXT", "次") : TextFormat(TR("WEEK %d", "%d 週目"), it->week + 1);
+        UiText(UF_JP400, wk, cx + tw + 10, ry + 9, 12, C_DIM, 0);
+        int nt; const NewsTpl *tp = KindTpl(it->kind, &nt);
+        char head[256]; NewsFill(it, gLang == LANG_JA ? tp[it->tpl % nt].hJa : tp[it->tpl % nt].hEn, head, sizeof(head));
+        UiText(on ? UF_JP700 : UF_JP500, head, cx, ry + 31, UiFitPx(UF_JP500, head, 15, cw, 11, 0), on ? C_TEXT : UiHex(0xC8D1DE), 0);
     }
-    UiRect(cx, ny - 9, w - 2 - 56, 1, C_CARDB);
-    if (ev == 0) { UiText(UF_JP400, TR("The season starts here. Every result will be reported on this page.", "シーズンが始まる。結果はここに届く"), cx, ny + 6, 15, C_DIM, 0); return; }
-    float colW = (w - 2 - 56 - 40) / 2.0f, bottom = y + h - 1 - 24;
-    int col = 0; float yy = ny + 6;
-    for (int wk = (ev < SEASON_EVENTS ? ev : SEASON_EVENTS) - 1; wk >= 0; wk--) {
-        const char *ln[6]; Color c[6];
-        int n = WeekNews(wk, ln, c, 6);
-        if (n == 0) continue;
-        float bh = 22 + n * 26 + 14;
-        if (yy + bh > bottom) { if (col == 1) break; col = 1; yy = ny + 6; }
-        float bx = cx + col * (colW + 40);
-        UiText(UF_BC600, TextFormat("WEEK %d", wk + 1), bx, yy, 14, C_MUTED, 1);
-        UiText(UF_JP400, EV[wk].name, bx + 70, yy + 1, 12, C_DIM, 0);
-        for (int i = 0; i < n; i++) {
-            UiRound(bx, yy + 22 + i * 26 + 8, 6, 6, 3, c[i]);
-            UiText(UF_JP400, ln[i], bx + 16, yy + 22 + i * 26, UiFitPx(UF_JP400, ln[i], 15, colW - 16, 11, 0), c[i].r == C_MUTED.r ? C_MUTED : C_TEXT, 0);
-        }
-        yy += bh;
+    sNewsSel = sel;
+    // 右：記事
+    float dx = 640, dw = 904;
+    UiCard(dx, y, dw, h, 16, C_CARD, 1, C_CARDB);
+    if (n == 0) return;
+    const NewsItem *it = &items[sel];
+    int nt; const NewsTpl *tp = KindTpl(it->kind, &nt);
+    char head[256], body[2048];
+    NewsFill(it, gLang == LANG_JA ? tp[it->tpl % nt].hJa : tp[it->tpl % nt].hEn, head, sizeof(head));
+    NewsFill(it, gLang == LANG_JA ? tp[it->tpl % nt].bJa : tp[it->tpl % nt].bEn, body, sizeof(body));
+    float px = dx + 1 + 36, py = y + 1 + 32, pw = dw - 2 - 72;
+    Color kc = KindColor(it->kind);
+    const char *tag = KindTag(it->kind);
+    float tw = UiTextW(UF_JP700, tag, 13, 0) + 18;
+    UiRound(px, py, tw, 24, 12, Fade(kc, 0.18f));
+    UiText(UF_JP700, tag, px + 9, py + (24 - UiTextH(UF_JP700, 13)) / 2, 13, kc, 0);
+    int e2 = it->ev >= 0 && it->ev < SEASON_EVENTS ? it->ev : 0;
+    const char *meta = it->kind == NK_PREVIEW ? TextFormat("%s  ・  %s", EV[e2].name, SeasonEventPlace(e2)) : TextFormat(TR("Week %d  ・  %s", "%d 週目  ・  %s"), it->week + 1, EV[e2].name);
+    UiText(UF_JP400, meta, px + tw + 14, py + 4, 13, C_MUTED, 0);
+    py += 44;
+    py += WrapText(UF_JP700, head, px, py, 30, pw, 42, C_TEXT, true) + 14;
+    UiRect(px, py, pw, 2, kc); py += 24;
+    WrapText(UF_JP400, body, px, py, 17, pw, 30, UiHex(0xC8D1DE), true);
+    // 下：関係する選手（ランキング・対戦成績）
+    float by = y + h - 1 - 28 - 60;
+    UiRect(px, by - 16, pw, 1, C_CARDB);
+    int who[2] = { it->a, it->b }; float bx = px;
+    for (int k = 0; k < 2; k++) {
+        int pi = who[k]; if (pi < 0 || pi >= gSeason.n) continue;
+        const char *nm = SeasonPlayerName(pi);
+        UiText(UF_JP700, nm, bx, by, 16, C_TEXT, 0);
+        const char *info = pi == SeasonYou() ? TextFormat(TR("#%d  ・  %d pts", "%d 位 ・ %d ポイント"), SeasonRank(pi), SeasonTotal(pi))
+                                             : TextFormat(TR("#%d  ・  %d pts  ・  %s", "%d 位 ・ %d ポイント ・ %s"), SeasonRank(pi), SeasonTotal(pi), SeasonH2HText(pi));
+        UiText(UF_JP400, info, bx, by + 26, 13, C_MUTED, 0);
+        bx += pw / 2;
     }
 }
 
