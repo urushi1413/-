@@ -4,7 +4,7 @@
 # ソース（*.c）の文字列（"..."）に出てくる ASCII 以外の文字を全部集める。日本語の表示を足したら作り直す
 import glob, re
 chars = set()
-for f in sorted(glob.glob("*.c")):
+for f in sorted(glob.glob("*.c") + glob.glob("news_*.h")):
     if f == "lang.c" or True:
         src = open(f, encoding="utf-8").read()
     for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', src):

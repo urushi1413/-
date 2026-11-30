@@ -37,7 +37,7 @@ VERFLAGS    = -DBUILD_ID='"$(BUILD_ID)"'
 
 SRC = main.c body_model.c parts_model.c player.c input.c audio.c data.c physics.c shots.c serve.c render.c ai.c score.c assist.c playlog.c platform_ime.c tour.c replay.c matchlog.c lang.c demo.c events.c touch.c storage.c career.c coach.c ui_kit.c season.c
 
-$(TARGET): $(SRC) game.h ja_glyphs.h
+$(TARGET): $(SRC) game.h ja_glyphs.h news_text.h news_comments.h
 	$(CC) $(CFLAGS) $(VERFLAGS) $(SRC) -o $(TARGET) $(LIBS)
 
 clean:

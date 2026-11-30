@@ -442,7 +442,7 @@ const char *TourEndMessage(const Tournament *t)
         else if (t->playerOut && t->retired) msg = TextFormat(TR("Retired injured (%s).  +%d points   Enter: calendar", "けがで棄権（%s）  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
         else if (t->playerOut) msg = TextFormat(TR("You lost in the %s.  +%d points   Enter: calendar", "%sで負けた  +%d ポイント   Enter：予定表へ"), TourRoundNameT(t, t->outRound), pts);
         else if (t->qualOpp >= 0) msg = TextFormat(TR("%s: vs %s   -   Enter: play", "%s：対 %s   -   Enter：試合開始"), TourRoundNameT(t, -1), TourOpponentName(t));
-        else msg = TextFormat(TR("Next: %s vs %s (%s)   -   Enter: play", "次：%s  対 %s（%s）   -   Enter：試合開始"), TourRoundNameT(t, t->round), TourOpponentName(t), SeasonH2HText(TourOpponentPool(t)));
+        else msg = TextFormat(TR("Next: %s vs %s (%s, win chance %d%%)   -   Enter: play", "次：%s  対 %s（%s・予想勝率 %d%%）   -   Enter：試合開始"), TourRoundNameT(t, t->round), TourOpponentName(t), SeasonH2HText(TourOpponentPool(t)), SeasonPredPct(TourOpponentPool(t)));
         return msg;
     }
     if (t->champion) {
@@ -573,7 +573,12 @@ void TourDraw(const Tournament *t, int W, int H, float time)
 {
     if (t->event >= 0) UiSdfTextMode(true);   // シーズン：ハブと同じ字
     TourDrawInner(t, W, H, time);
-    if (!TourRevealActive()) DrawRivalLine(t, W, H - (t->event >= 0 && t->qualOpp >= 0 ? 106 : t->rr ? 96 : 92));
+    if (!TourRevealActive()) {   // 次の試合：予想勝率と対戦成績（シーズン）、因縁ならその理由
+        int yb = H - (t->event >= 0 && t->qualOpp >= 0 ? 106 : t->rr ? 96 : 92);
+        const char *pl = (t->event >= 0 && t->active && !t->playerOut && !t->champion) ? SeasonPreMatchLine(TourOpponentPool(t), t->round, t->rr) : "";
+        (void)pl;   // 予想勝率は「次：」の行に入れた
+        DrawRivalLine(t, W, yb);
+    }
     if (t->event >= 0 && !t->champion) {   // 試合のあと：ニュースの見出し
         const char *nh = SeasonLatestMatchHeadline();
         if (nh[0]) {
