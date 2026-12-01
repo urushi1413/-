@@ -2074,7 +2074,7 @@ static void ScoreBox(const NewsItem *it, char *out, int cap)
                 NewsItem t = *it; t.n = gSeason.mRound[w][j]; t.ev = w;
                 char rn[64]; NewsFill(&t, "{MR}", rn, sizeof(rn));
                 char my[40]; if (gSeason.mWon[w][j]) snprintf(my, sizeof(my), "%s", gSeason.mScore[w][j]); else FlipScore(gSeason.mScore[w][j], my, sizeof(my));
-                k += snprintf(out + k, cap - k, "\n%s  %s  %s %s  (#%d)  %s", rn, gSeason.mWon[w][j] ? TR("W", "○") : TR("L", "●"), TR("vs", "対"),
+                k += snprintf(out + k, cap - k, "\n%s  %s  %s %s  (#%d)  %s", rn, gSeason.mWon[w][j] ? TR("W", "勝") : TR("L", "負"), TR("vs", "対"),
                               SeasonPlayerName(gSeason.mOpp[w][j]), gSeason.mOppRank[w][j], my);
             }
             return;
@@ -2175,10 +2175,13 @@ static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
                     v = tmp;
                 }
                 else if (!strcmp(key, "FORMS")) {   // 直近 5 試合
-                    int fl = (int)strlen(gSeason.form), st = fl - 5 < 0 ? 0 : fl - 5, fw = 0; char mk[40] = { 0 }; int q = 0;
-                    for (int i = st; i < fl; i++) { const char *m2 = gSeason.form[i] == 'W' ? TR("W", "○") : TR("L", "●"); int ml = (int)strlen(m2); memcpy(mk + q, m2, ml); q += ml; if (gSeason.form[i] == 'W') fw++; }
+                    int fl = (int)strlen(gSeason.form), st = fl - 5 < 0 ? 0 : fl - 5, fw = 0; char mk[64] = { 0 }; int q = 0;
+                    for (int i = st; i < fl; i++) {
+                        if (i > st && gLang == LANG_JA) { memcpy(mk + q, "・", 3); q += 3; }
+                        const char *m2 = gSeason.form[i] == 'W' ? TR("W", "勝") : TR("L", "負"); int ml = (int)strlen(m2); memcpy(mk + q, m2, ml); q += ml; if (gSeason.form[i] == 'W') fw++;
+                    }
                     if (fl == 0) tmp[0] = 0;
-                    else if (gLang == LANG_JA) snprintf(tmp, sizeof(tmp), "直近 %d 試合の%sは%s（%d 勝 %d 敗）。", fl - st, SeasonYouName(), mk, fw, fl - st - fw);
+                    else if (gLang == LANG_JA) snprintf(tmp, sizeof(tmp), "直近 %d 試合の%sは %d 勝 %d 敗（%s）。", fl - st, SeasonYouName(), fw, fl - st - fw, mk);
                     else snprintf(tmp, sizeof(tmp), "%s's last %d matches: %s (%d-%d).", SeasonYouName(), fl - st, mk, fw, fl - st - fw);
                     v = tmp;
                 }
