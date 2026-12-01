@@ -1739,8 +1739,8 @@ static int MatchItems(int w, NewsItem *out, int max, bool done)
         bool rivalKind = plain || k == NK_YOU_REVENGE || k == NK_YOU_NEMESIS;
         if (done && plain && j == cnt - 1) continue;   // 終わった週の最後の試合は結果の記事がある（大物食い・激闘は別に出す）
         if (done && rivalKind && gSeason.rivalOpp[w] == o) continue;   // 因縁の試合は別の記事がある
-        s = s * 1103515245u + 12345u + (unsigned)j;
-        out[n++] = (NewsItem){ k, (int)((s >> 16) % nt), w, w, me, o, gSeason.mRound[w][j], j };
+        // 型：同じ週の試合は順に違う型になるように（週ごとに始まりをずらす）
+        out[n++] = (NewsItem){ k, (int)(((s >> 16) + (unsigned)j) % (unsigned)nt), w, w, me, o, gSeason.mRound[w][j], j };
     }
     return n;
 }
@@ -2276,6 +2276,16 @@ static void RenderPhoto(const NewsItem *it)
         Camera3D cam = { 0 }; cam.up = (Vector3){ 0, 1, 0 }; cam.projection = CAMERA_PERSPECTIVE;
         if (kind == PH_COURT) { cam.position = (Vector3){ 0, 9.5f, 25.0f }; cam.target = (Vector3){ 0, 0, -2.0f }; cam.fovy = 44; }
         else { cam.position = (Vector3){ 1.2f, 1.35f, -8.5f }; cam.target = (Vector3){ 0, 1.15f, -12.6f }; cam.fovy = 30; }
+        {   // 試合ごとに写真を変える：カメラの位置・高さ・寄り
+            unsigned v = (unsigned)(it->week * 7 + (it->m + 1) * 3 + it->tpl * 5 + it->kind);
+            if (kind == PH_PLAYER) {
+                static const float X[5] = { 1.2f, -1.1f, 0.4f, -0.4f, 1.8f };
+                cam.position.x = X[v % 5]; cam.position.y = 1.15f + 0.25f * (float)((v / 5) % 3); cam.fovy = (v / 3) % 2 ? 26.0f : 31.0f;
+            } else if (kind == PH_COURT) {
+                static const float X[4] = { 0.0f, -6.0f, 5.0f, -3.0f };
+                cam.position.x = X[v % 4]; cam.position.y = 8.0f + 2.0f * (float)((v / 4) % 2);
+            }
+        }
         bool trophyPic = kind == PH_PLAYER && (it->kind == NK_YOU_TITLE || it->kind == NK_CHAMP || it->kind == NK_YOU_TITLE_LOW || it->kind == NK_YOU_TITLE_TOP);
         if (trophyPic) { cam.position = (Vector3){ 0.5f, 1.2f, -10.2f }; cam.target = (Vector3){ 0, 2.2f, -12.6f }; cam.fovy = 38; }   // 下から見上げて、空を背にする   // 優勝：掲げたトロフィーまで入れる
         BeginMode3D(cam);
@@ -2291,6 +2301,12 @@ static void RenderPhoto(const NewsItem *it)
             bool trophy = it->kind == NK_YOU_TITLE || it->kind == NK_CHAMP || it->kind == NK_YOU_TITLE_LOW || it->kind == NK_YOU_TITLE_TOP;
             a.celebKind = trophy ? CELEB_TROPHY : hurt ? CELEB_HANDS_HEAD : it->kind == NK_YOU_SMASH ? CELEB_THROW : it->kind == NK_YOU_SWAT ? CELEB_SWAT
                         : it->kind == NK_YOU_BOO ? CELEB_EAR : it->kind == NK_YOU_RESULT_TOP ? CELEB_SHRUG : CELEB_FIST;
+            {   // 勝った試合の写真：喜び方を試合ごとに変える
+                static const int WIN[8] = { CELEB_FIST, CELEB_VAMOS, CELEB_ROAR, CELEB_COMEON, CELEB_RACKET_UP, CELEB_RACKET_POINT, CELEB_JUMP_FIST, CELEB_ARMS_UP };
+                unsigned v = (unsigned)(it->week * 5 + (it->m + 1) * 3 + it->tpl);
+                if (it->kind == NK_YOU_MWIN || it->kind == NK_YOU_REVENGE || it->kind == NK_YOU_COMEBACK || it->kind == NK_YOU_ROUT || it->kind == NK_YOU_GIANT
+                    || it->kind == NK_YOU_WSTREAK || it->kind == NK_YOU_FIRSTWIN) a.celebKind = WIN[v % 8];
+            }
             a.celebDur = 3.0f; a.celebT = it->kind == NK_YOU_SMASH ? 0.6f : 1.6f;
             if (it->kind == NK_YOU_SMASH) a.broken = 1.0f;   // 折れたラケット
             DrawFigure((Vector3){ 0, 0, -12.6f }, false, shirt, &a, 0.0f);
