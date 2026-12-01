@@ -226,7 +226,7 @@ void TourScoreText(const Score *s, int a, char *out, int n)
 static int SimMatch(const Tournament *t, int ea, int eb, char *score, int n)
 {
     float sa = EntrantStr(t, ea) / 100.0f, sb = EntrantStr(t, eb) / 100.0f;
-    float p = Clamp(0.5f + (sa - sb) * (t->event >= 0 ? 0.32f : 0.40f), 0.30f, 0.70f);   // シーズン：上位の選手が 9 割ほどの大会で勝ち、たまに番狂わせ
+    float p = Clamp(0.5f + (sa - sb) * (t->event >= 0 ? 0.65f : 0.40f), 0.28f, 0.72f);   // シーズン：強さの差をはっきり効かせる（前の 0.32 では上位シードが初戦で 15〜45% 負けていた）。たまに番狂わせ
     Score s = { 0 };
     // シーズン：ほかの選手どうしの試合は、自分の試合の長さ（1 セット・タイブレーク）にかかわらず本当の形式で決める
     //   （タイブレーク 1 本で決めると番狂わせだらけになり、上位の選手が初戦でどんどん消えていた。ランキングも荒れる）

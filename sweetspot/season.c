@@ -320,7 +320,8 @@ void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
     while (n < SEASON_POOL) {
         SeasonPlayer *p = &gSeason.pl[n];
         p->persona = 0; p->fn = (unsigned char)fo[k % NFN]; p->ln = (unsigned char)lo[(k + (k / NFN) * 7) % NFN];   // 名と姓の組は重ならない（同じ名は 2 人まで）
-        float base = 58.0f - 22.0f * (float)k / (SEASON_POOL - 12) + RandRange(-2.0f, 2.0f);   // 上は選手たちのすぐ下、100 位あたりは 36 くらい
+        float xk = (float)k / (SEASON_POOL - 12);
+        float base = 36.0f + 25.0f * powf(1.0f - xk, 1.6f) + RandRange(-1.5f, 1.5f);   // 上は選手たちのすぐ下（61）、30 位あたり 55、100 位あたりは 36。上の方ほど差を大きく（シードが下位にあっさり負けないように）
         int fav = GetRandomValue(0, SURF_COUNT - 1);   // 得意なコート
         for (int s = 0; s < SURF_COUNT; s++) p->str[s] = base + (s == fav ? 3.0f : -1.5f) + RandRange(-1.5f, 1.5f);
         n++; k++;
@@ -810,6 +811,7 @@ static void AgeOne(SeasonPlayer *p)
     else if (a <= 28) d = RandRange(-0.6f, 0.8f);
     else if (a <= 31) d = RandRange(-1.5f, 0.2f);
     else d = RandRange(-3.0f, -0.8f);
+    if (d > 0.0f) { float avg = (p->str[0] + p->str[1] + p->str[2]) / 3.0f; d *= Clamp((74.0f - avg) / 8.0f, 0.0f, 1.0f); }   // 上の方ほど伸びにくい（1 人だけ抜けて勝ち続けないように）
     for (int s = 0; s < SURF_COUNT; s++) p->str[s] = Clamp(p->str[s] + d + RandRange(-0.4f, 0.4f), 30.0f, 82.0f);
     p->age = (unsigned char)(a + 1);
     p->grow = (signed char)(p->grow * 7 / 10);
@@ -3907,6 +3909,40 @@ int SeasonPressScreen(int W, int H, float time)
     return act;
 }
 
+// 確かめる用：シード（1〜8）がどこまで勝ち上がるか。各大会を reps 回ずつ自分なしで回して数える
+void SeasonDebugSeedStats(FILE *f, int reps)
+{
+    static Tournament t;
+    double reach[9][7] = { { 0 } }; int cnt[9] = { 0 };   // [シード][勝った数 0〜5 以上]
+    double strSum[9] = { 0 };
+    bool keep = gSeason.injLive; gSeason.injLive = false;
+    for (int ev = 0; ev < SEASON_EVENTS; ev++) {
+        if (EV[ev].tier == 3) continue;
+        for (int r = 0; r < reps; r++) {
+            int list[SEASON_POOL]; int n = AiEntrants(ev, list, true);
+            if (n > EV[ev].size) n = EV[ev].size;
+            BuildDraw(&t, ev, list, n);
+            TourSimRest(&t);
+            for (int i = 0; i < t.size; i++) if (t.seed[i] >= 1 && t.seed[i] <= 8) {
+                int sd = t.seed[i], w = TourEntrantWins(&t, i);
+                int need = t.rounds;   // 優勝に必要な勝ち数
+                cnt[sd]++; strSum[sd] += SeasonPlayerStr(t.pool[i], t.surface);
+                for (int k = 1; k <= 6; k++) if (w >= need - (6 - k) + 0 && need - (6 - k) >= 0) { }
+                // 残りのラウンド数で数える：QF に出た = 優勝まで 3 勝残し
+                if (w >= need - 3) reach[sd][0]++;   // 準々決勝に出た
+                if (w >= need - 2) reach[sd][1]++;   // 準決勝
+                if (w >= need - 1) reach[sd][2]++;   // 決勝
+                if (w >= need)     reach[sd][3]++;   // 優勝
+                if (w == 0)        reach[sd][4]++;   // 初戦負け
+            }
+            t.active = false;
+        }
+    }
+    gSeason.injLive = keep;
+    fprintf(f, "seed  str   1st-loss  QF    SF    F     W\n");
+    for (int sd = 1; sd <= 8; sd++) if (cnt[sd])
+        fprintf(f, "%4d  %4.1f  %5.1f%%  %4.1f%% %4.1f%% %4.1f%% %4.1f%%\n", sd, strSum[sd] / cnt[sd], 100 * reach[sd][4] / cnt[sd], 100 * reach[sd][0] / cnt[sd], 100 * reach[sd][1] / cnt[sd], 100 * reach[sd][2] / cnt[sd], 100 * reach[sd][3] / cnt[sd]);
+}
 void SeasonPressAnswer(int choice) { PressApply(choice < 0 ? 0 : choice > 2 ? 2 : choice); }   // 記者会見の答えを入れる（画面を使わずに）
 // 確かめる用：今のニュースの一覧を文字で書き出す（見出しと本文）
 int SeasonDebugNews(FILE *f)

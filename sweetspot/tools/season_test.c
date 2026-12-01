@@ -5,6 +5,7 @@
 #undef main
 #include <assert.h>
 int SeasonDebugNews(FILE *f);
+void SeasonDebugSeedStats(FILE *f, int reps);
 
 static void FakeScore(Score *s, bool won, int setsToWin)
 {
@@ -58,6 +59,22 @@ int main(void)
     SeasonSetSlot(3);
     gYouPersona = 0;
     SeasonNew(false, 1, 1, 0);
+    if (getenv("SEASON_LOAD_SLOT")) {   // 前の版のセーブを読めるか（新しい項目がないセーブ）
+        SeasonSetSlot(atoi(getenv("SEASON_LOAD_SLOT")));
+        bool ok = SeasonLoad();
+        printf("load %s: week %d rank %d money %d sponsor %d offers %d %d %d goal %s, ages %d %d, press[0][0] %d, prac[0] %d\n", ok ? "ok" : "FAILED", gSeason.week, SeasonRank(SeasonYou()), gSeason.money, gSeason.sponsor,
+               gSeason.offer[0], gSeason.offer[1], gSeason.offer[2], SeasonGoalText(gSeason.goalKind, gSeason.goalTarget), gSeason.pl[1].age, gSeason.pl[50].age, gSeason.press[0][0], gSeason.prac[0]);
+        int pr = 0; while (!gSeason.finished && pr < 30) { SeasonSkip(); pr++; }
+        SeasonNextYear();
+        printf("after finishing the year: year %d, money %d, nYears %d\n", gSeason.year, gSeason.money, gSeason.nYears);
+        CloseWindow(); return 0;
+    }
+    if (getenv("SEASON_SEEDS")) {   // シードの勝ち上がりだけ見る：1 年目と、何年か回した後
+        printf("year 1:\n"); SeasonDebugSeedStats(stdout, 30);
+        for (int y = 0; y < 5; y++) { while (!gSeason.finished) SeasonSkip(); SeasonNextYear(); }
+        printf("after 5 years:\n"); SeasonDebugSeedStats(stdout, 30);
+        CloseWindow(); return 0;
+    }
     printf("start: rank %d, money %d, offers %d %d %d, goal %s\n", SeasonRank(SeasonYou()), gSeason.money, gSeason.offer[0], gSeason.offer[1], gSeason.offer[2], SeasonGoalText(gSeason.goalKind, gSeason.goalTarget));
     int press = 0, years = 10;
     float skill = 0.52f;
