@@ -71,7 +71,12 @@ int main(void)
         CloseWindow(); return 0;
     }
     if (getenv("SEASON_FLOW")) {   // 試合の流れで記事の見出しが変わるか（決まった流れとスコア）
-        struct { bool won; const char *sc; int trail, lead, myMP, oppMP; const char *what; } C[] = {
+        struct { bool won; const char *sc; int trail, lead, myMP, oppMP; const char *what; int bp[4]; } C[] = {
+            { false, "4-6", 1, 1, 0, 1, "lost, 1 of 8 break points", { 8, 1, 3, 1 } },
+            { true,  "6-4", 1, 1, 1, 0, "won, saved 6 of 7 BPs",      { 2, 1, 7, 1 } },
+            { true,  "6-0", 0, 6, 1, 0, "won 6-0 (bagel)",            { 3, 2, 0, 0 } },
+            { false, "0-6", 6, 0, 0, 1, "lost 0-6 (bageled)",         { 1, 0, 4, 2 } },
+            { false, "4-6", 1, 1, 0, 1, "lost, 2 of 5 BPs (normal)",  { 5, 2, 2, 1 } },
             { true,  "7-6", 0, 1, 1, 1, "won, saved match point" },
             { false, "6-7", 1, 0, 2, 0, "lost, missed match point" },
             { false, "4-6", 0, 3, 0, 0, "lost after leading 3 games" },
@@ -85,8 +90,10 @@ int main(void)
         for (int i = 0; i < (int)(sizeof(C) / sizeof(C[0])); i++) {
             int opp = 40 + i;
             SeasonSetMatchFlow(C[i].trail, C[i].lead, C[i].myMP, C[i].oppMP);
+            SeasonSetMatchBP(C[i].bp[0], C[i].bp[1], C[i].bp[2], C[i].bp[3]);
             SeasonRecordH2H(opp, C[i].won, ev, 0, C[i].sc);
             printf("%-28s %-5s -> %s\n", C[i].what, C[i].sc, SeasonLatestMatchHeadline());
+            if (i < 4) { FILE *f = fopen("/dev/stdout", "w"); SeasonDebugNews(f); fclose(f); }
             gSeason.nM[ev] = 0;
         }
         CloseWindow(); return 0;

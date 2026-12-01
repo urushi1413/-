@@ -692,6 +692,8 @@ static float AiServePrep(Opponent *ai, int serveNo)
 #ifdef WEB_AUTO
 int gMobileUI = 0;   // ブラウザの体験版：指で触る画面なら 1（スマホ版の操作）
 #endif
+// その人がこの試合で取ったゲームの数（終わったセット＋今のセット）。ブレークポイントを取れたかを見るのに使う
+static int TotalGames(const Score *s, int w) { int g = s->games[w]; for (int k = 0; k < s->nSetsDone && k < 5; k++) g += s->setScore[k][w]; return g; }
 int main(void)
 {
 #ifdef WEB_AUTO
@@ -788,7 +790,8 @@ int main(void)
     MatchStats ms[2] = { 0 };          // 試合の統計（マッチサマリー）
     bool  netFlag[2] = { false };      // このポイントでネットに出たか
     int   seasonPts = 0;               // シーズン：この試合のポイント数（疲れの計算）
-    int   flowTrail = 0, flowLead = 0, flowMyMP = 0, flowOppMP = 0;   // シーズン：試合の流れ（いちばん離された・離した差、マッチポイントの数）。逆転・完敗の記事に
+    int   flowTrail = 0, flowLead = 0, flowMyMP = 0, flowOppMP = 0;
+    int   bpMy = 0, bpMyWon = 0, bpOpp = 0, bpOppWon = 0, bpLast = -1, bpGamesBefore = 0;   // シーズン：ブレークポイント（自分の数・取った数、相手の数・取った数）。bpLast：前のポイントが誰のブレークポイントだったか   // シーズン：試合の流れ（いちばん離された・離した差、マッチポイントの数）。逆転・完敗の記事に
     int   setsToWin = 0;               // 試合の長さ：0=タイブレークだけ（7 点先取） 1=1 セット 2=3 セットマッチ 3=5 セットマッチ 4=ショートセット（4 ゲーム先取、4-4 でタイブレーク）
     bool  setBreak = false;
     float crowdExcite = 0.0f;            // 観客の盛り上がり（0〜1）
@@ -1971,7 +1974,10 @@ int main(void)
                     char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
                     if (tour.retired) strncat(sc, TR(" ret.", " 棄権"), sizeof(sc) - strlen(sc) - 1);
                     int opp = TourOpponentPool(&tour), why = SeasonRivalWhy(opp);   // 因縁は対戦成績を書く前に見る
+                    if (bpLast >= 0 && TotalGames(&score, bpLast) > bpGamesBefore) { if (bpLast == 0) bpMyWon++; else bpOppWon++; }   // 最後のポイントがブレークポイントだった
+                    bpLast = -1;
                     SeasonSetMatchFlow(flowTrail, flowLead, flowMyMP, flowOppMP);   // 試合の流れ（記事の種類：逆転・逆転負け・完敗）
+                    SeasonSetMatchBP(bpMy, bpMyWon, bpOpp, bpOppWon);              // ブレークポイント（何本も凌がれた・凌いだ記事）
                     SeasonRecordH2H(opp, won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
                     if (why) SeasonRecordRival(opp, won, why);
                     press = !autopilot && SeasonPressDue(&tour, won, tour.retired); pressOpp = opp; pressWon = won;   // 記者会見をするか（自分の試合が終わる前の組み合わせで決める）
@@ -2015,7 +2021,7 @@ int main(void)
             }
         }
         if (restart) {
-            seasonPts = 0; flowTrail = flowLead = flowMyMP = flowOppMP = 0;
+            seasonPts = 0; flowTrail = flowLead = flowMyMP = flowOppMP = 0; bpMy = bpMyWon = bpOpp = bpOppWon = 0; bpLast = -1;
             gCourtEvent = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? tour.event : -1;   // 大会ごとのコートの色・街の名前
             if (gCourtEvent >= 0) {   // 因縁の対決：試合の始めに知らせて、観客も盛り上がる。観客の入りは大会・ラウンド・選手の人気で
                 int att = 0;
@@ -2110,6 +2116,11 @@ int main(void)
                 else if (rvGame && !score.tiebreak) { bigKind = 1; bigFor = rv; }
                 if (bigKind && serveNo == 1) { bigT = 0.0f; SfxOoh(0.30f); }
                 if (serveNo == 1 && bigKind == 3) { if (bigFor == 0) flowMyMP++; else flowOppMP++; }   // マッチポイント（自分の・相手の）
+                if (serveNo == 1) {   // ブレークポイント：前のポイントがそうなら、取れたか（その人のゲームが増えたか）を見てから、このポイントを数える
+                    if (bpLast >= 0 && TotalGames(&score, bpLast) > bpGamesBefore) { if (bpLast == 0) bpMyWon++; else bpOppWon++; }
+                    bpLast = -1;
+                    if (rvGame && !score.tiebreak && !score.tbOnly) { bpLast = rv; bpGamesBefore = TotalGames(&score, rv); if (rv == 0) bpMy++; else bpOpp++; }
+                }
                 {   // 差：タイブレークだけの試合は点、ほかはセット（6 ゲーム分）とゲーム
                     int d = score.tbOnly ? (score.sets[1] - score.sets[0]) * 7 + score.points[1] - score.points[0]
                                          : (score.sets[1] - score.sets[0]) * 6 + score.games[1] - score.games[0];

@@ -139,3 +139,36 @@ static const NewsTpl NT_YOU_RALLY[] = {
       "Down early against {B}, {YOU} found another gear. The final score: {SCORE}.\nThe crowd at {COURT} gave both players a long ovation.",
       "序盤に{B}にリードされた{YOU}がギアを上げた。最終スコアは{SCORE}。\n{COURT}の観客は二人に長い拍手を送った。" },
 };
+// ブレークポイント・ベーグル（6-0 のセット）
+static const NewsTpl NT_YOU_BPWASTED[] = {
+    { "{YOU} wastes {BPN} break points against {B}", "ブレークポイント{BPN}本で{BPW}本、{YOU}が{B}に屈す",
+      "The chances were there for {YOU} in the {MR} of {EV}: {BPN} break points, but only {BPW} converted. {B} held firm and won {SCORE}.\n\"I created so many chances. I need to be braver on those points,\" {YOU} said.",
+      "{EV}の{MR}、{YOU}にチャンスはあった。ブレークポイントは{BPN}本。だが取れたのは{BPW}本だけで、{B}にしのがれ続けて{SCORE}で敗れた。\n「チャンスはたくさん作った。ああいうポイントでもっと思い切らないと」と{YOU}。" },
+    { "{B} saves break point after break point", "{B}が粘りのサービス、{YOU}は好機を生かせず",
+      "Again and again {YOU} had {B} in trouble on serve, and again and again {B} escaped. {BPN} break points, {BPW} converted, and a {SCORE} defeat.\nThe coach: \"The returns were good. The finishing was not.\"",
+      "何度も{B}のサービスゲームを追い詰めながら、そのたびにしのがれた。ブレークポイント{BPN}本のうち取れたのは{BPW}本で、{SCORE}の敗戦。\nコーチは「リターンは良かった。決め切れなかった」と話した。" },
+};
+static const NewsTpl NT_YOU_BPSAVED[] = {
+    { "{YOU} saves {OBPS} break points to beat {B}", "{YOU}、ブレークポイント{OBPS}本をしのいで勝利",
+      "{B} kept pressing, but {YOU} kept saving: {OBPS} of {OBPN} break points saved on the way to a {SCORE} win in the {MR} of {EV}.\n\"My serve got me out of trouble today,\" {YOU} said.",
+      "{B}は攻め続けたが、{YOU}はしのぎ続けた。{EV}の{MR}、ブレークポイント{OBPN}本のうち{OBPS}本をしのいで、{SCORE}で勝利した。\n「今日はサーブに助けられた」と{YOU}。" },
+    { "Escape artist: {YOU} holds firm against {B}", "粘りのサービス、{YOU}が{B}を振り切る",
+      "{YOU} was under pressure on serve all match, facing {OBPN} break points, yet {B} converted only {OBPW}. Final score: {SCORE}.\nThe {COURT} crowd cheered every save.",
+      "{YOU}は試合を通してサービスゲームで追い込まれ、ブレークポイントを{OBPN}本握られた。だが{B}が取れたのは{OBPW}本だけ。スコアは{SCORE}。\n{COURT}の観客はしのぐたびに大きな声援を送った。" },
+};
+static const NewsTpl NT_YOU_BAGEL[] = {
+    { "{YOU} serves up a bagel to {B}", "{YOU}、{B}にベーグル（6-0）",
+      "{YOU} did not drop a single game in {BAGELN} set{BAGELS} against {B} in the {MR} of {EV}. Final score: {SCORE}.\n\"Once I found my rhythm, everything went in,\" {YOU} said.",
+      "{EV}の{MR}、{YOU}は{B}に 1 ゲームも与えないセットを{BAGELN}つ奪った。スコアは{SCORE}。\n「リズムをつかんでからは、何を打っても入った」と{YOU}は振り返った。" },
+    { "6-0: {YOU} shows no mercy", "6-0、{YOU}が容赦なし",
+      "A {SCORE} win for {YOU}, including a 6-0 set. {B} had no answer.\nFans in {CITY} will remember this one.",
+      "{YOU}が{SCORE}で勝利。6-0 のセットを含む一方的な試合で、{B}はなすすべがなかった。\n{CITY}のファンの記憶に残る一戦になりそうだ。" },
+};
+static const NewsTpl NT_YOU_BAGELED[] = {
+    { "{YOU} handed a bagel by {B}", "{YOU}、{B}にベーグル（0-6）を食らう",
+      "A painful day for {YOU}: {BAGELN} set{BAGELS} without winning a single game against {B} in the {MR} of {EV}. Final score: {SCORE}.\n\"0-6 hurts. I'll watch it once and then forget it,\" {YOU} said.",
+      "{YOU}にとってつらい一日になった。{EV}の{MR}、{B}から 1 ゲームも取れないセットが{BAGELN}つ。スコアは{SCORE}。\n「0-6 はこたえる。1 回だけ映像を見て、あとは忘れる」と{YOU}は話した。" },
+    { "No games, no answers: {YOU} falls to {B}", "1 ゲームも取れず、{YOU}が{B}に敗れる",
+      "{B} won a set 6-0 on the way to a {SCORE} win over {YOU}.\nThe coach was blunt: \"We were not ready today. That is on all of us.\"",
+      "{B}は 6-0 のセットを含む{SCORE}で{YOU}を退けた。\nコーチは「今日は準備ができていなかった。チーム全員の責任だ」と率直に語った。" },
+};

@@ -956,7 +956,7 @@ typedef struct {
     int  injuries;
     struct { short w, l; signed char lastEv, lastRound; bool lastWon; char lastScore[24]; } h2h[SEASON_POOL];   // 対戦成績（自分から見た）
     short mOpp[SEASON_EVENTS][8]; signed char mRound[SEASON_EVENTS][8]; unsigned char mWon[SEASON_EVENTS][8], nM[SEASON_EVENTS]; char mScore[SEASON_EVENTS][8][24];   // 本戦の 1 試合ごと（ニュース用）
-    short mMyRank[SEASON_EVENTS][8], mOppRank[SEASON_EVENTS][8]; unsigned char mFlow[SEASON_EVENTS][8];   // mFlow：試合の流れ（1 相手のマッチポイントをしのいだ 2 自分のマッチポイントを逃した 4 大きく離された 8 大きく離した）
+    short mMyRank[SEASON_EVENTS][8], mOppRank[SEASON_EVENTS][8]; unsigned char mFlow[SEASON_EVENTS][8], mBP[SEASON_EVENTS][8][4];   // mFlow：試合の流れ（1 相手のマッチポイントをしのいだ 2 自分のマッチポイントを逃した 4 大きく離された 8 大きく離した）
     unsigned char mPrevW[SEASON_EVENTS][8], mPrevL[SEASON_EVENTS][8]; signed char mPrevLast[SEASON_EVENTS][8];   // その試合の前の対戦成績（前回：1 勝ち 0 負け -1 初対戦）   // その試合のときの順位（大物食いの記事）
     short giantW[SEASON_EVENTS], giantL[SEASON_EVENTS], giantWr[SEASON_EVENTS], giantLr[SEASON_EVENTS]; signed char giantR[SEASON_EVENTS]; char giantScore[SEASON_EVENTS][24];   // ほかの選手の大物食い（いちばん大きいもの）
     char finalScore[SEASON_EVENTS][24];   // 決勝のスコア（優勝者から見た）
@@ -1076,7 +1076,8 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
-void SeasonSetMatchFlow(int trail, int lead, int myMP, int oppMP);   // 次に記録する試合の流れ（離された・離した最大の差、マッチポイントの数）
+void SeasonSetMatchFlow(int trail, int lead, int myMP, int oppMP);
+void SeasonSetMatchBP(int my, int myWon, int opp, int oppWon);   // 次に記録する試合のブレークポイント（自分の数・取った数、相手の数・取った数）   // 次に記録する試合の流れ（離された・離した最大の差、マッチポイントの数）
 
 typedef enum { MODE_MATCH, MODE_RALLY, MODE_RETURN, MODE_SERVE, MODE_COUNT } PracticeMode;
 
