@@ -137,7 +137,8 @@ void ApplyHumanTraits(void)
                     * Clamp(1.0f - 1.2f * pp->surfSpeed[gSurface], 0.5f, 1.6f),   // 得意なコートほどミスが減る
                     0.6f, 1.4f)                                                  // 自分が使うときは 0.6〜1.4 倍に収める
              * (1.0f + YOU_RAGE_ERR * gYouRage)                                  // ラケットを叩きつけて燃えている：ミスが増える
-             * (1.0f + 0.15f * gFatigueK);                                       // シーズン：疲れているとミスが増える
+             * (1.0f + 0.15f * gFatigueK)                                        // シーズン：疲れているとミスが増える
+             * gPlanErrMul;                                                       // シーズン：作戦（守り重視は減り、攻撃重視は増える）
     gServeAdd = pp->serveAdd + YOU_RAGE_SERVE * gYouRage;
     gServeErrMul = Clamp(1.0f - 2.0f * pp->serveSkillAdd, 0.6f, 1.4f) * (1.0f + 0.8f * mm->dfNerves * gPointImportance);   // 緊張でサーブがぶれる
     RestoreHumanContact();

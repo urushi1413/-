@@ -1126,7 +1126,7 @@ int main(void)
         if (app != APP_PLAY) {
             SfxCrowd(false, 0.0f);   // メニューの間は観客の音を止める
             enum { MI_PLAY, MI_TOURNAMENT, MI_MODE, MI_SETS, MI_TOUR, MI_PLAYER, MI_OPP, MI_AI, MI_STYLE, MI_COURT, MI_ASSIST, MI_FEED, MI_SENS, MI_AIM, MI_SOUND, MI_CAMERA, MI_HUD, MI_GUIDES, MI_LANG, MI_RESTART, MI_TITLE, MI_QUIT,
-                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_SEA_SLOT, MI_SEA_PLAYER, MI_TOUCH, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
+                   MI_PG_MATCH, MI_PG_SETTINGS, MI_BACK, MI_NAME, MI_TIME, MI_WEATHER, MI_SLAM_GO, MI_CREDITS, MI_KEYS, MI_KEYRESET, MI_LOOK, MI_TUTORIAL, MI_SLIDE, MI_START, MI_BOUNCE, MI_PG_RULES, MI_RULE_NET, MI_RULE_BODY, MI_SUG_YES, MI_SUG_NO, MI_SUG_STATS, MI_FEEDBACK, MI_TEMPO, MI_SHAKE, MI_BODY, MI_OUTLINE, MI_FULLGAME, MI_RECORDS, MI_CP_EDIT, MI_CP_HEIGHT, MI_CP_HAND, MI_CP_BH, MI_CP_TYPE, MI_CP_LOOK0, MI_CP_LOOK4 = MI_CP_LOOK0 + CPL_COUNT - 1, MI_SEASON, MI_SEA_CONT, MI_SEA_NEW, MI_SEA_LEN, MI_SEA_SLOT, MI_SEA_PLAYER, MI_SEA_NATION, MI_TOUCH, MI_CP_LV0, MI_CP_LV5 = MI_CP_LV0 + CP_STATS - 1, MI_KEY0 };
             static int keyCap = -1;   // キー設定：押されたキーを待っている操作（-1 = 待っていない）
             static bool quitAsk = false;   // 「ゲームを終了しますか？」を聞いている（タイトルに戻るつもりで押す人が多いので確認する）
             static char keyMsg[96] = ""; static float keyMsgT = 0.0f;
@@ -1164,7 +1164,7 @@ int main(void)
                 items[n++] = MI_SEA_SLOT;   // セーブ 1〜3
                 if (seasonHasSave) { items[n++] = MI_SEA_CONT; items[n++] = MI_SEA_PLAYER; }   // 続きから・このセーブの自分の選手
                 items[n++] = MI_TOUR; items[n++] = MI_PLAYER; if (gYouPersona == 0 && !youRandom) items[n++] = MI_CP_EDIT;   // 新しく始める：先に設定を決める
-                items[n++] = MI_AI; items[n++] = MI_STYLE; items[n++] = MI_SEA_LEN;
+                items[n++] = MI_AI; items[n++] = MI_STYLE; items[n++] = MI_SEA_LEN; items[n++] = MI_SEA_NATION;
                 items[n++] = MI_SEA_NEW; items[n++] = MI_BACK;
             } else if (menuPage == 7) {   // ルール
                 items[n++] = MI_RULE_NET; items[n++] = MI_RULE_BODY; items[n++] = MI_BACK;
@@ -1345,6 +1345,7 @@ int main(void)
                     case MI_CP_TYPE:  gCustom.type = (gCustom.type + CP_TYPE_COUNT + change) % CP_TYPE_COUNT; CustomRebuild(); CustomSave(); break;
                     case MI_LOOK:   gLook = (gLook + 3 + change) % 3; break;
                     case MI_SEA_LEN: seasonLen = (seasonLen + 3 + change) % 3; break;
+                    case MI_SEA_NATION: gSeasonNewNation = (gSeasonNewNation + NATION_COUNT + change) % NATION_COUNT; break;
                     case MI_TOUCH:   gTouchSwipe = !gTouchSwipe; break;
                     case MI_SEA_SLOT: SeasonSetSlot((SeasonGetSlot() - 1 + SEASON_SLOTS + change) % SEASON_SLOTS + 1); seasonHasSave = SeasonSaveExists(); break;
                     case MI_CP_LOOK0: case MI_CP_LOOK0 + 1: case MI_CP_LOOK0 + 2: case MI_CP_LOOK0 + 3: case MI_CP_LOOK4: {
@@ -1704,6 +1705,7 @@ int main(void)
                     case MI_SEA_SLOT: { static char inf[96]; int has = SeasonSlotInfo(SeasonGetSlot(), inf, sizeof(inf));
                                         label = TextFormat(TR("SAVE %d", "セーブ %d"), SeasonGetSlot()); value = has ? inf : (inf[0] ? inf : TR("EMPTY", "空き")); } break;
                     case MI_SEA_NEW:  label = TR("START NEW SEASON with these settings", "この設定で新しいシーズンを始める"); value = seasonHasSave ? TR("(replaces saved)", "（保存は消える）") : ""; break;
+                    case MI_SEA_NATION: label = TR("Your country (home events)", "自分の国（地元の大会）"); value = SeasonNationName(gSeasonNewNation); break;
                     case MI_SEA_LEN:  label = TR("Match length", "試合の長さ"); value = seasonLen == 0 ? TR("REAL (Slams best of 5 for men)", "現実（男子のグランドスラムは 5 セット）") : seasonLen == 1 ? TR("1 SET", "1 セット") : TR("TIEBREAK", "タイブレーク"); break;
                     case MI_PG_RULES:  label = TR("Rules", "ルール"); value = TR("NET TOUCH, BODY SHOT", "ネットタッチ・ボディショット"); break;
                     case MI_RULE_NET:  label = TR("Net touch", "ネットタッチ"); value = gRuleNetTouch ? TR("ON (lose the point)", "あり（失点）") : TR("OFF", "なし"); break;
@@ -2029,11 +2031,13 @@ int main(void)
                 const char *rv = SeasonRivalText(TourOpponentPool(&tour));
                 const char *stake = SeasonStakeText(&tour, false);   // この試合に勝つと何が起きるか
                 if (rv[0]) { snprintf(toast, sizeof(toast), "%s", rv); toastT = 4.5f; crowdExcite = fmaxf(crowdExcite, 0.7f); }
+                else if (stake[0] && SeasonIsHome(tour.event)) { snprintf(toast, sizeof(toast), TR("Home crowd!  %s", "地元の大声援！ %s"), stake); toastT = 4.0f; crowdExcite = fmaxf(crowdExcite, 0.6f); }
                 else if (stake[0]) { snprintf(toast, sizeof(toast), "%s", stake); toastT = 4.0f; }
                 else if (att > 0) { snprintf(toast, sizeof(toast), TR("Attendance: %d", "観客 %d 人"), att); toastT = 3.0f; }
             } else gCrowdFill = (tour.active && mode == MODE_MATCH) ? 0.80f + 0.05f * tour.round : 0.95f;   // グランドスラムのモードは勝ち上がるほど満員、ふつうの試合はほぼ満員
             if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
             gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
+            gPlanErrMul = 1.0f; if (tour.active && tour.event >= 0 && mode == MODE_MATCH) SeasonMatchMods(&tour, &gPlanErrMul);   // シーズン：作戦（守り重視はミスが減る、攻撃重視は増える）
             sugPending = 0;
             pointMsg = ""; scoreCall[0] = 0; serveMsg = ""; rageMsgT = 0.0f; toastT = 0.0f; hawkT = 10.0f; hawkPending = false;   // 前の試合のテロップを消す
             feedTimer = 0.5f;

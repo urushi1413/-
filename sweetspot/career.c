@@ -26,6 +26,16 @@ void CareerLoad(void)
             }
             continue;
         }
+        if (!strncmp(line, "great_", 6)) {   // 偉人：great_3=優勝 GS 1位週 最高 年数 自分 女子 id 名前
+            int i, t, sl, w1, b, y, me, wo; unsigned id; char nm[40] = { 0 };
+            if (sscanf(line, "great_%d=%d %d %d %d %d %d %d %u %39s", &i, &t, &sl, &w1, &b, &y, &me, &wo, &id, nm) == 10 && i >= 0 && i < GREAT_MAX) {
+                Great *g = &gCareer.greats[i];
+                g->titles = (short)t; g->slams = (short)sl; g->w1 = (short)w1; g->best = (short)b; g->years = (short)y; g->you = me != 0; g->women = wo != 0; g->id = id;
+                snprintf(g->name, sizeof(g->name), "%s", nm); for (char *c = g->name; *c; c++) if (*c == '_') *c = ' ';
+                if (gCareer.nGreats < i + 1) gCareer.nGreats = i + 1;
+            }
+            continue;
+        }
         if (sscanf(line, "%63[^=]=%f", key, &v) != 2) continue;
         int iv = (int)v;
         if (sscanf(key, "played_%d_%d", &a, &b) == 2) { if (a >= 0 && a < 3 && b >= 0 && b < 2) gCareer.played[a][b] = iv; }
@@ -64,6 +74,12 @@ void CareerSave(void)
         for (char *c = nm; *c; c++) if (*c == ' ') *c = '_';
         fprintf(f, "hof_%d=%d %d %d %d %d %d %d %s\n", i, gCareer.hof[i].year, gCareer.hof[i].rank, gCareer.hof[i].titles, gCareer.hof[i].slams,
                 gCareer.hof[i].wins, gCareer.hof[i].losses, gCareer.hof[i].women ? 1 : 0, nm);
+    }
+    for (int i = 0; i < gCareer.nGreats && i < GREAT_MAX; i++) {
+        const Great *g = &gCareer.greats[i];
+        char nm[32]; snprintf(nm, sizeof(nm), "%s", g->name[0] ? g->name : "-");
+        for (char *c = nm; *c; c++) if (*c == ' ') *c = '_';
+        fprintf(f, "great_%d=%d %d %d %d %d %d %d %u %s\n", i, g->titles, g->slams, g->w1, g->best, g->years, g->you ? 1 : 0, g->women ? 1 : 0, g->id, nm);
     }
     fclose(f);
     StorePersist(CAREER_FILE);
@@ -116,5 +132,23 @@ void CareerAddHof(int year, int rank, int titles, int slams, int wins, int losse
     gCareer.hof[0].wins = (short)wins; gCareer.hof[0].losses = (short)losses; gCareer.hof[0].women = women;
     snprintf(gCareer.hof[0].name, sizeof(gCareer.hof[0].name), "%s", name && name[0] ? name : "PLAYER");
     gCareer.hofN = n + 1;
+    CareerSave();
+}
+
+// 偉人を足す・書き換える（同じキャリアの同じ名前なら上書き）。多すぎたら記録の小さい方から消す
+static int GreatScore(const Great *g) { return g->slams * 6 + g->titles * 2 + g->w1 / 4 + (g->you ? 1 : 0); }
+void CareerUpsertGreat(const Great *g)
+{
+    int at = -1;
+    for (int i = 0; i < gCareer.nGreats; i++) if (gCareer.greats[i].id == g->id && !strcmp(gCareer.greats[i].name, g->name)) at = i;
+    if (at < 0) {
+        if (gCareer.nGreats < GREAT_MAX) at = gCareer.nGreats++;
+        else {   // いちばん記録の小さい偉人と入れ替える（自分のキャリアは残す）
+            int lo = -1; for (int i = 0; i < gCareer.nGreats; i++) if (!gCareer.greats[i].you && (lo < 0 || GreatScore(&gCareer.greats[i]) < GreatScore(&gCareer.greats[lo]))) lo = i;
+            if (lo < 0 || GreatScore(&gCareer.greats[lo]) >= GreatScore(g)) return;
+            at = lo;
+        }
+    }
+    gCareer.greats[at] = *g;
     CareerSave();
 }

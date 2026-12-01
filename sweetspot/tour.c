@@ -81,7 +81,7 @@ float TourOpponentBoost(const Tournament *t)
     else { int e = OpponentEntrant(t); str = e >= 0 ? EntrantStr(t, e) : 55.0f; }
     float b = Clamp((str - 56.0f) / 24.0f, -0.12f, 0.55f);
     if (t->qualOpp < 0 && t->rounds - t->round <= 2) b += 0.05f;
-    if (t->event >= 0) b -= SeasonPrepBonus(t->surface);   // シーズン：コーチ・コートの慣れで相手が少し楽に
+    if (t->event >= 0) b -= SeasonPrepBonus(t->surface) + SeasonMatchMods(t, NULL);   // シーズン：コーチ・コートの慣れ・作戦・地元の声援で相手が少し楽に
     return b;
 }
 float TourBoostT(const Tournament *t) { return TourBoost(4 - (t->rounds - t->round)); }   // 決勝から数えて同じ上乗せ（決勝 = 最後の値）
@@ -582,6 +582,7 @@ void TourDraw(const Tournament *t, int W, int H, float time)
         const char *pl = (t->event >= 0 && t->active && !t->playerOut && !t->champion) ? SeasonPreMatchLine(TourOpponentPool(t), t->round, t->rr) : "";
         (void)pl;   // 予想勝率は「次：」の行に入れた
         DrawRivalLine(t, W, yb);
+        if (t->event >= 0) SeasonBracketExtras(t, W, yb - 62);   // 分析担当の報告と作戦（1〜4）
     }
     if (t->event >= 0 && !t->champion) {   // 試合のあと：ニュースの見出し
         const char *nh = SeasonLatestMatchHeadline();

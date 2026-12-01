@@ -113,7 +113,16 @@ int main(void)
         while (!gSeason.finished) {
             int ev = gSeason.week;
             if (gSeason.sponsor < 0 && gSeason.offer[0] >= 0 && ev >= 1) SeasonAcceptOffer(0);
-            if (ev == 2 && y == 0) { SeasonSetCoach(1); SeasonSetPhysio(true); SeasonSetPractice(PR_SURFACE); }
+            if (ev == 2 && y == 0) { SeasonSetCoach(1); SeasonSetPhysio(true); SeasonSetPractice(PR_SURFACE); gSeason.analyst = true; gSeason.plan = 1; }
+            if (y == 0 && ev == 8) {   // 組み合わせ表（分析担当の報告・作戦）
+                static Tournament bt;
+                if (SeasonEntryStatus(ev) <= 1 && SeasonEnter(&bt)) {
+                    for (int k = 0; k < 3 && bt.qualOpp >= 0; k++) { Score q; FakeScore(&q, true, 1); TourRecordPlayerMatch(&bt, true, &q); }
+                    for (int k = 0; k < 20; k++) { BeginDrawing(); TourDraw(&bt, GetScreenWidth(), GetScreenHeight(), (float)GetTime()); EndDrawing(); }
+                    TakeScreenshot("shot_bracket.png");
+                    SeasonFinishEvent(&bt); continue;
+                }
+            }
             if (ev == 3 && y == 0) Shot("shot_home.png", 0, -1);
             int st = SeasonEntryStatus(ev);
             if (st <= 1 && (ev % 4 != 3 || SeasonEventTier(ev) == 0)) PlayEvent(skill, &press);
@@ -126,8 +135,11 @@ int main(void)
             if (y == 1 && ev == 0) { FILE *f = fopen("news_y2.txt", "w"); SeasonDebugNews(f); fclose(f); }
         }
         int me = SeasonYou();
-        printf("year %d: rank %d, titles %d (slams %d), %d-%d, money %d, coach %d physio %d, sponsor %d, rep %d, press %d, acclim %.2f %.2f %.2f\n",
-               2027 + gSeason.year, SeasonRank(me), gSeason.titles, gSeason.slams, gSeason.wins, gSeason.losses, gSeason.money, gSeason.coach, gSeason.physio, gSeason.sponsor, gSeason.rep, press,
+        if (gSeason.rival >= 0) printf("  rival %s: rank %d, age %d, str %.1f/%.1f/%.1f, titles %d, h2h %d-%d\n", SeasonPlayerName(gSeason.rival), SeasonRank(gSeason.rival), gSeason.pl[gSeason.rival].age,
+                                        gSeason.pl[gSeason.rival].str[0], gSeason.pl[gSeason.rival].str[1], gSeason.pl[gSeason.rival].str[2], gSeason.pl[gSeason.rival].cT, gSeason.h2h[gSeason.rival].w, gSeason.h2h[gSeason.rival].l);
+        else printf("  (no rival)\n");
+        printf("year %d: you age %d, rank %d, titles %d (slams %d), %d-%d, money %d, coach %d physio %d, sponsor %d, rep %d, press %d, acclim %.2f %.2f %.2f\n",
+               2027 + gSeason.year, gSeason.youAge, SeasonRank(me), gSeason.titles, gSeason.slams, gSeason.wins, gSeason.losses, gSeason.money, gSeason.coach, gSeason.physio, gSeason.sponsor, gSeason.rep, press,
                gSeason.acclim[0], gSeason.acclim[1], gSeason.acclim[2]);
         if (y == 0) { FILE *f = fopen("news_y1.txt", "w"); SeasonDebugNews(f); fclose(f); Shot("shot_awards.png", 5, -1); }
         // セーブして読み直しても同じか
@@ -146,6 +158,12 @@ int main(void)
         SeasonSave(); assert(SeasonLoad());
     }
     Shot("shot_hall.png", 3, 3);
+    SeasonOpenProfile(-1); Shot("shot_records.png", 3, 4);
+    {   // 偉人
+        printf("greats: %d\n", gCareer.nGreats);
+        for (int i = 0; i < gCareer.nGreats && i < 8; i++) printf("  %s%s titles %d slams %d w1 %d\n", gCareer.greats[i].name, gCareer.greats[i].you ? " (you)" : "", gCareer.greats[i].titles, gCareer.greats[i].slams, gCareer.greats[i].w1);
+    }
+    { gSeason.finished = true; gSeason.awardsSeen = true; Shot("shot_retire.png", 6, -1); gSeason.finished = false; }
     {   // 記者会見の画面
         SeasonPressBegin(5, true, 8, 3, 2);
         for (int k = 0; k < 14; k++) SeasonPressScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());

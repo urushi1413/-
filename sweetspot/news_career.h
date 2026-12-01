@@ -189,3 +189,65 @@ static const NewsTpl NT_YOU_MPMISSEDMANY[] = {
       "It looked done many times. {YOU} stood at match point {MPM} times, but {B} saved them all and {YOU} lost {SCORE}.\nThe coach: \"It hurts. But a player who creates that many chances will win a lot of matches.\"",
       "何度も決着がついたように見えた。{YOU}は{MPM}回マッチポイントを迎えたが、{B}にすべてしのがれ、{SCORE}で敗れた。\nコーチは「痛い負けだ。でもこれだけチャンスを作れる選手は、これからたくさん勝つ」と話した。" },
 };
+// 同期のライバル・地元・復帰・歴代記録
+static const NewsTpl NT_DESTINY_INTRO[] = {
+    { "Same year, same dream: {YOU} and {RIV}", "同じ年にデビュー、{YOU}と{RIV}",
+      "Two newcomers start their careers this season: {YOU} and {RIV}, both {YAGE}. They grew up on the junior circuit together and know each other's game well.\n\"We will meet many times. I hope in big finals,\" {RIV} said with a smile.",
+      "今季、2 人の新人がツアーに加わった。{YOU}と{RIV}、ともに{YAGE}歳。ジュニア時代から何度も戦ってきた間柄だ。\n「これから何度も当たると思う。大きな決勝で会いたいね」と{RIV}は笑った。" },
+};
+static const NewsTpl NT_DESTINY_TITLE[] = {
+    { "{RIV} wins {EV} - {YOU}'s rival keeps rising", "同期の{RIV}が{EV}で優勝",
+      "{RIV}, who started on tour in the same year as {YOU}, lifted the trophy in {CITY}.\nAsked about {YOU}, {RIV} said: \"I know we push each other. Now it's your turn.\" The head to head stands at {RH2H}.",
+      "{YOU}と同じ年にツアーに入った{RIV}が、{CITY}で優勝を飾った。\n{YOU}について聞かれると「お互いに刺激し合っている。次はそっちの番だ」と話した。2 人の通算対戦成績は{RH2H}。" },
+    { "Another title for {RIV}", "{RIV}、またもタイトル",
+      "{RIV} is on a roll: champion at {EV}. Fans already talk about a rivalry with {YOU} for the next decade.",
+      "{RIV}の勢いが止まらない。{EV}を制し、ファンの間では{YOU}との 10 年のライバル関係が早くも話題になっている。" },
+};
+static const NewsTpl NT_DESTINY_RANK[] = {
+    { "{RIV} breaks into the top {N}", "同期の{RIV}、トップ{N}入り",
+      "{YOU}'s old rival {RIV} has entered the top {N} for the first time, now #{RA}.\n\"I watch {YOU}'s results every week,\" {RIV} admitted. \"It keeps me hungry.\"",
+      "{YOU}の同期のライバル、{RIV}が初めてトップ{N}に入った。現在{RA}位。\n「毎週{YOU}の結果をチェックしている。それが自分を奮い立たせる」と{RIV}は明かした。" },
+};
+static const NewsTpl NT_DESTINY_PASS[] = {
+    { "{YOU} moves ahead of {RIV} in the ranking", "{YOU}、ランキングで同期の{RIV}を抜く",
+      "For the first time in a while, {YOU} is ranked above {RIV}: #{N} against #{M}.\n\"It's a long race,\" {YOU} said. \"But today I'm in front.\"",
+      "{YOU}がランキングで同期の{RIV}を上回った。{N}位と{M}位。\n「長い競争だけど、今は自分が前にいる」と{YOU}は話した。" },
+    { "{RIV} overtakes {YOU} in the ranking", "同期の{RIV}がランキングで{YOU}を抜く",
+      "{RIV} is now ranked above {YOU}: #{M} against #{N}.\n\"I don't look at the ranking. I look at the next match,\" {YOU} said, sounding a little annoyed.",
+      "同期の{RIV}がランキングで{YOU}を抜いた。{M}位と{N}位。\n「ランキングは見ていない。次の試合だけを見ている」と{YOU}は少し不満げに話した。" },
+};
+static const NewsTpl NT_HOME_PREVIEW[] = {
+    { "Home crowd waits for {YOU} in {CITY}", "地元の期待、{YOU}が{CITY}へ",
+      "{EV} is a home event for {YOU}, and tickets are flying. \"Playing in front of my own people is special,\" {YOU} said.\nThe pressure will be high, but so will the support.",
+      "{EV}は{YOU}にとって地元の大会。チケットは飛ぶように売れている。「自分の国の人の前で戦うのは特別」と{YOU}。\n重圧は大きいが、声援も大きいはずだ。" },
+};
+static const NewsTpl NT_HOME_GOOD[] = {
+    { "{NAT} celebrates: {YOU} delivers at home", "地元が沸いた、{YOU}が期待に応える",
+      "In front of a packed home crowd in {CITY}, {YOU} reached the {ROUND}. The cheers could be heard streets away.\n\"I felt every voice. Thank you,\" {YOU} told the fans.",
+      "{CITY}の満員の観客の前で、{YOU}は{ROUND}まで勝ち進んだ。声援は会場の外まで響いた。\n「一人ひとりの声を感じた。ありがとう」と{YOU}はファンに語りかけた。" },
+};
+static const NewsTpl NT_HOME_BAD[] = {
+    { "Home disappointment for {YOU}", "地元で早期敗退、{YOU}「期待に応えられなかった」",
+      "The home crowd in {CITY} hoped for a long run, but {YOU} went out in the {ROUND}.\n\"I wanted it too much,\" {YOU} admitted. \"I will come back stronger next year.\"",
+      "{CITY}の地元のファンは長い快進撃を期待したが、{YOU}は{ROUND}で姿を消した。\n「勝ちたい気持ちが強すぎた。来年はもっと強くなって戻る」と{YOU}は唇をかんだ。" },
+};
+static const NewsTpl NT_YOU_RETURN[] = {
+    { "{YOU} is back after injury", "{YOU}、けがから復帰",
+      "After weeks out with injury, {YOU} returned at {EV} using a protected ranking.\n\"The hardest part was watching on TV. I'm just happy to compete again,\" {YOU} said.",
+      "けがで長く離れていた{YOU}が、プロテクトランキングを使って{EV}で復帰した。\n「テレビで見ているのがいちばんつらかった。また戦えるのがうれしい」と{YOU}は話した。" },
+};
+static const NewsTpl NT_YOU_COMEBACKTITLE[] = {
+    { "From injury to the trophy: {YOU} wins {EV}", "けがからの復活優勝、{YOU}が{EV}を制す",
+      "Only weeks after returning from injury, {YOU} is a champion again in {CITY}.\n\"During the rehab I dreamed of this moment,\" {YOU} said, holding back tears.",
+      "けがからの復帰からわずか数週間。{YOU}が{CITY}で再び頂点に立った。\n「リハビリ中、この瞬間を夢見ていた」と{YOU}は涙をこらえながら語った。" },
+};
+static const NewsTpl NT_RECORD_CHASE[] = {
+    { "{YOU} closing in on the all-time record", "{YOU}、歴代記録まであと{N}",
+      "With this title, {YOU} is only {N} away from the all-time record of {M} {RECW}.\nHistorians are already comparing eras.",
+      "この優勝で、{YOU}は歴代最多の{M}（{RECW}）まであと{N}に迫った。\n時代を超えた比較がもう始まっている。" },
+};
+static const NewsTpl NT_RECORD_BROKEN[] = {
+    { "History! {YOU} sets a new all-time record", "歴史が動いた、{YOU}が歴代最多記録を更新",
+      "{YOU} now holds the all-time record: {M} {RECW}. No player in the history of the tour has done more.\n\"I grew up watching the legends. To be next to them is unreal,\" {YOU} said.",
+      "{YOU}が歴代最多記録を塗り替えた。{RECW}は{M}。ツアーの歴史上、誰も成し遂げたことのない数字だ。\n「伝説の選手たちを見て育った。その隣に並ぶなんて信じられない」と{YOU}は語った。" },
+};
