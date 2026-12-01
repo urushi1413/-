@@ -812,7 +812,7 @@ typedef struct {
     int    style;            // 難易度（0=REAL 1=CASUAL）
 } PlayLog;
 
-typedef enum { APP_TITLE, APP_PLAY, APP_PAUSE, APP_BRACKET, APP_SEASON } AppState;
+typedef enum { APP_TITLE, APP_PLAY, APP_PAUSE, APP_BRACKET, APP_SEASON, APP_PRESS } AppState;
 
 // 大会（グランドスラム）：16 人の勝ち抜き。ent[r][i] はラウンド r の i 番目の出場者（slot の番号）
 #define TOUR_SIZE   32       // いちばん大きい組み合わせ（シーズンのグランドスラム・マスターズ）。グランドスラムだけのモードは 16 人
@@ -917,7 +917,12 @@ int  TourEntrantWins(const Tournament *t, int e);      // 出場者が勝った�
 #define SEASON_EVENTS 21
 #define SEASON_POOL   100    // ツアーの選手の数（自分・選手たち・架空の選手）。ランキングは 100 位まで
 enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_RR = -3, SR_WON = 20, SR_ROUND0 = 0 };
-typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; } SeasonPlayer;   // injUntil：けがで休む最後の週（-1 = けがなし）
+typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; unsigned char age; signed char grow; } SeasonPlayer;   // injUntil：けがで休む最後の週（-1 = けがなし）。age：年齢、grow：伸びしろ（年に何点伸びるかの目安 × 10）
+#define SEASON_YEARS 30      // 何年分の記録を持つか
+#define SEASON_LEAVERS 8     // 年の変わり目の引退・新人の記事（それぞれ何人まで）
+enum { PR_REST, PR_TRAIN, PR_SURFACE, PR_COUNT };   // 大会に出ない週の過ごし方：休む・基礎練習・次のコートの練習
+enum { PC_HUMBLE, PC_CONFIDENT, PC_TAUNT, PC_PRAISE, PC_COMPLAIN, PC_SHORT, PC_COUNT };   // 記者会見の答え（勝ち：0〜2、負け：3〜5）
+enum { GL_RANK, GL_TITLES, GL_SLAMQF, GL_WINS, GL_CLEAN, GL_REP, GL_COUNT };           // スポンサー・目標の種類
 typedef struct {
     bool active, women, finished;
     int  lengthMode;         // 試合の長さ：0 現実、1 1 セット、2 タイブレーク
@@ -955,6 +960,34 @@ typedef struct {
     char finalScore[SEASON_EVENTS][24];   // 決勝のスコア（優勝者から見た）
     short qrunP[SEASON_EVENTS]; signed char qrunR[SEASON_EVENTS];   // 予選上がりの快進撃（選手・勝った数）
     bool inEvent;            // 大会の途中でホームに戻っている（組み合わせはセーブに入れて、続きから再開）
+    // ---- キャリア（何年も続ける）：年・お金・チーム・スポンサー・記者会見・年ごとの記録 ----
+    int  year;               // 0 = 1 年目
+    int  money;              // 所持金（ドル）
+    int  prize[SEASON_EVENTS], cost[SEASON_EVENTS], income[SEASON_EVENTS];   // その週の賞金・経費・スポンサーの収入
+    int  coach;              // 0 なし、1 ツアーコーチ、2 名コーチ
+    bool physio;             // トレーナー
+    int  practice;           // 休みの週の過ごし方（PR_*）
+    signed char prac[SEASON_EVENTS];   // その週にした練習（-1 = 大会に出た）
+    unsigned char teamNews[SEASON_EVENTS];   // その週のチームの出来事（1 コーチを雇った 2 名コーチ 4 お金がなくてチームを解散 8 トレーナー）
+    float acclim[3];         // コートへの慣れ（0〜1）
+    int  sponsor;            // 契約中のスポンサー（-1 = なし）
+    signed char offer[3];    // スポンサーの申し出（-1 = なし）
+    signed char dealWeek, dealEndWeek, dealEndWhy;   // 契約した週・打ち切られた週（-1 = なし）と理由（1 態度 2 評判）
+    signed char dealEnded;   // 打ち切ったスポンサー
+    int  goalKind, goalTarget;   // 自分の今年の目標（GL_*）
+    signed char press[SEASON_EVENTS][8];   // 記者会見の答え（試合ごと。-1 = なし）
+    unsigned char provoked[SEASON_POOL];   // 記者会見で挑発した相手（次に当たると因縁の対決）
+    bool awardsSeen;         // 年末の表彰を見た
+    int  nYears;             // 終わった年の数
+    short yRank[SEASON_YEARS], yTitles[SEASON_YEARS], ySlams[SEASON_YEARS], yWins[SEASON_YEARS], yLosses[SEASON_YEARS];
+    int  yPrize[SEASON_YEARS];
+    int  cTitles, cSlams, cWins, cLosses, cPrize, bestRank;   // 通算
+    char leftName[SEASON_LEAVERS][40]; unsigned char leftAge[SEASON_LEAVERS]; short leftTitles[SEASON_LEAVERS]; int nLeft;   // 去年の終わりに引退した選手（名前は残す）
+    short rookie[SEASON_LEAVERS]; int nRookie;   // 今年の新人（選手表の番号）
+    int  surfTitles[3];      // コートごとの通算の優勝（このセーブ）
+    int  streak, bestStreak; // 本戦の連勝（今・いちばん長い）
+    short yNo1;              // 去年の年末 1 位（選手表の番号、-1 = なし）
+    char  yNo1Name[40];
 } Season;
 extern Season gSeason;
 extern float gFatigueK;      // 今の試合の疲れの効き（0〜1）
@@ -986,7 +1019,7 @@ enum { CD_SMASH, CD_SWAT, CD_BOO, CD_PENALTY, CD_WALKOFF };
 void SeasonConduct(int what);          // シーズンの試合の中の行い（ラケット破壊・球を観客席へ・ブーイング・ペナルティ・途中で棄権）
 const char *SeasonRepName(int rep);
 // 因縁：前回の決勝・準決勝で負けた、何度も当たっている、あなたを批判した、など。0 = 因縁なし
-enum { RV_NONE, RV_REVENGE, RV_MANY, RV_CRITIC, RV_FINAL };
+enum { RV_NONE, RV_REVENGE, RV_MANY, RV_CRITIC, RV_FINAL, RV_TAUNT };
 int  SeasonRivalWhy(int opp);
 float SeasonCrowdFill(const Tournament *t, int *attendance);   // 観客の入り（0〜1）と人数
 const char *SeasonLatestMatchHeadline(void);   // 直前の試合の記事の見出し（なければ空）
@@ -1021,6 +1054,25 @@ int  TourOpponentPool(const Tournament *t);              // 今の相手の選�
 void TourScoreText(const Score *s, int a, char *out, int n);
 void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score);
 const char *SeasonH2HText(int opp);                       // 「対戦成績 2 勝 1 敗」（初対戦なら空）
+// キャリア（何年も続ける・お金・チーム・スポンサー・記者会見・表彰・実績）
+void SeasonNextYear(void);                                // 年末：次の年へ（年齢・引退・新人・持ち越し）
+float SeasonPrepBonus(int surface);                       // コーチ・コートの慣れ：相手の上乗せを減らす分
+const char *SeasonStakeText(const Tournament *t, bool matchPoint);   // この試合に勝つと何が起きるか（なければ空）
+bool SeasonPressDue(const Tournament *t, bool won, bool retired);    // 試合の後に記者会見をするか
+void SeasonPressBegin(int opp, bool won, int nextOpp, int ev, int round);
+int  SeasonPressScreen(int W, int H, float time);         // 記者会見：答えを選んだら 1（それまで 0）
+void SeasonCheckAchievements(void);                       // 実績（セーブをまたいで残る）
+const char *SeasonPracticeName(int pr);
+const char *SeasonGoalText(int kind, int target);
+const char *SeasonSponsorName(int i);
+const char *SeasonAchToast(void);
+bool SeasonAcceptOffer(int k);
+void SeasonSetCoach(int c);
+void SeasonSetPhysio(bool on);
+void SeasonSetPractice(int pr);
+int  SeasonProjRank(int ev, int wins);
+int  SeasonProjRankPts(int ev, int pts);
+void SeasonPressAnswer(int choice);
 
 typedef enum { MODE_MATCH, MODE_RALLY, MODE_RETURN, MODE_SERVE, MODE_COUNT } PracticeMode;
 
@@ -1417,7 +1469,17 @@ typedef struct {
     int   aces, winners;
     int   titles[SLAM_COUNT];
     bool  hintLower;                               // 「補助あり」の提案を出した
+    // シーズン：実績と殿堂（セーブをまたいで残る）
+    unsigned ach;                                  // 取った実績（ビット）
+    int   hofN;                                    // 殿堂：終えたシーズンの数
+    struct { short year, rank, titles, slams, wins, losses; bool women; char name[16]; } hof[24];   // 新しいものが前
+    int   bestRank;                                // シーズンの最高順位（0 = まだ）
 } Career;
+#define ACH_COUNT 18
+const char *AchName(int i);
+const char *AchDesc(int i);
+bool CareerUnlock(int i);                          // 実績を取る。初めてなら true
+void CareerAddHof(int year, int rank, int titles, int slams, int wins, int losses, bool women, const char *name);
 extern Career gCareer;
 void CareerLoad(void);
 void CareerSave(void);

@@ -15,6 +15,17 @@ void CareerLoad(void)
     char line[128];
     while (fgets(line, sizeof(line), f)) {
         char key[64]; float v; int a, b;
+        if (!strncmp(line, "hof_", 4)) {   // 殿堂：hof_3=年 順位 優勝 GS 勝 敗 女子 名前
+            int i, y, r, t, sl, w, l, wo; char nm[32] = { 0 };
+            if (sscanf(line, "hof_%d=%d %d %d %d %d %d %d %31s", &i, &y, &r, &t, &sl, &w, &l, &wo, nm) >= 8 && i >= 0 && i < 24) {
+                gCareer.hof[i].year = (short)y; gCareer.hof[i].rank = (short)r; gCareer.hof[i].titles = (short)t; gCareer.hof[i].slams = (short)sl;
+                gCareer.hof[i].wins = (short)w; gCareer.hof[i].losses = (short)l; gCareer.hof[i].women = wo != 0;
+                snprintf(gCareer.hof[i].name, sizeof(gCareer.hof[i].name), "%s", nm);
+                for (char *c = gCareer.hof[i].name; *c; c++) if (*c == '_') *c = ' ';
+                if (gCareer.hofN < i + 1) gCareer.hofN = i + 1;
+            }
+            continue;
+        }
         if (sscanf(line, "%63[^=]=%f", key, &v) != 2) continue;
         int iv = (int)v;
         if (sscanf(key, "played_%d_%d", &a, &b) == 2) { if (a >= 0 && a < 3 && b >= 0 && b < 2) gCareer.played[a][b] = iv; }
@@ -31,6 +42,8 @@ void CareerLoad(void)
         else if (!strcmp(key, "aces"))          gCareer.aces = iv;
         else if (!strcmp(key, "winners"))       gCareer.winners = iv;
         else if (!strcmp(key, "hint_lower"))    gCareer.hintLower = iv != 0;
+        else if (!strcmp(key, "ach"))           gCareer.ach = (unsigned)strtoul(strchr(line, '=') + 1, NULL, 10);
+        else if (!strcmp(key, "best_rank"))     gCareer.bestRank = iv;
     }
     fclose(f);
 }
@@ -45,6 +58,13 @@ void CareerSave(void)
     fprintf(f, "loss_streak=%d\nbest_serve=%.1f\nbest_shot=%.1f\nlongest_rally=%d\nrally_best=%d\ntarget_best=%d\naces=%d\nwinners=%d\nhint_lower=%d\n",
             gCareer.lossStreak, gCareer.bestServeKmh, gCareer.bestShotKmh, gCareer.longestRally, gCareer.rallyBest, gCareer.targetBest,
             gCareer.aces, gCareer.winners, gCareer.hintLower ? 1 : 0);
+    fprintf(f, "ach=%u\nbest_rank=%d\n", gCareer.ach, gCareer.bestRank);
+    for (int i = 0; i < gCareer.hofN && i < 24; i++) {
+        char nm[16]; snprintf(nm, sizeof(nm), "%s", gCareer.hof[i].name[0] ? gCareer.hof[i].name : "-");
+        for (char *c = nm; *c; c++) if (*c == ' ') *c = '_';
+        fprintf(f, "hof_%d=%d %d %d %d %d %d %d %s\n", i, gCareer.hof[i].year, gCareer.hof[i].rank, gCareer.hof[i].titles, gCareer.hof[i].slams,
+                gCareer.hof[i].wins, gCareer.hof[i].losses, gCareer.hof[i].women ? 1 : 0, nm);
+    }
     fclose(f);
     StorePersist(CAREER_FILE);
 }
@@ -56,3 +76,45 @@ bool CareerBestI(int *slot, int v)     { if (v > *slot) { *slot = v; return true
 int CareerPlayed(void) { int n = 0; for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) n += gCareer.played[a][b]; return n; }
 int CareerWon(void)    { int n = 0; for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) n += gCareer.won[a][b]; return n; }
 int CareerTitles(void) { int n = 0; for (int k = 0; k < SLAM_COUNT; k++) n += gCareer.titles[k]; return n; }
+
+// ---- シーズンの実績（セーブをまたいで残る） ----
+static const char *ACH[ACH_COUNT][4] = {
+    { "First title",        "初優勝",           "Win any event in a season",                    "シーズンでどれかの大会に優勝" },
+    { "Grand Slam champion","グランドスラム王者", "Win a Grand Slam",                             "グランドスラムで優勝" },
+    { "Masters champion",   "マスターズ王者",    "Win a Masters 1000",                           "マスターズ 1000 で優勝" },
+    { "Master of the Finals","ファイナル王者",   "Win the season Finals",                        "年末のファイナルで優勝" },
+    { "From nowhere",       "予選からの頂点",    "Win an event after coming through qualifying",  "予選から勝ち上がって優勝" },
+    { "Top 10",             "トップ10",         "Reach the top 10",                             "世界ランキング 10 位以内に入る" },
+    { "World No.1",         "世界1位",          "Reach world No.1",                             "世界ランキング 1 位になる" },
+    { "Calendar Slam",      "年間グランドスラム", "Win all four Grand Slams in one season",       "1 年で 4 つのグランドスラムをすべて取る" },
+    { "King of clay",       "クレーの王",        "Win 3 clay events in one season",              "1 年でクレーの大会を 3 つ取る" },
+    { "All-court player",   "オールコーター",    "Win on hard, clay and grass",                  "ハード・クレー・芝のすべてで優勝" },
+    { "Dominant year",      "圧倒の 1 年",       "Win 5 events in one season",                   "1 年で 5 大会優勝" },
+    { "Unbeatable",         "無敵",             "Win 20 matches in a row",                      "20 連勝" },
+    { "Year-end No.1",      "年間 1 位",         "Finish a season as world No.1",                "世界 1 位で年を終える" },
+    { "Giant killer",       "大金星",           "Beat a top-5 player while ranked 50th or lower","50 位以下でトップ 5 の選手に勝つ" },
+    { "Millionaire",        "ミリオネア",        "Earn $1,000,000 in career prize money",        "通算の賞金 100 万ドル" },
+    { "Veteran",            "ベテラン",          "Complete 5 seasons with one player",           "1 人の選手で 5 シーズンを終える" },
+    { "Brand ambassador",   "広告塔",           "Meet a sponsor's goal",                         "スポンサーの目標を達成" },
+    { "Fan favourite",      "ファンの人気者",    "Reach the top reputation",                      "評判が「ファンの人気者」になる" },
+};
+const char *AchName(int i) { i = ((i % ACH_COUNT) + ACH_COUNT) % ACH_COUNT; return gLang == LANG_JA ? ACH[i][1] : ACH[i][0]; }
+const char *AchDesc(int i) { i = ((i % ACH_COUNT) + ACH_COUNT) % ACH_COUNT; return gLang == LANG_JA ? ACH[i][3] : ACH[i][2]; }
+bool CareerUnlock(int i)
+{
+    if (i < 0 || i >= ACH_COUNT || (gCareer.ach & (1u << i))) return false;
+    gCareer.ach |= 1u << i;
+    CareerSave();
+    return true;
+}
+// 殿堂：終えたシーズンを前に足す（24 件まで）
+void CareerAddHof(int year, int rank, int titles, int slams, int wins, int losses, bool women, const char *name)
+{
+    int n = gCareer.hofN < 24 ? gCareer.hofN : 23;
+    memmove(&gCareer.hof[1], &gCareer.hof[0], sizeof(gCareer.hof[0]) * (size_t)n);
+    gCareer.hof[0].year = (short)year; gCareer.hof[0].rank = (short)rank; gCareer.hof[0].titles = (short)titles; gCareer.hof[0].slams = (short)slams;
+    gCareer.hof[0].wins = (short)wins; gCareer.hof[0].losses = (short)losses; gCareer.hof[0].women = women;
+    snprintf(gCareer.hof[0].name, sizeof(gCareer.hof[0].name), "%s", name && name[0] ? name : "PLAYER");
+    gCareer.hofN = n + 1;
+    CareerSave();
+}

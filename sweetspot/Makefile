@@ -37,11 +37,11 @@ VERFLAGS    = -DBUILD_ID='"$(BUILD_ID)"'
 
 SRC = main.c body_model.c parts_model.c player.c input.c audio.c data.c physics.c shots.c serve.c render.c ai.c score.c assist.c playlog.c platform_ime.c tour.c replay.c matchlog.c lang.c demo.c events.c touch.c storage.c career.c coach.c ui_kit.c season.c
 
-$(TARGET): $(SRC) game.h ja_glyphs.h news_text.h news_comments.h
+$(TARGET): $(SRC) game.h ja_glyphs.h news_text.h news_comments.h news_career.h
 	$(CC) $(CFLAGS) $(VERFLAGS) $(SRC) -o $(TARGET) $(LIBS)
 
 clean:
-	rm -f sweetspot sweetspot.exe sweetspot_sale sweetspot_sale.exe ai_vs_ai
+	rm -f sweetspot sweetspot.exe sweetspot_sale sweetspot_sale.exe ai_vs_ai season_test
 	rm -rf web/out web/mobile web/mobile_demo web/demo build
 
 # AI 同士の試合でバランスを確認する（画面なし。raylib のヘッダだけ使う）
@@ -50,6 +50,12 @@ sim: tools/ai_vs_ai.c $(SRC) game.h
 	$(CC) -std=c99 -O2 -DRAYMATH_STATIC_INLINE -I$(RAYLIB_INC) tools/ai_vs_ai.c -o ai_vs_ai -lm -Wl,--unresolved-symbols=ignore-all
 	./ai_vs_ai
 
+
+# シーズンのキャリアを画面なしで何年も回して確かめる（セーブ・お金・年の変わり目）。画面も撮る（shot_*.png）
+season-test: tools/season_test.c $(SRC) game.h news_career.h
+	$(CC) $(CFLAGS) -Wno-unused-function $(VERFLAGS) tools/season_test.c $(filter-out main.c,$(SRC)) -o season_test $(LIBS)
+	mkdir -p build/season_save
+	HOME=$(CURDIR)/build/season_save XDG_DATA_HOME=$(CURDIR)/build/season_save APPDATA=$(CURDIR)/build/season_save ./season_test   # セーブは build/ の中に（本物の記録を書き換えない）
 
 # 配る形を作る：売る版を作って、dist/SweetSpot に exe・音・フォント・クレジット・遊び方をまとめ、zip にする
 #   Windows：dist/SweetSpot_Windows.zip（PowerShell を使う）。Mac / Linux：dist/SweetSpot_<OS>.zip（zip があれば）

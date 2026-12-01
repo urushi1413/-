@@ -1,0 +1,100 @@
+// SWEET SPOT — キャリアのニュースの型（記者会見・スポンサー・チーム・引退・新人・新しい年）。season.c が読み込む
+//   置き換え：{SP} スポンサー {COACH} コーチ {LEFT} 引退した選手 {AGE} 年齢 {LT} 去年の優勝の数 {NO1} 去年の年末 1 位 {YEAR} 今年 {PREV} 去年 {GOALS} スポンサーの目標
+static const NewsTpl NT_PRESS_HUMBLE[] = {
+    { "{YOU}: \"{B} pushed me all the way\"", "{YOU}「{B}は最後まで手ごわかった」",
+      "After beating {B} {SCORE} in the {MR} of {EV}, {YOU} had only kind words in the press room.\n\"{B} is a great player. Today a few points went my way, that's all,\" {YOU} said.\nThe modest answer went down well with fans in {CITY}.",
+      "{EV}の{MR}で{B}に{SCORE}で勝った{YOU}は、記者会見で相手をたたえた。\n「{B}は素晴らしい選手。今日はいくつかのポイントがこちらに転んだだけ」と{YOU}。\n控えめな受け答えは{CITY}のファンにも好評だった。" },
+    { "Respect first: {YOU} praises beaten {B}", "勝っても謙虚、{YOU}が{B}をたたえる",
+      "\"I have a lot of respect for {B},\" said {YOU} after the {SCORE} win at {EV}. \"I had to play my best to get through.\"\nReporters noted the calm tone. {YOU} would not talk about the title: \"One match at a time.\"",
+      "「{B}には敬意しかない。最高のプレーをしないと勝てなかった」。{EV}で{SCORE}の勝利を挙げた{YOU}はそう語った。\n落ち着いた口ぶりが印象的で、優勝については「1 試合ずつ」と話すにとどめた。" },
+};
+static const NewsTpl NT_PRESS_CONFIDENT[] = {
+    { "{YOU}: \"Right now, nobody can beat me\"", "{YOU}「今の自分には誰も勝てない」",
+      "Fresh from a {SCORE} win over {B} at {EV}, {YOU} did not hold back.\n\"I feel unbeatable right now. Whoever is next, I'll be ready,\" {YOU} told reporters.\nSome called it confidence, others called it arrogance. Either way, the quote travelled fast.",
+      "{EV}で{B}を{SCORE}で破った{YOU}は、記者会見で強気な発言を連発した。\n「今の自分は負ける気がしない。次が誰でも準備はできている」\n自信と見るか、おごりと見るか。発言はすぐにネットで広まった。" },
+    { "Bold words from {YOU} in {CITY}", "{CITY}で{YOU}が強気の発言",
+      "\"I came here to win the title, not to make friends,\" said {YOU} after beating {B} in the {MR}.\nThe press room went quiet for a second. Then the questions started.",
+      "「友だちを作りに来たんじゃない。優勝しに来た」。{MR}で{B}を下した{YOU}の言葉に、会見場は一瞬静まり返った。\nその後は質問が止まらなかった。" },
+};
+static const NewsTpl NT_PRESS_TAUNT[] = {
+    { "{YOU} fires a warning shot", "{YOU}が挑発、因縁の火種に",
+      "After the {SCORE} win over {B}, {YOU} turned to the next opponent with a smile: \"I'm not worried. It will be quick.\"\nThe comment was shown to the other camp within minutes. The next meeting now has an edge.",
+      "{B}に{SCORE}で勝った{YOU}は、次の相手について笑みを浮かべて言った。「心配していない。すぐに終わらせる」\n発言は数分で相手陣営に伝わった。次の対戦は、ただの試合では済まなさそうだ。" },
+    { "Trash talk at {EV}: {YOU} stirs it up", "{EV}で舌戦、{YOU}が火をつける",
+      "\"Some players talk a lot. I prefer to win,\" said {YOU} in the press room at {COURT}.\nThe target of the remark was clear to everyone in the room. Expect a hostile atmosphere next time.",
+      "「口が達者な選手もいる。自分は勝つ方が好きだ」。{COURT}の会見場で{YOU}はそう言い放った。\n誰に向けた言葉か、会場の全員がわかっていた。次の対戦は荒れた空気になりそうだ。" },
+};
+static const NewsTpl NT_PRESS_PRAISE[] = {
+    { "{YOU} after defeat: \"{B} was better today\"", "敗れた{YOU}「今日は{B}が上だった」",
+      "{YOU} lost {SCORE} to {B} in the {MR} of {EV}, but stayed gracious.\n\"No excuses. {B} played better on the big points. I'll learn from it,\" {YOU} said.\nThe dignified answer earned applause online.",
+      "{EV}の{MR}で{B}に{SCORE}で敗れた{YOU}は、潔く負けを認めた。\n「言い訳はない。大事なポイントで{B}の方が上だった。ここから学ぶ」\n堂々とした受け答えに、ネットでは称賛の声が上がった。" },
+    { "Gracious in defeat: {YOU} salutes {B}", "負けても潔く、{YOU}が{B}をたたえる",
+      "\"Congratulations to {B}. I hope to meet again soon,\" said {YOU} after the loss in {CITY}.\nThe two shook hands warmly at the net, and the crowd stood up for both.",
+      "「{B}におめでとうと言いたい。また近いうちに戦いたい」。{CITY}で敗れた{YOU}はそう話した。\nネット越しの握手は温かく、観客は二人に拍手を送った。" },
+};
+static const NewsTpl NT_PRESS_COMPLAIN[] = {
+    { "{YOU} blasts the officials after loss", "敗れた{YOU}、判定に不満爆発",
+      "\"That call changed the match. Everyone saw it,\" said {YOU} after the {SCORE} loss to {B} at {EV}.\n{YOU} also complained about the court and the balls. The {B} camp called it \"a poor loser's speech\".",
+      "「あの判定で試合が変わった。みんな見ていたはずだ」。{EV}で{B}に{SCORE}で敗れた{YOU}は不満をぶちまけた。\nコートやボールにも文句を並べ、{B}の陣営は「負け惜しみ」と切り捨てた。" },
+    { "Sour words from {YOU} in {CITY}", "{CITY}で{YOU}が不満、{B}陣営は反発",
+      "{YOU} did not give {B} any credit after the {MR}: \"I lost that match myself. The conditions were a joke.\"\nThe comments did not go down well. A rematch would not be friendly.",
+      "{MR}のあと、{YOU}は{B}の勝利を認めなかった。「自分で負けただけ。コンディションはひどかった」\n発言は反発を呼んだ。再戦が友好的なものになることはなさそうだ。" },
+};
+static const NewsTpl NT_PRESS_SHORT[] = {
+    { "{YOU} keeps it short after loss", "敗れた{YOU}、会見はわずか 1 分",
+      "After losing {SCORE} to {B}, {YOU} answered three questions with a few words each and left the room.\n\"I need to reset. That's it,\" were the only full sentences. Reporters were left with little to write.",
+      "{B}に{SCORE}で敗れた{YOU}は、3 つの質問に短く答えただけで席を立った。\n「切り替える。以上」。記者たちに残されたのはその一言だけだった。" },
+    { "Silent exit for {YOU} at {EV}", "{EV}、{YOU}が無言に近い退席",
+      "{YOU} looked frustrated in the press room after the {MR} loss. \"Next question,\" {YOU} said twice, before leaving early.\nThe team later said {YOU} was \"just disappointed\".",
+      "{MR}で敗れた{YOU}は、会見場でいらだちを隠さなかった。「次の質問を」と 2 度繰り返し、早々に退席した。\nチームはのちに「悔しかっただけ」と説明した。" },
+};
+static const NewsTpl NT_YOU_DEAL[] = {
+    { "{YOU} signs with {SP}", "{YOU}、{SP}と契約",
+      "{YOU} has signed a sponsorship deal with {SP} for the rest of the {YEAR} season.\n\"They believe in my tennis, and that means a lot,\" {YOU} said. The deal includes a bonus for one goal: {GOALS}.",
+      "{YOU}が{SP}とスポンサー契約を結んだ。期間は{YEAR}年のシーズンの終わりまで。\n「自分のテニスを信じてくれた。それがうれしい」と{YOU}。契約には目標のボーナスがある。目標は「{GOALS}」。" },
+    { "New partner: {SP} backs {YOU}", "{SP}が{YOU}を支援",
+      "{SP} is the new sponsor of {YOU}. The logo will appear on the sleeve from {NEXT}.\nA spokesperson said: \"{YOU} is exactly the kind of player we want to grow with.\"",
+      "{SP}が{YOU}の新しいスポンサーになった。{NEXT}から袖にロゴが入る。\n担当者は「{YOU}はまさに一緒に成長したい選手」と話した。" },
+};
+static const NewsTpl NT_YOU_DEALEND[] = {
+    { "{SP} drops {YOU}", "{SP}、{YOU}との契約を打ち切り",
+      "{SP} has ended its contract with {YOU} with immediate effect.\n\"Our values matter to us,\" the company said, pointing to {YOU}'s recent behaviour on court.\nIt is a costly lesson: the weekly payments stop today.",
+      "{SP}が{YOU}とのスポンサー契約を即日打ち切った。\n「私たちは企業の価値観を大事にしている」と同社。最近のコートでの態度が理由とみられる。\n毎週の契約金は今日で止まる。高くついた教訓だ。" },
+};
+static const NewsTpl NT_YOU_TEAM[] = {
+    { "{YOU} adds {COACH} to the team", "{YOU}、{COACH}をチームに迎える",
+      "{YOU} has hired a {COACH} ahead of {NEXT}.\n\"I want to get better every week, and I can't do it alone,\" {YOU} explained. The first sessions focused on the serve and on the return.",
+      "{YOU}が{NEXT}を前に{COACH}を雇った。\n「毎週うまくなりたい。一人ではできない」と{YOU}。最初の練習ではサーブとリターンを重点的に見直した。" },
+    { "{YOU} builds a team", "{YOU}、チームを強化",
+      "There are new faces in {YOU}'s box. The team now includes a {COACH}, and the plan is clear: more practice, smarter scheduling.\n\"It's an investment,\" {YOU} said. \"I hope it pays off.\"",
+      "{YOU}の席に新しい顔ぶれが加わった。{COACH}を迎え、練習を増やし、大会の選び方も見直すという。\n「これは投資。実を結んでほしい」と{YOU}は話した。" },
+};
+static const NewsTpl NT_YOU_BROKE[] = {
+    { "Money troubles: {YOU} lets the team go", "資金難、{YOU}がチームを解散",
+      "Travel, hotels and coaching add up. With the bank account in the red, {YOU} has parted ways with the team.\n\"It's hard, but I have to be realistic,\" {YOU} said. Many players outside the top 50 know the feeling.",
+      "遠征、ホテル、コーチ代。出費がかさみ、口座が赤字になった{YOU}がチームを解散した。\n「つらいが、現実を見ないといけない」と{YOU}。トップ50の外の多くの選手が知っている苦しさだ。" },
+};
+static const NewsTpl NT_RETIRE[] = {
+    { "{LEFT} retires at {AGE}", "{LEFT}が引退、{AGE}歳",
+      "{LEFT} has announced the end of a long career at the age of {AGE}.\n\"My body told me it was time. I'm proud of everything,\" {LEFT} wrote in a message to fans.\nTributes poured in from players across the tour.",
+      "{LEFT}が{AGE}歳で現役を引退すると発表した。\n「体がもう時間だと言っている。すべてを誇りに思う」とファンに向けたメッセージに記した。\nツアーの多くの選手から感謝の言葉が寄せられた。" },
+    { "End of an era: {LEFT} says goodbye", "ひとつの時代の終わり、{LEFT}が別れ",
+      "After {LT} title{S} last season, {LEFT} ({AGE}) has decided to stop.\n\"I wanted to leave while I could still play well,\" {LEFT} said. A farewell ceremony is planned for {NEXT}.",
+      "{LEFT}（{AGE}歳）がラケットを置く。昨季の優勝は {LT} 回。\n「まだいいプレーができるうちに去りたかった」と{LEFT}。{NEXT}でお別れのセレモニーが予定されている。" },
+};
+static const NewsTpl NT_ROOKIE[] = {
+    { "One to watch: {A} ({AGE})", "注目の新人、{AGE}歳の{A}",
+      "Coaches have been talking about {A} for months. At {AGE}, the newcomer joins the tour this season with big shots and no fear.\n\"I want to play the best players, that's why I'm here,\" {A} said.",
+      "コーチたちが何か月も前から話題にしていた{A}が、{AGE}歳で今季からツアーに加わる。強打と怖いもの知らずが持ち味だ。\n「強い選手と戦いたい。そのためにここにいる」と{A}は話した。" },
+    { "New faces on tour, led by {A}", "新しい顔ぶれ、筆頭は{A}",
+      "A new generation is arriving. {A}, only {AGE}, is the highest-rated of this year's newcomers.\nVeterans are curious: \"Every year they hit harder,\" said one top-20 player.",
+      "新しい世代がやってくる。今年の新人の中で最も評価が高いのが、まだ{AGE}歳の{A}だ。\nベテランも気にしている。「毎年、新人の球が強くなる」とトップ20のある選手は話した。" },
+};
+static const NewsTpl NT_NEWYEAR[] = {
+    { "The {YEAR} season begins", "{YEAR}年のシーズンが開幕",
+      "A new season starts in {CITY}. Last year ended with {NO1} as world No.1.\n{YOU} begins {YEAR} at #{N}. The goal for the year: {GOALS}.",
+      "{CITY}から新しいシーズンが始まる。昨季は{NO1}が世界 1 位で年を終えた。\n{YOU}は{N}位から{YEAR}年をスタートする。今年の目標は「{GOALS}」。" },
+    { "{YEAR}: a fresh start for everyone", "{YEAR}年、全員が新しいスタート",
+      "Points from last season still count until each event is played again. {NO1} is the player to beat.\nFor {YOU}, ranked #{N}, the plan is simple: {GOALS}.",
+      "昨季のポイントは、同じ大会が来るまで残る。倒すべきは{NO1}だ。\n{N}位の{YOU}の今年のテーマははっきりしている。「{GOALS}」。" },
+};

@@ -868,6 +868,7 @@ int main(void)
     int  seasonNewStage = 0, seasonNewLen = 0;
     int  uiFontStage = 0;                        // シーズンの画面の字：1 = 準備中の画面を出す、2 = 読み込む   // 新しいシーズン：1 = 準備中の画面を出す、2 = 作る
     bool seasonMenu = false;           // シーズンのホームの設定カードから「すべての設定」を開いている（見た目をハブに合わせ、閉じるとホームへ戻る）
+    int pressR0 = 0;                   // 記者会見のあとに結果を見せ始めるラウンド
     float bracketWait = 0.0f;          // 組み合わせ表に移ってすぐは入力を受け付けない（移るときの Enter が残っていて、表が一瞬で消えないように）
     static Tournament tour = { 0 };      // 大会
     static char oppShort[24] = "";       // 大会の予選上がりの名前（試合中の表示用）
@@ -1058,8 +1059,14 @@ int main(void)
                 else if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
             } else if (act == 2) SeasonSkip();
             else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
-            else if (act == 4) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 4) SeasonNextYear();   // 年末の表彰のあと：次の年へ（年齢・引退・新人・ポイントは持ち越し）
+            else if (act == 6) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }   // 引退：セーブを消す（殿堂には残る）
             else if (act == 5) { seasonMenu = true; app = APP_PAUSE; menuPageReq = 2; menuSel = 0; menuFrames = 0; }   // すべての設定
+            continue;
+        }
+        if (app == APP_PRESS) {   // シーズン：試合のあとの記者会見
+            SfxCrowd(false, 0.0f);
+            if (SeasonPressScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime())) { TourBeginReveal(&tour, pressR0); app = APP_BRACKET; bracketWait = 0.4f; }
             continue;
         }
         if (app == APP_BRACKET) {
@@ -1957,6 +1964,7 @@ int main(void)
         }
         if (!suggested && mode == MODE_MATCH && score.over && overNext) {
             if (tour.active) {   // 大会：結果を記録して組み合わせ表へ
+                bool press = false; int pressOpp = -1, pressRound = tour.rr ? 50 : tour.round; bool pressWon = false;
                 if (tour.event >= 0) {   // シーズン：対戦成績（スコアは自分から見た形）
                     bool won = score.sets[0] > score.sets[1] && !tour.retired;
                     char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
@@ -1964,14 +1972,16 @@ int main(void)
                     int opp = TourOpponentPool(&tour), why = SeasonRivalWhy(opp);   // 因縁は対戦成績を書く前に見る
                     SeasonRecordH2H(opp, won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
                     if (why) SeasonRecordRival(opp, won, why);
+                    press = !autopilot && SeasonPressDue(&tour, won, tour.retired); pressOpp = opp; pressWon = won;   // 記者会見をするか（自分の試合が終わる前の組み合わせで決める）
                 }
-                { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); TourBeginReveal(&tour, r0); }
+                { int r0 = tour.round; TourRecordPlayerMatch(&tour, score.sets[0] > score.sets[1], &score); if (press) pressR0 = r0; else TourBeginReveal(&tour, r0); }
                 if (tour.event >= 0) SeasonAfterMatch(score.sets[0] > score.sets[1] && !tour.retired, seasonPts, tour.event);   // シーズン：疲れ・育成
                 if (tour.champion && !autopilot && !matchAssisted) {
                     int sl = tour.event < 0 ? tour.slam : tour.event == 1 ? 0 : tour.event == 9 ? 1 : tour.event == 12 ? 2 : tour.event == 15 ? 3 : -1;   // シーズンのグランドスラムも記録に
                     if (sl >= 0) { gCareer.titles[sl % SLAM_COUNT]++; CareerSave(); }
                 }   // 記録：優勝   // 結果を 1 試合ずつ見せる
                 app = APP_BRACKET; bracketWait = 0.4f; mouseLocked = false; EnableCursor();
+                if (press) { SeasonPressBegin(pressOpp, pressWon, pressWon ? TourOpponentPool(&tour) : -1, tour.event, pressRound); app = APP_PRESS; }
                 continue;
             }
             restart = true;
@@ -2009,7 +2019,9 @@ int main(void)
                 int att = 0;
                 gCrowdFill = SeasonCrowdFill(&tour, &att);
                 const char *rv = SeasonRivalText(TourOpponentPool(&tour));
+                const char *stake = SeasonStakeText(&tour, false);   // この試合に勝つと何が起きるか
                 if (rv[0]) { snprintf(toast, sizeof(toast), "%s", rv); toastT = 4.5f; crowdExcite = fmaxf(crowdExcite, 0.7f); }
+                else if (stake[0]) { snprintf(toast, sizeof(toast), "%s", stake); toastT = 4.0f; }
                 else if (att > 0) { snprintf(toast, sizeof(toast), TR("Attendance: %d", "観客 %d 人"), att); toastT = 3.0f; }
             } else gCrowdFill = (tour.active && mode == MODE_MATCH) ? 0.80f + 0.05f * tour.round : 0.95f;   // グランドスラムのモードは勝ち上がるほど満員、ふつうの試合はほぼ満員
             if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
@@ -4707,9 +4719,11 @@ int main(void)
             const char *bn = bigFor == 0 ? YouName() : OPP_SHORT;
             Color bc = bigFor == 0 ? (Color){ 255, 215, 70, 255 } : (Color){ 255, 110, 90, 255 };
             int W = GetScreenWidth(), bw = MeasureText(bt, 44), nw = MeasureText(bn, 26);
-            DrawRectangle(0, 112, W, 86, Fade(BLACK, 0.45f * al));
+            const char *stk = (bigKind == 3 && bigFor == 0 && tour.active && tour.event >= 0) ? SeasonStakeText(&tour, true) : "";   // シーズン：自分のマッチポイントで、この 1 本の重み
+            DrawRectangle(0, 112, W, stk[0] ? 116 : 86, Fade(BLACK, 0.45f * al));
             DrawText(bt, W / 2 - bw / 2, 118, 44, Fade(bc, al));
             DrawText(bn, W / 2 - nw / 2, 166, 26, Fade(RAYWHITE, al));
+            if (stk[0]) DrawText(stk, W / 2 - MeasureText(stk, 22) / 2, 198, 22, Fade((Color){ 201, 240, 74, 255 }, al));
         }
         if (toastT > 0.0f) {
             toastT -= frameDt;

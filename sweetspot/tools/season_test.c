@@ -1,0 +1,113 @@
+// シーズンのキャリアを画面なしで何年も回して確かめる（お金・チーム・スポンサー・記者会見・年の変わり目・セーブ）。画面も撮る
+//   make season-test   （sweetspot/ で。画面のない環境では xvfb-run make season-test）
+#define main sweetspot_main
+#include "../main.c"
+#undef main
+#include <assert.h>
+int SeasonDebugNews(FILE *f);
+
+static void FakeScore(Score *s, bool won, int setsToWin)
+{
+    memset(s, 0, sizeof(*s));
+    s->setsToWin = setsToWin;
+    float p = won ? 0.58f : 0.42f;
+    for (int i = 0; i < 4000 && !s->over; i++) AwardPoint(s, RandRange(0.0f, 1.0f) < p ? 0 : 1);
+    if ((s->sets[0] > s->sets[1]) != won) { memset(s, 0, sizeof(*s)); s->setsToWin = setsToWin; for (int i = 0; i < 4000 && !s->over; i++) AwardPoint(s, won ? 0 : 1); }
+}
+static void Shot(const char *name, int tab, int sub)
+{
+    SeasonSetTab(tab); if (sub >= 0) SeasonSetSub(tab, sub);
+    for (int k = 0; k < 14; k++) SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+    TakeScreenshot(name);
+}
+static int PlayEvent(float skill, int *pressCount)
+{
+    static Tournament t;
+    if (!SeasonEnter(&t)) return 0;
+    int ev = t.event, matches = 0;
+    for (int guard = 0; guard < 12; guard++) {
+        int opp = TourOpponentPool(&t);
+        if (opp < 0 || t.playerOut || t.champion) break;
+        int myR = SeasonRank(SeasonYou()), oR = SeasonRank(opp);
+        float p = Clamp(skill + 0.004f * (oR - myR), 0.15f, 0.9f);
+        bool won = RandRange(0.0f, 1.0f) < p;
+        Score sc; FakeScore(&sc, won, t.setsToWin > 0 ? t.setsToWin : 1);
+        char txt[40]; TourScoreText(&sc, 0, txt, sizeof(txt));
+        int round = t.qualOpp >= 0 ? -1 - t.qualIdx : t.rr ? 50 : t.round;
+        int why = SeasonRivalWhy(opp);
+        SeasonRecordH2H(opp, won, ev, round, txt);
+        if (why) SeasonRecordRival(opp, won, why);
+        bool press = SeasonPressDue(&t, won, false);
+        TourRecordPlayerMatch(&t, won, &sc);
+        SeasonAfterMatch(won, 120, ev);
+        if (press) { SeasonPressBegin(opp, won, won ? TourOpponentPool(&t) : -1, ev, round); SeasonPressAnswer(GetRandomValue(0, 2)); (*pressCount)++; }
+        matches++;
+    }
+    SeasonFinishEvent(&t);
+    return matches;
+}
+int main(void)
+{
+    SetTraceLogLevel(LOG_WARNING);
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(1600, 900, "season test");
+    SetRandomSeed(12345);
+    gLang = getenv("SEASON_TEST_EN") ? LANG_EN : LANG_JA;   // SEASON_TEST_EN=1 で英語の画面
+    CareerLoad();
+    UiFontsReady();
+    SeasonSetSlot(3);
+    gYouPersona = 0;
+    SeasonNew(false, 1, 1, 0);
+    printf("start: rank %d, money %d, offers %d %d %d, goal %s\n", SeasonRank(SeasonYou()), gSeason.money, gSeason.offer[0], gSeason.offer[1], gSeason.offer[2], SeasonGoalText(gSeason.goalKind, gSeason.goalTarget));
+    int press = 0, years = 10;
+    float skill = 0.52f;
+    for (int y = 0; y < years; y++) {
+        while (!gSeason.finished) {
+            int ev = gSeason.week;
+            if (gSeason.sponsor < 0 && gSeason.offer[0] >= 0 && ev >= 1) SeasonAcceptOffer(0);
+            if (ev == 2 && y == 0) { SeasonSetCoach(1); SeasonSetPhysio(true); SeasonSetPractice(PR_SURFACE); }
+            if (ev == 3 && y == 0) Shot("shot_home.png", 0, -1);
+            int st = SeasonEntryStatus(ev);
+            if (st <= 1 && (ev % 4 != 3 || SeasonEventTier(ev) == 0)) PlayEvent(skill, &press);
+            else SeasonSkip();
+            if (y == 0 && ev == 6) Shot("shot_team.png", 4, -1);
+            if (y == 1 && ev == 0) { FILE *f = fopen("news_y2.txt", "w"); SeasonDebugNews(f); fclose(f); }
+        }
+        int me = SeasonYou();
+        printf("year %d: rank %d, titles %d (slams %d), %d-%d, money %d, coach %d physio %d, sponsor %d, rep %d, press %d, acclim %.2f %.2f %.2f\n",
+               2027 + gSeason.year, SeasonRank(me), gSeason.titles, gSeason.slams, gSeason.wins, gSeason.losses, gSeason.money, gSeason.coach, gSeason.physio, gSeason.sponsor, gSeason.rep, press,
+               gSeason.acclim[0], gSeason.acclim[1], gSeason.acclim[2]);
+        if (y == 0) { FILE *f = fopen("news_y1.txt", "w"); SeasonDebugNews(f); fclose(f); Shot("shot_awards.png", 5, -1); }
+        // セーブして読み直しても同じか
+        int rk = SeasonRank(me), money = gSeason.money, wk = gSeason.week, ny = gSeason.nYears;
+        SeasonSave(); assert(SeasonLoad());
+        assert(SeasonRank(SeasonYou()) == rk && gSeason.money == money && gSeason.week == wk && gSeason.nYears == ny);
+        SeasonNextYear();
+        printf("  -> new year %d: retired %d (%s...), rookies %d (%s, %d), rankStart %d, offers %d %d %d, goal %s\n", 2027 + gSeason.year, gSeason.nLeft, gSeason.nLeft ? gSeason.leftName[0] : "-",
+               gSeason.nRookie, gSeason.nRookie ? SeasonPlayerName(gSeason.rookie[0]) : "-", gSeason.nRookie ? gSeason.pl[gSeason.rookie[0]].age : 0, gSeason.rankStart,
+               gSeason.offer[0], gSeason.offer[1], gSeason.offer[2], SeasonGoalText(gSeason.goalKind, gSeason.goalTarget));
+        {   // 年齢の分布と強さの上位
+            int young = 0, old = 0; float top = 0; for (int i = 0; i < gSeason.n; i++) { if (gSeason.pl[i].persona < 0) continue; if (gSeason.pl[i].age <= 22) young++; if (gSeason.pl[i].age >= 32) old++; for (int s = 0; s < 3; s++) top = fmaxf(top, gSeason.pl[i].str[s]); }
+            printf("     ages: <=22 %d, >=32 %d, top strength %.1f\n", young, old, top);
+        }
+        skill += 0.04f;
+        SeasonSave(); assert(SeasonLoad());
+    }
+    Shot("shot_hall.png", 3, 3);
+    {   // 記者会見の画面
+        SeasonPressBegin(5, true, 8, 3, 2);
+        for (int k = 0; k < 14; k++) SeasonPressScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+        TakeScreenshot("shot_press.png");
+    }
+    {   // 試合の前・マッチポイントの文
+        static Tournament t; SeasonEnter(&t);
+        printf("stake: %s\nmatch point: %s\n", SeasonStakeText(&t, false), SeasonStakeText(&t, true));
+        Score sc; FakeScore(&sc, true, 1);
+        for (int k = 0; k < 3 && t.qualOpp >= 0; k++) TourRecordPlayerMatch(&t, true, &sc);   // 予選を勝ち抜いて本戦へ
+        for (int r = 0; r < 4 && TourOpponentPool(&t) >= 0; r++) { printf("main draw round %d: %s\n", t.round, SeasonStakeText(&t, false)); TourRecordPlayerMatch(&t, true, &sc); }
+        printf("before final: %s / %s\n", SeasonStakeText(&t, false), SeasonStakeText(&t, true));
+    }
+    printf("achievements: %u, hall %d, best rank %d\n", gCareer.ach, gCareer.hofN, gCareer.bestRank);
+    CloseWindow();
+    return 0;
+}
