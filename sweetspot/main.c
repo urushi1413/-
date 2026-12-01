@@ -1059,6 +1059,7 @@ int main(void)
             } else if (act == 2) SeasonSkip();
             else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
             else if (act == 4) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 6) SeasonNextYear();   // 次のシーズンへ（同じセーブで続ける）
             else if (act == 5) { seasonMenu = true; app = APP_PAUSE; menuPageReq = 2; menuSel = 0; menuFrames = 0; }   // すべての設定
             continue;
         }

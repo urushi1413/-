@@ -954,6 +954,9 @@ typedef struct {
     short giantW[SEASON_EVENTS], giantL[SEASON_EVENTS], giantWr[SEASON_EVENTS], giantLr[SEASON_EVENTS]; signed char giantR[SEASON_EVENTS]; char giantScore[SEASON_EVENTS][24];   // ほかの選手の大物食い（いちばん大きいもの）
     char finalScore[SEASON_EVENTS][24];   // 決勝のスコア（優勝者から見た）
     short qrunP[SEASON_EVENTS]; signed char qrunR[SEASON_EVENTS];   // 予選上がりの快進撃（選手・勝った数）
+    int  year;               // 何年目（0 = 1 年目）。シーズンが終わったら次の年へ続けられる
+    short cTitles, cSlams, cWins, cLosses;   // 通算（終わった年の分）
+    int  nHist; short histRank[30], histW[30], histL[30]; unsigned char histTitles[30], histSlams[30];   // 年ごとの記録
     bool inEvent;            // 大会の途中でホームに戻っている（組み合わせはセーブに入れて、続きから再開）
 } Season;
 extern Season gSeason;
@@ -991,6 +994,7 @@ int  SeasonRivalWhy(int opp);
 float SeasonCrowdFill(const Tournament *t, int *attendance);   // 観客の入り（0〜1）と人数
 const char *SeasonLatestMatchHeadline(void);   // 直前の試合の記事の見出し（なければ空）
 void SeasonOpenNews(void);
+void SeasonNextYear(void);   // 終わったシーズンから次の年へ（同じセーブ・同じ選手。ポイントは大会ごとに入れ替わる）
 const char *SeasonPreMatchLine(int opp, int round, bool rr);
 int SeasonPredPct(int opp);   // 次の相手に勝つ予想（%）   // 組み合わせ表：次の試合の予想勝率と対戦成績
 const char *SeasonRivalText(int opp);            // 因縁の説明（なければ空）
