@@ -131,3 +131,14 @@ static const NewsTpl NT_YOU_NEMESIS[] = {
       "{B} stays on top in this match-up: {SCORE} in {CITY}.\nThe coach said: \"We need a different plan against {B}. We will work on it.\"",
       "この組み合わせでは{B}が上を行き続ける。{CITY}でのスコアは{SCORE}。\nコーチは「{B}には別の作戦が必要。練習で取り組む」と話した。" },
 };
+static const NewsTpl NT_EVENT_LIVE[] = {
+    { "{EV} heads into the {MR}: {A} still the favourite", "{EV}は{MR}へ、優勝候補{A}は健在",
+      "The field at {EV} is getting smaller. Among those still standing, world #{RA} {A} and #{RB} {B} are the names to beat.\n{YOU} is also through to the {MR}.",
+      "{EV}は勝ち残りが少なくなってきた。残っている中では、世界{RA}位の{A}と{RB}位の{B}が優勝候補だ。\n{YOU}も{MR}に駒を進めている。" },
+    { "Halfway in {CITY}: who can stop {A}?", "{CITY}の折り返し、{A}を止めるのは誰か",
+      "{A} has looked solid all week in {CITY}. {B} is the other big name left.\nFor {YOU}, the {MR} is next.",
+      "{CITY}の{A}は今週ずっと安定している。もう一人の有力選手は{B}。\n{YOU}は次に{MR}を戦う。" },
+    { "Live from {EV}: the draw opens up", "{EV}途中経過、組み合わせに変化",
+      "Some seeds have already gone, but {A} (#{RA}) and {B} (#{RB}) are still in the draw.\n{YOU} plays the {MR} next on {COURT}.",
+      "シード選手がすでに何人か姿を消したが、{A}（{RA}位）と{B}（{RB}位）はまだ残っている。\n{YOU}は次に{COURT}で{MR}を戦う。" },
+};

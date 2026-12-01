@@ -1,5 +1,5 @@
 // 読者のコメント（カテゴリごと）。{A} {B} {YOU} {H2H} {PRED} {SCORE} などは記事と同じように置き換える
-enum { CM_FAV, CM_PREYOU, CM_YOUGOOD, CM_MWIN, CM_YOUBAD, CM_YOUDEFEND, CM_YOULOSS, CM_OTHERBAD, CM_INJ, CM_OPIN, CM_UPSET, CM_CHAMP, CM_RIVAL, CM_GEAR, CM_LOWHOPE, CM_GIANT, CM_REVENGE, CM_COMEBACK, CM_ROUT, CM_UPSETLOSS, CM_NEMESIS, CM_PREFAV, CM_PREDOG, CM_PREH2H, CM_PREFINAL, CM_YOUTITLE, CM_COUNT };
+enum { CM_FAV, CM_PREYOU, CM_YOUGOOD, CM_MWIN, CM_YOUBAD, CM_YOUDEFEND, CM_YOULOSS, CM_OTHERBAD, CM_INJ, CM_OPIN, CM_UPSET, CM_CHAMP, CM_RIVAL, CM_GEAR, CM_LOWHOPE, CM_GIANT, CM_REVENGE, CM_COMEBACK, CM_ROUT, CM_UPSETLOSS, CM_NEMESIS, CM_PREFAV, CM_PREDOG, CM_PREH2H, CM_PREFINAL, CM_YOUTITLE, CM_LIVE, CM_COUNT };
 #define CM_MAX 16
 static const char *CM[CM_COUNT][CM_MAX][2] = {
     [CM_FAV] = {
@@ -150,7 +150,7 @@ static const char *CM[CM_COUNT][CM_MAX][2] = {
         { "Get well soon {A}!", "{A}早く良くなって" },
         { "Don't rush back.", "無理しないで" },
         { "The schedule is brutal.", "日程がきつすぎる" },
-        { "This changes the whole draw.", "これで組み合わせが一気に変わる" },
+        { "The draw was never the same after that.", "あれで組み合わせが大きく変わった" },
         { "Hope it's nothing serious.", "大したことないといいけど" },
         { "Too many matches this year.", "今年は試合が多すぎた" },
         { "Saw it coming, {A} was limping.", "{A}、足を引きずってたもんな" },
@@ -160,7 +160,7 @@ static const char *CM[CM_COUNT][CM_MAX][2] = {
         { "Another one... the calendar is too long.", "また…日程が長すぎる" },
         { "{A} pushed too hard last month.", "{A}は先月無理しすぎた" },
         { "Ranking will drop, sadly.", "順位が落ちるのはつらい" },
-        { "Draw opened up for someone.", "誰かにチャンスが来たな" },
+        { "Someone else grabbed the chance.", "代わりにチャンスをつかんだ選手もいた" },
         { "Rest well, champ.", "ゆっくり休んで" },
         { "Hope it's not the same injury again.", "前と同じけがじゃないといいけど" },
     },
@@ -188,12 +188,12 @@ static const char *CM[CM_COUNT][CM_MAX][2] = {
         { "This is why I love tennis.", "これだからテニスは面白い" },
         { "My bracket is ruined.", "予想が全部外れた" },
         { "{A} looked tired all week.", "{A}、今週ずっと疲れてそうだった" },
-        { "Draw is wide open now.", "これで誰が勝つかわからなくなった" },
+        { "What a week for upsets.", "波乱だらけの 1 週間だった" },
         { "Bad day at the office for {A}.", "{A}にとっては悪い日だった" },
         { "Respect to the winner.", "勝った方をたたえたい" },
         { "Saw this coming, honestly.", "実は予想してた" },
         { "{A} will bounce back.", "{A}はまた戻ってくる" },
-        { "Tournament's wide open now.", "大会がわからなくなった" },
+        { "Nobody saw this week coming.", "こんな週になるとは誰も思わなかった" },
         { "{A} will be furious.", "{A}、怒ってるだろうな" },
         { "New names, finally.", "やっと新しい名前が出てきた" },
         { "Called it! No one believed me.", "当てた！誰も信じなかったけど" },
@@ -432,5 +432,19 @@ static const char *CM[CM_COUNT][CM_MAX][2] = {
         { "The {CITY} crowd loved {YOU}.", "{CITY}の観客、{YOU}のこと大好きだった" },
         { "Deserved every point.", "全部のポイントに価値があった" },
     },
+    [CM_LIVE] = {
+        { "{A} still in, of course.", "{A}はやっぱり残ってるな" },
+        { "Now the real tournament starts.", "ここからが本番" },
+        { "{YOU} is still alive!", "{YOU}もまだ残ってる！" },
+        { "More upsets to come, I can feel it.", "まだ波乱がありそう" },
+        { "{B} is quietly playing great.", "{B}、静かに調子いい" },
+        { "The draw is getting interesting.", "組み合わせが面白くなってきた" },
+        { "Can't wait for the weekend matches.", "週末の試合が楽しみ" },
+        { "Who's your pick now?", "今の時点の予想は？" },
+        { "Seeds dropping like flies.", "シードがどんどん負けてる" },
+        { "{A} vs {B} final please.", "決勝は{A}対{B}で頼む" },
+        { "Tired legs will decide this.", "ここからは体力勝負" },
+        { "Go {YOU}, one at a time.", "{YOU}、一つずつ" },
+    },
 };
-static const int CM_N[CM_COUNT] = { [CM_FAV] = 16, [CM_PREYOU] = 16, [CM_YOUGOOD] = 16, [CM_MWIN] = 16, [CM_YOUBAD] = 16, [CM_YOUDEFEND] = 16, [CM_YOULOSS] = 16, [CM_OTHERBAD] = 16, [CM_INJ] = 16, [CM_OPIN] = 16, [CM_UPSET] = 16, [CM_CHAMP] = 16, [CM_RIVAL] = 16, [CM_GEAR] = 16, [CM_LOWHOPE] = 16, [CM_GIANT] = 16, [CM_REVENGE] = 12, [CM_COMEBACK] = 12, [CM_ROUT] = 12, [CM_UPSETLOSS] = 12, [CM_NEMESIS] = 12, [CM_PREFAV] = 12, [CM_PREDOG] = 12, [CM_PREH2H] = 12, [CM_PREFINAL] = 12, [CM_YOUTITLE] = 14 };
+static const int CM_N[CM_COUNT] = { [CM_FAV] = 16, [CM_PREYOU] = 16, [CM_YOUGOOD] = 16, [CM_MWIN] = 16, [CM_YOUBAD] = 16, [CM_YOUDEFEND] = 16, [CM_YOULOSS] = 16, [CM_OTHERBAD] = 16, [CM_INJ] = 16, [CM_OPIN] = 16, [CM_UPSET] = 16, [CM_CHAMP] = 16, [CM_RIVAL] = 16, [CM_GEAR] = 16, [CM_LOWHOPE] = 16, [CM_GIANT] = 16, [CM_REVENGE] = 12, [CM_COMEBACK] = 12, [CM_ROUT] = 12, [CM_UPSETLOSS] = 12, [CM_NEMESIS] = 12, [CM_PREFAV] = 12, [CM_PREDOG] = 12, [CM_PREH2H] = 12, [CM_PREFINAL] = 12, [CM_YOUTITLE] = 14, [CM_LIVE] = 12 };

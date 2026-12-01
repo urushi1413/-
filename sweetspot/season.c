@@ -1297,7 +1297,7 @@ typedef enum { NK_YOU_TITLE, NK_YOU_RESULT, NK_YOU_INJURY, NK_YOU_RANK, NK_YOU_M
                NK_YOU_SMASH, NK_YOU_SWAT, NK_YOU_BOO, NK_YOU_WALKOFF, NK_YOU_REPBAD, NK_YOU_REPGOOD, NK_RIVAL_WIN, NK_RIVAL_LOSS, NK_YOU_MWIN, NK_YOU_MLOSS,
                NK_YOU_GIANT, NK_GIANT, NK_YOU_MARATHON, NK_YOU_WSTREAK, NK_YOU_FIRSTWIN, NK_YOU_SLUMP, NK_QRUN,
                NK_PRE_FIRST, NK_PRE_REVENGE, NK_PRE_LEAD, NK_PRE_EVEN, NK_PRE_FAV, NK_PRE_DOG, NK_PRE_FINAL,   // 試合前の予想（大会の途中、次の相手が決まっているとき）
-               NK_YOU_REVENGE, NK_YOU_COMEBACK, NK_YOU_ROUT, NK_YOU_UPSETLOSS, NK_YOU_NEMESIS, NK_COUNT } NewsKind;
+               NK_YOU_REVENGE, NK_YOU_COMEBACK, NK_YOU_ROUT, NK_YOU_UPSETLOSS, NK_YOU_NEMESIS, NK_EVENT_LIVE, NK_COUNT } NewsKind;
 #define IS_PRE(k) ((k) >= NK_PRE_FIRST && (k) <= NK_PRE_FINAL)
 struct NewsItem { int kind, tpl, week, ev, a, b, n, m; };
 typedef struct { const char *hEn, *hJa, *bEn, *bJa; } NewsTpl;
@@ -1543,6 +1543,30 @@ static const NewsTpl NT_YOU_MWIN[] = {
     { "Steady {YOU} handles {B}", "落ち着いた{YOU}、{B}を退ける",
       "{SCORE}: {YOU} kept the errors low and let {B} make the mistakes in the {MR} of {EV}.\n\"Patience was the key,\" {YOU} said.",
       "{EV}の{MR}、{YOU}はミスを抑えて{B}のミスを誘い、{SCORE}で勝った。\n「我慢が大事だった」と{YOU}。" },
+    { "{YOU} books a place in the next round of {EV}", "{YOU}、{EV}で次戦進出を決める",
+      "{YOU} beat {B} {SCORE} in the {MR}. The first set was tight, then {YOU} pulled away.\n\"I found my range on the return after a few games,\" {YOU} explained.",
+      "{YOU}が{MR}で{B}を{SCORE}で下した。第 1 セットは競ったが、そこから{YOU}が抜け出した。\n「何ゲームかしてリターンの感覚がつかめた」と{YOU}は説明した。" },
+    { "Serve leads the way for {YOU}", "サーブがさえた{YOU}、{B}に勝利",
+      "The serve carried {YOU} past {B} in the {MR} of {EV}: {SCORE}.\nFew break points were faced, and none in the big moments.",
+      "{EV}の{MR}、{YOU}はサーブで主導権を握り、{B}に{SCORE}で勝った。\nブレークのピンチはほとんどなく、大事な場面では一度もなかった。" },
+    { "{YOU} grinds past {B}", "粘りの{YOU}、{B}を振り切る",
+      "Long rallies, heavy legs, and in the end a win for {YOU}: {SCORE} against {B}.\n\"I was ready to stay out there all day,\" {YOU} said in {CITY}.",
+      "長いラリーが続き、脚も重くなったが、最後は{YOU}が{B}に{SCORE}で勝ち切った。\n「一日中でもコートにいるつもりだった」と{YOU}は{CITY}で語った。" },
+    { "Forehand fires {YOU} into the next round", "フォアが火を噴いた{YOU}、{B}を下す",
+      "{YOU}'s forehand did the damage in a {SCORE} win over {B} at {EV}.\n{B} admitted: \"I couldn't find a way to keep the ball away from it.\"",
+      "{EV}で{YOU}のフォアハンドがさえ、{B}に{SCORE}で勝った。\n{B}は「あのフォアから球を遠ざける方法が見つからなかった」と認めた。" },
+    { "Quiet confidence: {YOU} beats {B}", "淡々と勝利、{YOU}が{B}を退ける",
+      "No drama, no fuss. {YOU} beat world #{OPR} {B} {SCORE} in the {MR} and walked off with a small nod to the crowd.",
+      "派手さはないが、危なげもない。{YOU}は{MR}で世界{OPR}位の{B}を{SCORE}で下し、観客に軽く会釈してコートを後にした。" },
+    { "{CITY} crowd behind {YOU} in win over {B}", "{CITY}の声援を背に、{YOU}が{B}に勝利",
+      "The {COURT} crowd adopted {YOU} this week, and {YOU} rewarded them with a {SCORE} win over {B}.\n\"I could hear my name on every point,\" {YOU} smiled.",
+      "{COURT}の観客は今週すっかり{YOU}の味方だ。その声援に応えるように、{YOU}は{B}に{SCORE}で勝った。\n「毎ポイント名前が聞こえた」と{YOU}は笑顔を見せた。" },
+    { "{YOU} adapts to the {SURF} and beats {B}", "{SURF}コートに合わせた{YOU}、{B}に勝つ",
+      "{YOU} changed the plan for the {SURF} court in {CITY}: more height, more patience. It worked, {SCORE} against {B}.",
+      "{YOU}は{CITY}の{SURF}コートに合わせて作戦を変えた。球を高く、我慢強く。それが当たり、{B}に{SCORE}で勝った。" },
+    { "Big points go to {YOU} against {B}", "大事な場面で強い{YOU}、{B}を破る",
+      "The match turned on a handful of points, and {YOU} won almost all of them. {SCORE} over {B} in the {MR} of {EV}.",
+      "勝負を分けたのはわずかなポイント。その多くを{YOU}が取った。{EV}の{MR}で{B}に{SCORE}の勝利。" },
 };
 static const NewsTpl NT_YOU_MLOSS[] = {
     { "{YOU} out of {EV} in the {MR}", "{YOU}、{EV}の{MR}で敗退",
@@ -1557,6 +1581,15 @@ static const NewsTpl NT_YOU_MLOSS[] = {
     { "Close but not enough for {YOU}", "あと一歩及ばず、{YOU}が{MR}で敗退",
       "{YOU} had chances against {B}, but the big points went the other way: {SCORE}.\nThe coach: \"The level is there. The details will come.\"",
       "{YOU}にもチャンスはあったが、大事なポイントは{B}に渡った。スコアは{SCORE}。\nコーチは「レベルは足りている。細かいところはこれから」と話した。" },
+    { "{B} edges {YOU} in the {MR}", "{YOU}、{MR}で{B}に惜敗",
+      "{YOU} pushed {B} hard, but {B} held on to win {SCORE} at {EV}.\n\"A couple of points decided it,\" {YOU} said. \"I take positives.\"",
+      "{YOU}は{B}を追い詰めたが、{EV}の{MR}は{B}が{SCORE}で逃げ切った。\n「数ポイントの差だった。収穫はある」と{YOU}。" },
+    { "Tough day for {YOU} against {B}", "{YOU}、{B}の前に苦しい一日",
+      "Nothing quite worked for {YOU} in the {MR}. {B} took it {SCORE}.\nThe coach: \"We will reset. The next event is a new chance.\"",
+      "{MR}の{YOU}は何をしてもかみ合わなかった。{B}が{SCORE}で勝利。\nコーチは「切り替える。次の大会は新しいチャンス」と話した。" },
+    { "{B} too consistent for {YOU} in {CITY}", "{B}の安定感、{YOU}を上回る",
+      "{B} made almost no errors and beat {YOU} {SCORE} in the {MR} of {EV}.\n{YOU}: \"I had to take too many risks. That's credit to {B}.\"",
+      "{B}はほとんどミスをせず、{EV}の{MR}で{YOU}を{SCORE}で下した。\n「リスクを取りすぎるしかなかった。それだけ{B}が良かった」と{YOU}。" },
 };
 // 大物食い・激闘・連勝・初勝利・スランプ・予選上がりの快進撃
 //   {MYR} {OPR}：その試合のときの順位（自分・相手。ほかの選手の大物食いは勝った方・負けた方） {WIN} 勝った方 {SETS} セット数
@@ -1631,7 +1664,7 @@ static const NewsTpl *KindTpl(int k, int *n)
         case NK_PRE_FIRST: T(NT_PRE_FIRST); case NK_PRE_REVENGE: T(NT_PRE_REVENGE); case NK_PRE_LEAD: T(NT_PRE_LEAD); case NK_PRE_EVEN: T(NT_PRE_EVEN);
         case NK_PRE_FAV: T(NT_PRE_FAV); case NK_PRE_DOG: T(NT_PRE_DOG); case NK_PRE_FINAL: T(NT_PRE_FINAL);
         case NK_YOU_REVENGE: T(NT_YOU_REVENGE); case NK_YOU_COMEBACK: T(NT_YOU_COMEBACK); case NK_YOU_ROUT: T(NT_YOU_ROUT);
-        case NK_YOU_UPSETLOSS: T(NT_YOU_UPSETLOSS); case NK_YOU_NEMESIS: T(NT_YOU_NEMESIS);
+        case NK_YOU_UPSETLOSS: T(NT_YOU_UPSETLOSS); case NK_YOU_NEMESIS: T(NT_YOU_NEMESIS); case NK_EVENT_LIVE: T(NT_EVENT_LIVE);
         default: T(NT_ABOUTYOU);
     }
     #undef T
@@ -1658,6 +1691,7 @@ static const char *KindTag(int k)
         case NK_YOU_ROUT: return TR("ROUT", "圧勝");
         case NK_YOU_UPSETLOSS: return TR("SHOCK", "波乱");
         case NK_YOU_NEMESIS: return TR("NEMESIS", "天敵");
+        case NK_EVENT_LIVE: return TR("LIVE", "途中経過");
         case NK_OPINION_TOP: case NK_OPINION_LOW: case NK_ABOUTYOU_BAD: return TR("OPINION", "意見");
         case NK_YOU_INJURY: case NK_INJURY: return TR("INJURY", "けが");
         case NK_CHAMP: return TR("RESULT", "結果");
@@ -1691,6 +1725,7 @@ static Color KindColor(int k)
         case NK_YOU_COMEBACK: case NK_YOU_ROUT: return UiHex(0xC9F04A);
         case NK_YOU_UPSETLOSS: return UiHex(0xD9733B);
         case NK_YOU_NEMESIS: return UiHex(0x8A97AB);
+        case NK_EVENT_LIVE: return UiHex(0x7FD8C8);
         case NK_YOU_RESULT: case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_YOU_QUAL: return UiHex(0xC9F04A);
         case NK_YOU_INJURY: case NK_INJURY: return UiHex(0xF0907A);
         case NK_UPSET: case NK_SCANDAL: return UiHex(0xD9733B);
@@ -1864,15 +1899,20 @@ static int BuildNews(int ev, NewsItem *out, int max)
         }
     }
     if (!gSeason.finished && ev < SEASON_EVENTS && gSeason.nM[ev] > 0) n += MatchItems(ev, out + n, max - n, false);   // 今の大会：ここまでの試合
-    if (!gSeason.finished && ev < SEASON_EVENTS && n < max) {   // 展望：優勝候補の 2 人
+    if (!gSeason.finished && ev < SEASON_EVENTS && n < max) {   // 展望（出る前）・途中経過（大会の途中）：優勝候補の 2 人
         int ord[SEASON_POOL]; RankOrder(ord);
-        int me = SeasonYou(), a = -1, b = -1;
-        if (gSeason.inEvent && sTourKeep.event == ev) {   // 大会の途中：組み合わせに入っていて、まだ負けていない選手から
+        int me = SeasonYou(), a = -1, b = -1, kind = NK_PREVIEW, stage = 0;
+        bool live = gSeason.inEvent && sTourKeep.event == ev;
+        if (live) {   // 大会の途中：勝ち残っている選手から。もう決着がついていれば出さない（「どうせ〜が勝つ」は試合の前だけ）
             const Tournament *t = &sTourKeep;
-            int need = t->rr ? 0 : t->playerOut ? t->rounds - 1 : t->round, cnt = t->rr ? t->nEnt : t->size;
-            for (int k = 0; k < gSeason.n && b < 0; k++) {
-                int pi = ord[k]; if (pi == me) continue;
-                for (int i = 0; i < cnt; i++) if (t->pool[i] == pi && TourEntrantWins(t, i) >= need) { if (a < 0) a = pi; else b = pi; break; }
+            bool decided = t->playerOut || t->champion || (!t->rr && t->round >= t->rounds);
+            if (!decided) {
+                kind = NK_EVENT_LIVE; stage = t->rr ? 50 : t->round;
+                int need = t->rr ? 0 : t->round, cnt = t->rr ? t->nEnt : t->size;
+                for (int k = 0; k < gSeason.n && b < 0; k++) {
+                    int pi = ord[k]; if (pi == me) continue;
+                    for (int i = 0; i < cnt; i++) if (t->pool[i] == pi && TourEntrantWins(t, i) >= need) { if (a < 0) a = pi; else b = pi; break; }
+                }
             }
         } else {   // 出場する前：けがで休む選手は外す。500 は上位があまり出ない
             int skipTop = EV[ev].tier == 2 ? 2 : 0;
@@ -1882,7 +1922,10 @@ static int BuildNews(int ev, NewsItem *out, int max)
                 if (a < 0) a = pi; else b = pi;
             }
         }
-        if (a >= 0 && b >= 0) out[n++] = (NewsItem){ NK_PREVIEW, (int)(((gSeason.seed ? gSeason.seed : 12345u) + ev) % 1), ev, ev, a, b, 0, 0 };
+        if (a >= 0 && b >= 0) {
+            int nt; KindTpl(kind, &nt);
+            out[n++] = (NewsItem){ kind, (int)(((gSeason.seed ? gSeason.seed : 12345u) + ev * 3 + stage) % nt), ev, ev, a, b, kind == NK_EVENT_LIVE ? stage : 0, 0 };
+        }
     }
     for (int w = last - 1; w >= 0 && n < max; w--) n += WeekItems(w, out + n, max - n);
     return n;
@@ -2351,6 +2394,7 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max, unsigned 
     bool you = it->a == SeasonYou();
     bool bad = gSeason.rep <= -20 || (it->week >= 0 && it->week < SEASON_EVENTS && (gSeason.cSmash[it->week] || gSeason.cSwat[it->week] || gSeason.cWalk[it->week]));
     switch (it->kind) {
+        case NK_EVENT_LIVE: cats[nc++] = CM_LIVE; cats[nc++] = CM_LIVE; cats[nc++] = gSeason.rep <= -20 ? CM_YOUBAD : CM_LIVE; break;   // 大会の途中：結果が出る前の話だけ
         case NK_PREVIEW: cats[nc++] = CM_FAV; cats[nc++] = CM_FAV; cats[nc++] = gSeason.rep <= -20 ? CM_YOUBAD : CM_PREYOU; break;   // 展望：大会の前の予想と、あなたへの期待
         case NK_YOU_MWIN: cats[nc++] = CM_MWIN; cats[nc++] = bad ? CM_YOUBAD : CM_MWIN; cats[nc++] = CM_YOUGOOD; break;
         case NK_YOU_MLOSS: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOULOSS; cats[nc++] = bad ? CM_YOUBAD : CM_YOULOSS; break;
