@@ -613,7 +613,8 @@ void SeasonInjured(void) { gSeason.injuryLeft = 2; gSeason.fatigue = 50.0f; gSea
 static int sFlow = 0;   // 次に記録する試合の流れ
 static unsigned char sBP[4];   // 次に記録する試合のブレークポイント
 void SeasonSetMatchBP(int my, int myWon, int opp, int oppWon) { int v[4] = { my, myWon, opp, oppWon }; for (int i = 0; i < 4; i++) sBP[i] = (unsigned char)(v[i] < 0 ? 0 : v[i] > 255 ? 255 : v[i]); }
-void SeasonSetMatchFlow(int trail, int lead, int myMP, int oppMP) { sFlow = (oppMP > 0 ? 1 : 0) | (myMP > 0 ? 2 : 0) | (trail >= 3 ? 4 : 0) | (lead >= 3 ? 8 : 0); }
+static unsigned char sMP[2];   // 次に記録する試合のマッチポイントの数（自分の・相手の）
+void SeasonSetMatchFlow(int trail, int lead, int myMP, int oppMP) { sMP[0] = (unsigned char)(myMP > 255 ? 255 : myMP < 0 ? 0 : myMP); sMP[1] = (unsigned char)(oppMP > 255 ? 255 : oppMP < 0 ? 0 : oppMP); sFlow = (oppMP > 0 ? 1 : 0) | (myMP > 0 ? 2 : 0) | (trail >= 3 ? 4 : 0) | (lead >= 3 ? 8 : 0); }
 void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score)
 {
     if (opp < 0 || opp >= gSeason.n) return;
@@ -628,11 +629,11 @@ void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score)
         int j = gSeason.nM[ev]++;
         gSeason.mOpp[ev][j] = (short)opp; gSeason.mRound[ev][j] = (signed char)round; gSeason.mWon[ev][j] = won;
         gSeason.mMyRank[ev][j] = (short)SeasonRank(SeasonYou()); gSeason.mOppRank[ev][j] = (short)SeasonRank(opp);
-        gSeason.mFlow[ev][j] = (unsigned char)sFlow; memcpy(gSeason.mBP[ev][j], sBP, 4);
+        gSeason.mFlow[ev][j] = (unsigned char)sFlow; memcpy(gSeason.mBP[ev][j], sBP, 4); memcpy(gSeason.mMP[ev][j], sMP, 2);
         gSeason.mPrevW[ev][j] = (unsigned char)pw; gSeason.mPrevL[ev][j] = (unsigned char)pl; gSeason.mPrevLast[ev][j] = (signed char)plast;
         memcpy(gSeason.mScore[ev][j], gSeason.h2h[opp].lastScore, sizeof(gSeason.mScore[ev][j])); gSeason.mScore[ev][j][23] = 0;
     }
-    sFlow = 0; memset(sBP, 0, sizeof(sBP));   // 使ったら消す（次の試合に残らないように）
+    sFlow = 0; memset(sBP, 0, sizeof(sBP)); memset(sMP, 0, sizeof(sMP));   // 使ったら消す（次の試合に残らないように）
 }
 int SeasonPredPct(int opp);
 const char *SeasonH2HText(int opp)
@@ -1097,8 +1098,8 @@ void SeasonSave(void)
         fprintf(f, "\n");
     }
     for (int e = 0; e < SEASON_EVENTS; e++) {
-        for (int j = 0; j < gSeason.nM[e] && j < 8; j++) fprintf(f, "mu%d_%d=%d %d %d %d %d %d %d %d %d %d\n", e, j, gSeason.mMyRank[e][j], gSeason.mOppRank[e][j], gSeason.mPrevW[e][j], gSeason.mPrevL[e][j], gSeason.mPrevLast[e][j], gSeason.mFlow[e][j],
-                                                                   gSeason.mBP[e][j][0], gSeason.mBP[e][j][1], gSeason.mBP[e][j][2], gSeason.mBP[e][j][3]);
+        for (int j = 0; j < gSeason.nM[e] && j < 8; j++) fprintf(f, "mu%d_%d=%d %d %d %d %d %d %d %d %d %d %d %d\n", e, j, gSeason.mMyRank[e][j], gSeason.mOppRank[e][j], gSeason.mPrevW[e][j], gSeason.mPrevL[e][j], gSeason.mPrevLast[e][j], gSeason.mFlow[e][j],
+                                                                   gSeason.mBP[e][j][0], gSeason.mBP[e][j][1], gSeason.mBP[e][j][2], gSeason.mBP[e][j][3], gSeason.mMP[e][j][0], gSeason.mMP[e][j][1]);
         if (gSeason.giantW[e] >= 0) fprintf(f, "gk%d=%d %d %d %d %d %s\n", e, gSeason.giantW[e], gSeason.giantL[e], gSeason.giantWr[e], gSeason.giantLr[e], gSeason.giantR[e], gSeason.giantScore[e][0] ? gSeason.giantScore[e] : "-");
         if (gSeason.finalScore[e][0]) fprintf(f, "fs%d=%s\n", e, gSeason.finalScore[e]);
         if (gSeason.qrunP[e] >= 0) fprintf(f, "qr%d=%d %d\n", e, gSeason.qrunP[e], gSeason.qrunR[e]);
@@ -1197,7 +1198,8 @@ bool SeasonLoad(void)
             }
         }
         else if (!strncmp(line, "mu", 2) && sscanf(line, "mu%d_%d=", &i, &a) == 2 && i >= 0 && i < SEASON_EVENTS && a >= 0 && a < 8) {
-            int r1, r2, w1 = 0, l1 = 0, la = -1, fw = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0; int got = sscanf(strchr(line, '=') + 1, "%d %d %d %d %d %d %d %d %d %d", &r1, &r2, &w1, &l1, &la, &fw, &b0, &b1, &b2, &b3);
+            int r1, r2, w1 = 0, l1 = 0, la = -1, fw = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, m0 = 0, m1 = 0; int got = sscanf(strchr(line, '=') + 1, "%d %d %d %d %d %d %d %d %d %d %d %d", &r1, &r2, &w1, &l1, &la, &fw, &b0, &b1, &b2, &b3, &m0, &m1);
+            if (got >= 12) { gSeason.mMP[i][a][0] = (unsigned char)m0; gSeason.mMP[i][a][1] = (unsigned char)m1; }
             if (got >= 6) gSeason.mFlow[i][a] = (unsigned char)fw;
             if (got >= 10) { gSeason.mBP[i][a][0] = (unsigned char)b0; gSeason.mBP[i][a][1] = (unsigned char)b1; gSeason.mBP[i][a][2] = (unsigned char)b2; gSeason.mBP[i][a][3] = (unsigned char)b3; }
             if (got >= 2) { gSeason.mMyRank[i][a] = (short)r1; gSeason.mOppRank[i][a] = (short)r2; }
@@ -1873,7 +1875,7 @@ typedef enum { NK_YOU_TITLE, NK_YOU_RESULT, NK_YOU_INJURY, NK_YOU_RANK, NK_YOU_M
                NK_PRESS_HUMBLE, NK_PRESS_CONFIDENT, NK_PRESS_TAUNT, NK_PRESS_PRAISE, NK_PRESS_COMPLAIN, NK_PRESS_SHORT,   // 記者会見（PC_* の順）
                NK_YOU_DEAL, NK_YOU_DEALEND, NK_YOU_TEAM, NK_YOU_BROKE, NK_RETIRE, NK_ROOKIE, NK_NEWYEAR,
                NK_YOU_MPSAVED, NK_YOU_MPMISSED, NK_YOU_BLOWN, NK_YOU_ROUTED, NK_YOU_RALLY,
-               NK_YOU_BPWASTED, NK_YOU_BPSAVED, NK_YOU_BAGEL, NK_YOU_BAGELED, NK_COUNT } NewsKind;
+               NK_YOU_BPWASTED, NK_YOU_BPSAVED, NK_YOU_BAGEL, NK_YOU_BAGELED, NK_YOU_MPSAVEDMANY, NK_YOU_MPMISSEDMANY, NK_COUNT } NewsKind;
 #define IS_PRESS(k) ((k) >= NK_PRESS_HUMBLE && (k) <= NK_PRESS_SHORT)
 #define IS_PRE(k) ((k) >= NK_PRE_FIRST && (k) <= NK_PRE_FINAL)
 struct NewsItem { int kind, tpl, week, ev, a, b, n, m; };
@@ -2249,6 +2251,7 @@ static const NewsTpl *KindTpl(int k, int *n)
         case NK_RETIRE: T(NT_RETIRE); case NK_ROOKIE: T(NT_ROOKIE); case NK_NEWYEAR: T(NT_NEWYEAR);
         case NK_YOU_MPSAVED: T(NT_YOU_MPSAVED); case NK_YOU_MPMISSED: T(NT_YOU_MPMISSED); case NK_YOU_BLOWN: T(NT_YOU_BLOWN); case NK_YOU_ROUTED: T(NT_YOU_ROUTED); case NK_YOU_RALLY: T(NT_YOU_RALLY);
         case NK_YOU_BPWASTED: T(NT_YOU_BPWASTED); case NK_YOU_BPSAVED: T(NT_YOU_BPSAVED); case NK_YOU_BAGEL: T(NT_YOU_BAGEL); case NK_YOU_BAGELED: T(NT_YOU_BAGELED);
+        case NK_YOU_MPSAVEDMANY: T(NT_YOU_MPSAVEDMANY); case NK_YOU_MPMISSEDMANY: T(NT_YOU_MPMISSEDMANY);
         default: T(NT_ABOUTYOU);
     }
     #undef T
@@ -2283,8 +2286,8 @@ static const char *KindTag(int k)
         case NK_RETIRE: return TR("RETIREMENT", "引退");
         case NK_ROOKIE: return TR("NEW FACE", "新人");
         case NK_NEWYEAR: return TR("NEW SEASON", "新シーズン");
-        case NK_YOU_MPSAVED: return TR("ESCAPE", "大逆転");
-        case NK_YOU_MPMISSED: return TR("HEARTBREAK", "痛恨");
+        case NK_YOU_MPSAVED: case NK_YOU_MPSAVEDMANY: return TR("ESCAPE", "大逆転");
+        case NK_YOU_MPMISSED: case NK_YOU_MPMISSEDMANY: return TR("HEARTBREAK", "痛恨");
         case NK_YOU_BLOWN: return TR("COMEBACK LOSS", "逆転負け");
         case NK_YOU_ROUTED: return TR("HEAVY DEFEAT", "完敗");
         case NK_YOU_RALLY: return TR("COMEBACK", "逆転");
@@ -2334,7 +2337,8 @@ static Color KindColor(int k)
         case NK_RETIRE: return UiHex(0xC4A8FF);
         case NK_ROOKIE: return UiHex(0x7FD8C8);
         case NK_NEWYEAR: return UiHex(0xE8C24A);
-        case NK_YOU_MPSAVED: return UiHex(0xE8C24A);
+        case NK_YOU_MPSAVED: case NK_YOU_MPSAVEDMANY: return UiHex(0xE8C24A);
+        case NK_YOU_MPMISSEDMANY: return UiHex(0xD9733B);
         case NK_YOU_RALLY: return UiHex(0xC9F04A);
         case NK_YOU_MPMISSED: case NK_YOU_BLOWN: return UiHex(0xD9733B);
         case NK_YOU_ROUTED: return UiHex(0x8A97AB);
@@ -2374,6 +2378,7 @@ static int MatchKind(int w, int j)
     bool bpSaved  = bp[2] >= 5 && bp[3] * 4 <= bp[2];   // 相手のを 5 本以上、4 本に 3 本以上しのいだ
     if (won) {
         if (opr > 0 && opr <= 20 && myr - opr >= 25) return NK_YOU_GIANT;
+        if (gSeason.mMP[w][j][1] >= 3) return NK_YOU_MPSAVEDMANY;   // マッチポイントを何度も（3 本以上）しのいだ
         if (fl & 1) return NK_YOU_MPSAVED;      // マッチポイントをしのいで勝った
         if (bagelFor) return NK_YOU_BAGEL;      // 6-0 のセット
         if (bpSaved) return NK_YOU_BPSAVED;     // ブレークポイントを何本もしのいだ
@@ -2384,6 +2389,7 @@ static int MatchKind(int w, int j)
         if (straight && ScoreLoserGames(sc) <= ns * 2) return NK_YOU_ROUT;   // ぼろ勝ち（1 セットごとに 2 ゲーム以下。タイブレークだけなら 2 点以下）
         return NK_YOU_MWIN;
     }
+    if (gSeason.mMP[w][j][0] >= 3) return NK_YOU_MPMISSEDMANY;   // マッチポイントを何度も（3 本以上）しのがれた
     if (fl & 2) return NK_YOU_MPMISSED;          // マッチポイントを逃して負けた
     if (bagelAgainst) return NK_YOU_BAGELED;     // 0-6 のセットを取られた
     if (bpWasted) return NK_YOU_BPWASTED;        // ブレークポイントを何本も凌がれた
@@ -2676,7 +2682,7 @@ static void MatchContext(const NewsItem *it, char *out, int cap)
     switch (it->kind) {   // 1 試合の記事だけ
         case NK_YOU_MWIN: case NK_YOU_MLOSS: case NK_YOU_GIANT: case NK_YOU_MARATHON: case NK_YOU_REVENGE: case NK_YOU_COMEBACK:
         case NK_YOU_ROUT: case NK_YOU_UPSETLOSS: case NK_YOU_NEMESIS: case NK_YOU_MPSAVED: case NK_YOU_MPMISSED: case NK_YOU_BLOWN: case NK_YOU_ROUTED: case NK_YOU_RALLY:
-        case NK_YOU_BPWASTED: case NK_YOU_BPSAVED: case NK_YOU_BAGEL: case NK_YOU_BAGELED: break;
+        case NK_YOU_BPWASTED: case NK_YOU_BPSAVED: case NK_YOU_BAGEL: case NK_YOU_BAGELED: case NK_YOU_MPSAVEDMANY: case NK_YOU_MPMISSEDMANY: break;
         default: return;
     }
     bool won = gSeason.mWon[wk][j];
@@ -2886,6 +2892,10 @@ static void NewsFill(const NewsItem *it, const char *tpl, char *out, int cap)
                     if (key[3] == 'W') v = gSeason.lengthMode == 2 ? TR(g == 1 ? "point" : "points", "ポイント") : TR(g == 1 ? "game" : "games", "ゲーム");
                     else { snprintf(tmp, sizeof(tmp), "%d", g); v = tmp; }
                 }
+                else if (!strcmp(key, "MPS") || !strcmp(key, "MPM")) {   // しのいだ相手のマッチポイント・逃した自分のマッチポイントの数
+                    int wk = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0, mm = it->m >= 0 && it->m < 8 ? it->m : 0;
+                    snprintf(tmp, sizeof(tmp), "%d", gSeason.mMP[wk][mm][key[2] == 'S' ? 1 : 0]); v = tmp;
+                }
                 else if (!strncmp(key, "BP", 2) || !strncmp(key, "OBP", 3) || !strncmp(key, "BAGEL", 5)) {   // ブレークポイント・ベーグルの数
                     int wk = it->week >= 0 && it->week < SEASON_EVENTS ? it->week : 0, mm = it->m >= 0 && it->m < 8 ? it->m : 0;
                     const unsigned char *bq = gSeason.mBP[wk][mm]; int val = 0;
@@ -2963,7 +2973,8 @@ static int PhotoKind(const NewsItem *it)
         case NK_YOU_SLUMP: return PH_PRESS;
         case NK_PRESS_HUMBLE: case NK_PRESS_CONFIDENT: case NK_PRESS_TAUNT: case NK_PRESS_PRAISE: case NK_PRESS_COMPLAIN: case NK_PRESS_SHORT:
         case NK_YOU_DEAL: case NK_YOU_DEALEND: case NK_YOU_TEAM: case NK_YOU_BROKE: return PH_PRESS;
-        case NK_ROOKIE: case NK_YOU_MPSAVED: case NK_YOU_RALLY: case NK_YOU_BPSAVED: case NK_YOU_BAGEL: return PH_PLAYER;
+        case NK_ROOKIE: case NK_YOU_MPSAVED: case NK_YOU_RALLY: case NK_YOU_BPSAVED: case NK_YOU_BAGEL: case NK_YOU_MPSAVEDMANY: return PH_PLAYER;
+        case NK_YOU_MPMISSEDMANY: return PH_COURT;
         case NK_YOU_MPMISSED: case NK_YOU_BLOWN: case NK_YOU_ROUTED: case NK_YOU_BPWASTED: case NK_YOU_BAGELED: return PH_COURT;
         case NK_PRE_FIRST: case NK_PRE_REVENGE: case NK_PRE_LEAD: case NK_PRE_EVEN: case NK_PRE_FAV: case NK_PRE_DOG: return PH_PRESS;
         case NK_PRE_FINAL: case NK_YOU_UPSETLOSS: case NK_YOU_NEMESIS: return PH_COURT;
@@ -3116,7 +3127,8 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max, unsigned 
         case NK_RETIRE: case NK_ROOKIE: case NK_NEWYEAR: cats[nc++] = CM_OPIN; cats[nc++] = CM_OPIN; cats[nc++] = CM_OPIN; break;
         case NK_YOU_BAGEL: cats[nc++] = CM_ROUT; cats[nc++] = CM_ROUT; cats[nc++] = bad ? CM_YOUBAD : CM_MWIN; break;
         case NK_YOU_BAGELED: case NK_YOU_BPWASTED: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOULOSS; cats[nc++] = bad ? CM_YOUBAD : CM_UPSETLOSS; break;
-        case NK_YOU_MPSAVED: case NK_YOU_RALLY: case NK_YOU_BPSAVED: cats[nc++] = CM_COMEBACK; cats[nc++] = CM_COMEBACK; cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; break;
+        case NK_YOU_MPMISSEDMANY: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_UPSETLOSS; cats[nc++] = CM_YOULOSS; break;
+        case NK_YOU_MPSAVED: case NK_YOU_RALLY: case NK_YOU_BPSAVED: case NK_YOU_MPSAVEDMANY: cats[nc++] = CM_COMEBACK; cats[nc++] = CM_COMEBACK; cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; break;
         case NK_YOU_MPMISSED: case NK_YOU_BLOWN: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_UPSETLOSS; cats[nc++] = bad ? CM_YOUBAD : CM_YOULOSS; break;
         case NK_YOU_ROUTED: cats[nc++] = CM_YOULOSS; cats[nc++] = CM_YOULOSS; cats[nc++] = bad ? CM_YOUBAD : CM_UPSETLOSS; break;
         case NK_PRE_FIRST: case NK_PRE_REVENGE: case NK_PRE_LEAD: case NK_PRE_EVEN: case NK_PRE_FAV: case NK_PRE_DOG: case NK_PRE_FINAL: {

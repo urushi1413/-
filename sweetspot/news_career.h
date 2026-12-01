@@ -109,24 +109,24 @@ static const NewsTpl NT_YOU_MPSAVED[] = {
 };
 static const NewsTpl NT_YOU_MPMISSED[] = {
     { "Heartbreak for {YOU}: match point slips away", "痛恨、{YOU}がマッチポイントを逃して逆転負け",
-      "{YOU} was one point from victory against {B} in the {MR} of {EV}, but could not close it out. {B} won {SCORE}.\n\"I had it on my racket. That one will hurt for a while,\" {YOU} said quietly.",
-      "{EV}の{MR}、{YOU}は{B}にあと 1 ポイントまで迫りながら勝ち切れなかった。スコアは{SCORE}で{B}の逆転勝ち。\n「ラケットの上に勝利があった。しばらく引きずりそうだ」と{YOU}は小さな声で語った。" },
+      "{YOU} was one point from victory against {B} in the {MR} of {EV}, but could not close it out and lost {SCORE}.\n\"I had it on my racket. That one will hurt for a while,\" {YOU} said quietly.",
+      "{EV}の{MR}、{YOU}は{B}にあと 1 ポイントまで迫りながら勝ち切れなかった。{B}に逆転され、{SCORE}で敗れた。\n「ラケットの上に勝利があった。しばらく引きずりそうだ」と{YOU}は小さな声で語った。" },
     { "{B} escapes after {YOU} misses match point", "マッチポイントを生かせず、{YOU}が{B}に敗れる",
       "So close. {YOU} held match point but {B} saved it and turned the match around: {SCORE}.\nThe coach: \"We'll learn how to finish. The level was there.\"",
       "あと少しだった。{YOU}はマッチポイントを握ったが、{B}にしのがれ、試合をひっくり返された。スコアは{SCORE}。\nコーチは「勝ち切り方を学べばいい。レベルは足りていた」と話した。" },
 };
 static const NewsTpl NT_YOU_BLOWN[] = {
     { "{YOU} lets a lead slip against {B}", "{YOU}、リードを守れず逆転負け",
-      "{YOU} was in control early in the {MR} of {EV}, but {B} fought back and won {SCORE}.\n\"I started to think about the finish line too early,\" {YOU} admitted.",
-      "{EV}の{MR}、序盤は{YOU}のペースだったが、{B}が盛り返して{SCORE}で逆転勝ちした。\n「早くゴールのことを考えてしまった」と{YOU}は認めた。" },
+      "{YOU} was in control early in the {MR} of {EV}, but {B} fought back and {YOU} lost {SCORE}.\n\"I started to think about the finish line too early,\" {YOU} admitted.",
+      "{EV}の{MR}、序盤は{YOU}のペースだったが、{B}に盛り返され、{SCORE}で逆転負けを喫した。\n「早くゴールのことを考えてしまった」と{YOU}は認めた。" },
     { "Comeback for {B}, frustration for {YOU}", "{B}が逆転、{YOU}は悔しい敗戦",
-      "Ahead and looking good, {YOU} could not hold on. {B} took over and finished it {SCORE}.\nOne reporter asked what changed. \"Everything,\" {YOU} replied.",
-      "リードして優位に立っていた{YOU}だったが、守り切れなかった。流れをつかんだ{B}が{SCORE}で試合を決めた。\n何が変わったのかと聞かれ、{YOU}は「全部」とだけ答えた。" },
+      "Ahead and looking good, {YOU} could not hold on. {B} took over, and {YOU} went down {SCORE}.\nOne reporter asked what changed. \"Everything,\" {YOU} replied.",
+      "リードして優位に立っていた{YOU}だったが、守り切れなかった。流れをつかんだ{B}に押し切られ、{SCORE}で敗れた。\n何が変わったのかと聞かれ、{YOU}は「全部」とだけ答えた。" },
 };
 static const NewsTpl NT_YOU_ROUTED[] = {
     { "{B} overwhelms {YOU} {SCORE}", "{YOU}、{B}に完敗",
-      "A day to forget for {YOU}. {B} was better in every part of the game in the {MR} of {EV} and won {SCORE}.\n\"Nothing worked. I need to look at the video and start again,\" {YOU} said.",
-      "{YOU}にとっては忘れたい一日になった。{EV}の{MR}、{B}はすべての面で上回り、{SCORE}で圧倒した。\n「何も通用しなかった。映像を見て一からやり直す」と{YOU}は肩を落とした。" },
+      "A day to forget for {YOU}. {B} was better in every part of the game in the {MR} of {EV}. {YOU} lost {SCORE}.\n\"Nothing worked. I need to look at the video and start again,\" {YOU} said.",
+      "{YOU}にとっては忘れたい一日になった。{EV}の{MR}、{B}にすべての面で上回られ、{SCORE}で完敗した。\n「何も通用しなかった。映像を見て一からやり直す」と{YOU}は肩を落とした。" },
     { "No answers for {YOU} against {B}", "{YOU}、{B}に手も足も出ず",
       "It was over quickly. {YOU} won only {MYG} {MYGW} against {B}: {SCORE}.\nThe coach tried to stay positive: \"Days like this happen. Tomorrow we work.\"",
       "あっという間だった。{YOU}が{B}から取ったのはわずか {MYG} {MYGW}。スコアは{SCORE}。\nコーチは前を向いた。「こういう日もある。明日からまた練習だ」" },
@@ -142,7 +142,7 @@ static const NewsTpl NT_YOU_RALLY[] = {
 // ブレークポイント・ベーグル（6-0 のセット）
 static const NewsTpl NT_YOU_BPWASTED[] = {
     { "{YOU} wastes {BPN} break points against {B}", "ブレークポイント{BPN}本で{BPW}本、{YOU}が{B}に屈す",
-      "The chances were there for {YOU} in the {MR} of {EV}: {BPN} break points, but only {BPW} converted. {B} held firm and won {SCORE}.\n\"I created so many chances. I need to be braver on those points,\" {YOU} said.",
+      "The chances were there for {YOU} in the {MR} of {EV}: {BPN} break points, but only {BPW} converted. {B} held firm and {YOU} lost {SCORE}.\n\"I created so many chances. I need to be braver on those points,\" {YOU} said.",
       "{EV}の{MR}、{YOU}にチャンスはあった。ブレークポイントは{BPN}本。だが取れたのは{BPW}本だけで、{B}にしのがれ続けて{SCORE}で敗れた。\n「チャンスはたくさん作った。ああいうポイントでもっと思い切らないと」と{YOU}。" },
     { "{B} saves break point after break point", "{B}が粘りのサービス、{YOU}は好機を生かせず",
       "Again and again {YOU} had {B} in trouble on serve, and again and again {B} escaped. {BPN} break points, {BPW} converted, and a {SCORE} defeat.\nThe coach: \"The returns were good. The finishing was not.\"",
@@ -169,6 +169,23 @@ static const NewsTpl NT_YOU_BAGELED[] = {
       "A painful day for {YOU}: {BAGELN} set{BAGELS} without winning a single game against {B} in the {MR} of {EV}. Final score: {SCORE}.\n\"0-6 hurts. I'll watch it once and then forget it,\" {YOU} said.",
       "{YOU}にとってつらい一日になった。{EV}の{MR}、{B}から 1 ゲームも取れないセットが{BAGELN}つ。スコアは{SCORE}。\n「0-6 はこたえる。1 回だけ映像を見て、あとは忘れる」と{YOU}は話した。" },
     { "No games, no answers: {YOU} falls to {B}", "1 ゲームも取れず、{YOU}が{B}に敗れる",
-      "{B} won a set 6-0 on the way to a {SCORE} win over {YOU}.\nThe coach was blunt: \"We were not ready today. That is on all of us.\"",
-      "{B}は 6-0 のセットを含む{SCORE}で{YOU}を退けた。\nコーチは「今日は準備ができていなかった。チーム全員の責任だ」と率直に語った。" },
+      "{YOU} lost {SCORE} to {B}, including a set without a single game.\nThe coach was blunt: \"We were not ready today. That is on all of us.\"",
+      "{YOU}は{B}に{SCORE}で敗れた。1 ゲームも取れないセットを含む完敗だった。\nコーチは「今日は準備ができていなかった。チーム全員の責任だ」と率直に語った。" },
+};
+// マッチポイントを何度も（3 本以上）しのいで逆転勝ち・しのがれて逆転負け
+static const NewsTpl NT_YOU_MPSAVEDMANY[] = {
+    { "{YOU} saves {MPS} match points in epic escape", "{YOU}、マッチポイント{MPS}本をしのいで大逆転",
+      "{B} had {MPS} match points in the {MR} of {EV}. {YOU} saved every single one and went on to win {SCORE}.\n\"After the second one I stopped counting,\" {YOU} said, still smiling. The {COURT} crowd will talk about this one for years.",
+      "{EV}の{MR}、{B}は{MPS}本ものマッチポイントを握った。だが{YOU}はそのすべてをしのぎ、{SCORE}で逆転勝ちした。\n「2 本目からは数えるのをやめた」と{YOU}は笑顔を見せた。{COURT}で長く語り継がれそうな一戦だ。" },
+    { "Unbelievable: {YOU} survives {MPS} match points", "信じられない粘り、{YOU}がマッチポイント{MPS}本から生還",
+      "Time after time {B} was one point from victory. Time after time {YOU} found an answer. {MPS} match points saved, and a {SCORE} win.\n{B} left the court shaking their head.",
+      "何度も{B}は勝利まであと 1 ポイントに迫り、そのたびに{YOU}がしのいだ。しのいだマッチポイントは{MPS}本、スコアは{SCORE}。\n{B}は首を振りながらコートを後にした。" },
+};
+static const NewsTpl NT_YOU_MPMISSEDMANY[] = {
+    { "{YOU} misses {MPM} match points and loses to {B}", "{YOU}、マッチポイント{MPM}本を逃して逆転負け",
+      "{YOU} had {MPM} match points against {B} in the {MR} of {EV}, and could not convert any of them. {B} turned it around and {YOU} lost {SCORE}.\n\"I will see those points in my sleep tonight,\" {YOU} admitted.",
+      "{EV}の{MR}、{YOU}は{B}を相手に{MPM}本ものマッチポイントを握りながら、1 本も決められず、{SCORE}で逆転負けを喫した。\n「今夜はあのポイントが夢に出てきそうだ」と{YOU}は認めた。" },
+    { "{MPM} match points, no win: {B} escapes {YOU}", "マッチポイント{MPM}本も届かず、{B}が{YOU}から逃げ切る",
+      "It looked done many times. {YOU} stood at match point {MPM} times, but {B} saved them all and {YOU} lost {SCORE}.\nThe coach: \"It hurts. But a player who creates that many chances will win a lot of matches.\"",
+      "何度も決着がついたように見えた。{YOU}は{MPM}回マッチポイントを迎えたが、{B}にすべてしのがれ、{SCORE}で敗れた。\nコーチは「痛い負けだ。でもこれだけチャンスを作れる選手は、これからたくさん勝つ」と話した。" },
 };
