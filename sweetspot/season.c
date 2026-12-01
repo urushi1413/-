@@ -85,7 +85,7 @@ bool SeasonCourtColors(int ev, Color *in, Color *out)
         case 3:  *in = (Color){ 50, 98, 170, 255 };  *out = (Color){ 92, 62, 128, 255 }; return true;    // Palm Springs：青 / 紫
         case 4:  *in = (Color){ 34, 128, 140, 255 }; *out = (Color){ 22, 84, 92, 255 }; return true;     // Tampa Bay：青緑
         case 2: case 18: case 19: *in = (Color){ 30, 58, 112, 255 }; *out = (Color){ 42, 46, 54, 255 }; return true;   // 室内：濃い青 / 黒っぽい灰
-        case 20: *in = (Color){ 28, 30, 36, 255 };   *out = (Color){ 54, 58, 66, 255 }; return true;     // Naples Finals：黒 / 濃い灰
+        case 20: *in = (Color){ 36, 70, 150, 255 };  *out = (Color){ 78, 146, 220, 255 }; return true;    // Naples Finals：濃い青 / 明るい青（ファイナルの会場のように。前の黒と灰は見づらかった）
         default: return false;
     }
 }
