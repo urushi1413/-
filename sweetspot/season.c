@@ -177,7 +177,7 @@ static int AiEntrants(int ev, int *out, bool forSim)
         }
         if (tier == 3) { if (k < 8 || (forSim && n < 8)) out[n++] = pi; continue; }   // ファイナル：上位 8 人
         float r = RandRange(0.0f, 1.0f);
-        float skip = tier == 0 ? 0.04f : tier == 1 ? (k < 5 ? 0.15f : 0.08f) : (k < 8 ? 0.65f : 0.25f);   // 500 は上位の選手ほど休む
+        float skip = tier == 0 ? 0.0f : tier == 1 ? (k < 5 ? 0.15f : 0.08f) : (k < 8 ? 0.65f : 0.25f);   // グランドスラムはけが以外みんな出る。500 は上位の選手ほど休む
         if (r < skip) continue;
         out[n++] = pi;
     }
