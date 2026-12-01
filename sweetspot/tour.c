@@ -225,10 +225,13 @@ void TourScoreText(const Score *s, int a, char *out, int n)
 static int SimMatch(const Tournament *t, int ea, int eb, char *score, int n)
 {
     float sa = EntrantStr(t, ea) / 100.0f, sb = EntrantStr(t, eb) / 100.0f;
-    float p = Clamp(0.5f + (sa - sb) * 0.40f, 0.30f, 0.70f);
+    float p = Clamp(0.5f + (sa - sb) * (t->event >= 0 ? 0.32f : 0.40f), 0.30f, 0.70f);   // シーズン：上位の選手が 9 割ほどの大会で勝ち、たまに番狂わせ
     Score s = { 0 };
-    s.setsToWin = LenSets(t->setsToWin); s.setGames = LenGames(t->setsToWin);
-    if (t->setsToWin == 0) { s.tbOnly = true; s.tiebreak = true; }   // タイブレークだけの大会：ほかの試合もタイブレーク
+    // シーズン：ほかの選手どうしの試合は、自分の試合の長さ（1 セット・タイブレーク）にかかわらず本当の形式で決める
+    //   （タイブレーク 1 本で決めると番狂わせだらけになり、上位の選手が初戦でどんどん消えていた。ランキングも荒れる）
+    int stw = t->event >= 0 ? ((SeasonEventTier(t->event) == 0 && !t->women) ? 3 : 2) : t->setsToWin;
+    s.setsToWin = LenSets(stw); s.setGames = LenGames(stw);
+    if (stw == 0) { s.tbOnly = true; s.tiebreak = true; }   // タイブレークだけの大会：ほかの試合もタイブレーク
     for (int i = 0; i < 4000 && !s.over; i++) AwardPoint(&s, RandRange(0.0f, 1.0f) < p ? 0 : 1);
     int w = s.sets[0] > s.sets[1] ? 0 : 1;
     ScoreText2(&s, w, score, n);
