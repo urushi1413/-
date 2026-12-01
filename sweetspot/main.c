@@ -788,6 +788,7 @@ int main(void)
     MatchStats ms[2] = { 0 };          // 試合の統計（マッチサマリー）
     bool  netFlag[2] = { false };      // このポイントでネットに出たか
     int   seasonPts = 0;               // シーズン：この試合のポイント数（疲れの計算）
+    int   flowTrail = 0, flowLead = 0, flowMyMP = 0, flowOppMP = 0;   // シーズン：試合の流れ（いちばん離された・離した差、マッチポイントの数）。逆転・完敗の記事に
     int   setsToWin = 0;               // 試合の長さ：0=タイブレークだけ（7 点先取） 1=1 セット 2=3 セットマッチ 3=5 セットマッチ 4=ショートセット（4 ゲーム先取、4-4 でタイブレーク）
     bool  setBreak = false;
     float crowdExcite = 0.0f;            // 観客の盛り上がり（0〜1）
@@ -1970,6 +1971,7 @@ int main(void)
                     char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
                     if (tour.retired) strncat(sc, TR(" ret.", " 棄権"), sizeof(sc) - strlen(sc) - 1);
                     int opp = TourOpponentPool(&tour), why = SeasonRivalWhy(opp);   // 因縁は対戦成績を書く前に見る
+                    SeasonSetMatchFlow(flowTrail, flowLead, flowMyMP, flowOppMP);   // 試合の流れ（記事の種類：逆転・逆転負け・完敗）
                     SeasonRecordH2H(opp, won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
                     if (why) SeasonRecordRival(opp, won, why);
                     press = !autopilot && SeasonPressDue(&tour, won, tour.retired); pressOpp = opp; pressWon = won;   // 記者会見をするか（自分の試合が終わる前の組み合わせで決める）
@@ -2013,7 +2015,7 @@ int main(void)
             }
         }
         if (restart) {
-            seasonPts = 0;
+            seasonPts = 0; flowTrail = flowLead = flowMyMP = flowOppMP = 0;
             gCourtEvent = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? tour.event : -1;   // 大会ごとのコートの色・街の名前
             if (gCourtEvent >= 0) {   // 因縁の対決：試合の始めに知らせて、観客も盛り上がる。観客の入りは大会・ラウンド・選手の人気で
                 int att = 0;
@@ -2107,6 +2109,13 @@ int main(void)
                 else if (t1.sets[rv] != score.sets[rv]) { bigKind = 2; bigFor = rv; } else if (t2.sets[sv] != score.sets[sv]) { bigKind = 2; bigFor = sv; }
                 else if (rvGame && !score.tiebreak) { bigKind = 1; bigFor = rv; }
                 if (bigKind && serveNo == 1) { bigT = 0.0f; SfxOoh(0.30f); }
+                if (serveNo == 1 && bigKind == 3) { if (bigFor == 0) flowMyMP++; else flowOppMP++; }   // マッチポイント（自分の・相手の）
+                {   // 差：タイブレークだけの試合は点、ほかはセット（6 ゲーム分）とゲーム
+                    int d = score.tbOnly ? (score.sets[1] - score.sets[0]) * 7 + score.points[1] - score.points[0]
+                                         : (score.sets[1] - score.sets[0]) * 6 + score.games[1] - score.games[0];
+                    if (d > flowTrail) flowTrail = d;
+                    if (-d > flowLead) flowLead = -d;
+                }
             }
             bool deuce = DeuceCourt(&score);
             deuceSide = deuce;

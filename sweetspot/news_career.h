@@ -98,3 +98,44 @@ static const NewsTpl NT_NEWYEAR[] = {
       "Points from last season still count until each event is played again. {NO1} is the player to beat.\nFor {YOU}, ranked #{N}, the plan is simple: {GOALS}.",
       "昨季のポイントは、同じ大会が来るまで残る。倒すべきは{NO1}だ。\n{N}位の{YOU}の今年のテーマははっきりしている。「{GOALS}」。" },
 };
+// 試合の流れで変わる記事：マッチポイントをしのいで勝つ・逃して負ける・逆転負け・完敗・劣勢からの逆転
+static const NewsTpl NT_YOU_MPSAVED[] = {
+    { "{YOU} saves match point and stuns {B}", "{YOU}、マッチポイントをしのいで逆転勝ち",
+      "{B} was one point away in the {MR} of {EV}. {YOU} did not blink, saved it and went on to win {SCORE}.\n\"At match point I told myself: just one more ball,\" {YOU} said. The {COURT} crowd was on its feet.",
+      "{EV}の{MR}、{B}はあと 1 ポイントまで迫っていた。だが{YOU}はマッチポイントをしのぎ、{SCORE}で逆転勝ちした。\n「マッチポイントでは『あと 1 球だけ』と自分に言い聞かせた」と{YOU}。{COURT}は総立ちになった。" },
+    { "Back from the brink: {YOU} survives {B}", "崖っぷちから生還、{YOU}が{B}を下す",
+      "It should have been over. {B} had match point, but {YOU} found a way: {SCORE}.\n\"I don't remember the last points. I just played,\" {YOU} admitted afterwards.",
+      "終わっていてもおかしくなかった。{B}がマッチポイントを握ったが、{YOU}は粘って{SCORE}で勝ち切った。\n「最後の数ポイントは覚えていない。ただ打っていた」と{YOU}は試合後に明かした。" },
+};
+static const NewsTpl NT_YOU_MPMISSED[] = {
+    { "Heartbreak for {YOU}: match point slips away", "痛恨、{YOU}がマッチポイントを逃して逆転負け",
+      "{YOU} was one point from victory against {B} in the {MR} of {EV}, but could not close it out. {B} won {SCORE}.\n\"I had it on my racket. That one will hurt for a while,\" {YOU} said quietly.",
+      "{EV}の{MR}、{YOU}は{B}にあと 1 ポイントまで迫りながら勝ち切れなかった。スコアは{SCORE}で{B}の逆転勝ち。\n「ラケットの上に勝利があった。しばらく引きずりそうだ」と{YOU}は小さな声で語った。" },
+    { "{B} escapes after {YOU} misses match point", "マッチポイントを生かせず、{YOU}が{B}に敗れる",
+      "So close. {YOU} held match point but {B} saved it and turned the match around: {SCORE}.\nThe coach: \"We'll learn how to finish. The level was there.\"",
+      "あと少しだった。{YOU}はマッチポイントを握ったが、{B}にしのがれ、試合をひっくり返された。スコアは{SCORE}。\nコーチは「勝ち切り方を学べばいい。レベルは足りていた」と話した。" },
+};
+static const NewsTpl NT_YOU_BLOWN[] = {
+    { "{YOU} lets a lead slip against {B}", "{YOU}、リードを守れず逆転負け",
+      "{YOU} was in control early in the {MR} of {EV}, but {B} fought back and won {SCORE}.\n\"I started to think about the finish line too early,\" {YOU} admitted.",
+      "{EV}の{MR}、序盤は{YOU}のペースだったが、{B}が盛り返して{SCORE}で逆転勝ちした。\n「早くゴールのことを考えてしまった」と{YOU}は認めた。" },
+    { "Comeback for {B}, frustration for {YOU}", "{B}が逆転、{YOU}は悔しい敗戦",
+      "Ahead and looking good, {YOU} could not hold on. {B} took over and finished it {SCORE}.\nOne reporter asked what changed. \"Everything,\" {YOU} replied.",
+      "リードして優位に立っていた{YOU}だったが、守り切れなかった。流れをつかんだ{B}が{SCORE}で試合を決めた。\n何が変わったのかと聞かれ、{YOU}は「全部」とだけ答えた。" },
+};
+static const NewsTpl NT_YOU_ROUTED[] = {
+    { "{B} overwhelms {YOU} {SCORE}", "{YOU}、{B}に完敗",
+      "A day to forget for {YOU}. {B} was better in every part of the game in the {MR} of {EV} and won {SCORE}.\n\"Nothing worked. I need to look at the video and start again,\" {YOU} said.",
+      "{YOU}にとっては忘れたい一日になった。{EV}の{MR}、{B}はすべての面で上回り、{SCORE}で圧倒した。\n「何も通用しなかった。映像を見て一からやり直す」と{YOU}は肩を落とした。" },
+    { "No answers for {YOU} against {B}", "{YOU}、{B}に手も足も出ず",
+      "It was over quickly. {YOU} won only {MYG} {MYGW} against {B}: {SCORE}.\nThe coach tried to stay positive: \"Days like this happen. Tomorrow we work.\"",
+      "あっという間だった。{YOU}が{B}から取ったのはわずか {MYG} {MYGW}。スコアは{SCORE}。\nコーチは前を向いた。「こういう日もある。明日からまた練習だ」" },
+};
+static const NewsTpl NT_YOU_RALLY[] = {
+    { "{YOU} fights back to beat {B}", "{YOU}、劣勢から逆転で{B}を下す",
+      "{B} had {YOU} on the ropes in the {MR} of {EV}, but {YOU} kept fighting and turned it around: {SCORE}.\n\"When I was behind, I stopped thinking about the score,\" {YOU} said.",
+      "{EV}の{MR}、{B}に大きくリードを許した{YOU}だったが、粘り強く追い上げて{SCORE}でひっくり返した。\n「離されてからはスコアを考えるのをやめた」と{YOU}は話した。" },
+    { "Turnaround in {CITY}: {YOU} recovers to win", "{CITY}で逆転劇、{YOU}が巻き返して勝利",
+      "Down early against {B}, {YOU} found another gear. The final score: {SCORE}.\nThe crowd at {COURT} gave both players a long ovation.",
+      "序盤に{B}にリードされた{YOU}がギアを上げた。最終スコアは{SCORE}。\n{COURT}の観客は二人に長い拍手を送った。" },
+};

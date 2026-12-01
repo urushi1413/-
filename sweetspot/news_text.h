@@ -100,9 +100,9 @@ static const NewsTpl NT_YOU_COMEBACK[] = {
 };
 static const NewsTpl NT_YOU_ROUT[] = {
     { "{YOU} crushes {B} {SCORE}", "{YOU}が圧勝、{B}に{SCORE}",
-      "Barely a contest. {YOU} gave {B} only {GAMES} games in the {MR} of {EV}.\n\"Everything worked today. I will not get days like this often,\" {YOU} said.",
-      "ほとんど勝負にならなかった。{YOU}は{EV}の{MR}で{B}に{GAMES}ゲームしか与えなかった。\n「今日は全部うまくいった。こんな日はなかなかない」と{YOU}。" },
-    { "Just {GAMES} games for {B} against {YOU}", "わずか{GAMES}ゲーム、{YOU}が{B}を一蹴",
+      "Barely a contest. {YOU} gave {B} only {GAMES} {GAMESW} in the {MR} of {EV}.\n\"Everything worked today. I will not get days like this often,\" {YOU} said.",
+      "ほとんど勝負にならなかった。{YOU}は{EV}の{MR}で{B}に{GAMES} {GAMESW}しか与えなかった。\n「今日は全部うまくいった。こんな日はなかなかない」と{YOU}。" },
+    { "Just {GAMES} {GAMESW} for {B} against {YOU}", "わずか{GAMES} {GAMESW}、{YOU}が{B}を一蹴",
       "{YOU} needed little time to see off {B}: {SCORE}.\nThe serve was untouchable, and the forehand did the rest.",
       "{YOU}は短い時間で{B}を退けた。スコアは{SCORE}。\nサーブはほとんど破られず、フォアハンドが試合を決めた。" },
     { "Perfect day at the office for {YOU}", "非の打ちどころなし、{YOU}が{MR}を快勝",

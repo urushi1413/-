@@ -36,6 +36,7 @@ static int PlayEvent(float skill, int *pressCount)
         char txt[40]; TourScoreText(&sc, 0, txt, sizeof(txt));
         int round = t.qualOpp >= 0 ? -1 - t.qualIdx : t.rr ? 50 : t.round;
         int why = SeasonRivalWhy(opp);
+        SeasonSetMatchFlow(GetRandomValue(0, 5), GetRandomValue(0, 5), GetRandomValue(0, 5) == 0, GetRandomValue(0, 5) == 0);   // 試合の流れ（記事の種類を試す）
         SeasonRecordH2H(opp, won, ev, round, txt);
         if (why) SeasonRecordRival(opp, won, why);
         bool press = SeasonPressDue(&t, won, false);
@@ -67,6 +68,27 @@ int main(void)
         int pr = 0; while (!gSeason.finished && pr < 30) { SeasonSkip(); pr++; }
         SeasonNextYear();
         printf("after finishing the year: year %d, money %d, nYears %d\n", gSeason.year, gSeason.money, gSeason.nYears);
+        CloseWindow(); return 0;
+    }
+    if (getenv("SEASON_FLOW")) {   // 試合の流れで記事の見出しが変わるか（決まった流れとスコア）
+        struct { bool won; const char *sc; int trail, lead, myMP, oppMP; const char *what; } C[] = {
+            { true,  "7-6", 0, 1, 1, 1, "won, saved match point" },
+            { false, "6-7", 1, 0, 2, 0, "lost, missed match point" },
+            { false, "4-6", 0, 3, 0, 0, "lost after leading 3 games" },
+            { false, "1-6", 4, 0, 0, 0, "lost 1-6" },
+            { true,  "6-4", 3, 0, 1, 0, "won after trailing 3 games" },
+            { true,  "6-1", 0, 5, 1, 0, "won 6-1" },
+            { true,  "6-4", 1, 2, 1, 0, "plain win" },
+            { false, "4-6", 2, 1, 0, 1, "plain loss" },
+        };
+        int ev = gSeason.week;
+        for (int i = 0; i < (int)(sizeof(C) / sizeof(C[0])); i++) {
+            int opp = 40 + i;
+            SeasonSetMatchFlow(C[i].trail, C[i].lead, C[i].myMP, C[i].oppMP);
+            SeasonRecordH2H(opp, C[i].won, ev, 0, C[i].sc);
+            printf("%-28s %-5s -> %s\n", C[i].what, C[i].sc, SeasonLatestMatchHeadline());
+            gSeason.nM[ev] = 0;
+        }
         CloseWindow(); return 0;
     }
     if (getenv("SEASON_SEEDS")) {   // シードの勝ち上がりだけ見る：1 年目と、何年か回した後
