@@ -88,6 +88,10 @@ int main(void)
             if (st <= 1 && (ev % 4 != 3 || SeasonEventTier(ev) == 0)) PlayEvent(skill, &press);
             else SeasonSkip();
             if (y == 0 && ev == 6) Shot("shot_team.png", 4, -1);
+            if (y == 0 && ev == 12) {   // 選手のページ：いちばん多く当たった相手
+                int b = 1; for (int i = 1; i < gSeason.n; i++) if (gSeason.h2h[i].w + gSeason.h2h[i].l > gSeason.h2h[b].w + gSeason.h2h[b].l) b = i;
+                SeasonSetTab(2); SeasonOpenProfile(b); Shot("shot_profile.png", 2, -1);
+            }
             if (y == 1 && ev == 0) { FILE *f = fopen("news_y2.txt", "w"); SeasonDebugNews(f); fclose(f); }
         }
         int me = SeasonYou();

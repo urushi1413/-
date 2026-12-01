@@ -917,7 +917,7 @@ int  TourEntrantWins(const Tournament *t, int e);      // 出場者が勝った�
 #define SEASON_EVENTS 21
 #define SEASON_POOL   100    // ツアーの選手の数（自分・選手たち・架空の選手）。ランキングは 100 位まで
 enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_RR = -3, SR_WON = 20, SR_ROUND0 = 0 };
-typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; unsigned char age; signed char grow; } SeasonPlayer;   // injUntil：けがで休む最後の週（-1 = けがなし）。age：年齢、grow：伸びしろ（年に何点伸びるかの目安 × 10）
+typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; unsigned char age; signed char grow; signed char res[SEASON_EVENTS]; } SeasonPlayer;   // res：今年の大会の結果（本戦で勝った数、-1 = 出ていない。ファイナルは 0 総当たり 1 準決勝 2 決勝 3 優勝）   // injUntil：けがで休む最後の週（-1 = けがなし）。age：年齢、grow：伸びしろ（年に何点伸びるかの目安 × 10）
 #define SEASON_YEARS 30      // 何年分の記録を持つか
 #define SEASON_LEAVERS 8     // 年の変わり目の引退・新人の記事（それぞれ何人まで）
 enum { PR_REST, PR_TRAIN, PR_SURFACE, PR_COUNT };   // 大会に出ない週の過ごし方：休む・基礎練習・次のコートの練習
@@ -1073,6 +1073,7 @@ void SeasonSetPractice(int pr);
 int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
+void SeasonOpenProfile(int pi);   // 選手のページを開く
 
 typedef enum { MODE_MATCH, MODE_RALLY, MODE_RETURN, MODE_SERVE, MODE_COUNT } PracticeMode;
 

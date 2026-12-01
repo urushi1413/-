@@ -242,11 +242,15 @@ static void AwardEvent(int ev, const Tournament *t)
         if (t->rounds >= 1 && t->winner[t->rounds - 1][0] >= 0) snprintf(gSeason.finalScore[ev], sizeof(gSeason.finalScore[ev]), "%.23s", t->score[t->rounds - 1][0]);
     }
     bool in[SEASON_POOL] = { 0 };
+    for (int q = 0; q < gSeason.n; q++) gSeason.pl[q].res[ev] = -1;
     for (int i = 0; i < t->nEnt; i++) {
         int pi = t->pool[i];
         if (pi < 0 || pi >= gSeason.n) continue;
         in[pi] = true;
         gSeason.pl[pi].pts[ev] = (short)EntrantPoints(ev, t, i);
+        int w = TourEntrantWins(t, i);   // 選手のページ（調子）用：どこまで勝ち上がったか
+        if (EV[ev].tier == 3) w = (t->ent[2][0] == i) ? 3 : (t->ent[1][0] == i || t->ent[1][1] == i) ? 2 : (t->ent[0][0] == i || t->ent[0][1] == i || t->ent[0][2] == i || t->ent[0][3] == i) ? 1 : 0;
+        gSeason.pl[pi].res[ev] = (signed char)w;
     }
     // 出なかった選手：その週は下の大会（チャレンジャー）に出たことにして、強さに応じて少しポイントを取る（ランキングが 100 位まで散らばるように）
     //   上位の選手（ペルソナ）は下の大会には出ない。自分は休み（0）
@@ -336,6 +340,7 @@ void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
     // 去年のポイント：全部の大会を自分なしで 1 回まわす（2 回まわして、ランキングを落ち着かせる）
     for (int pass = 0; pass < 2; pass++) for (int ev = 0; ev < SEASON_EVENTS; ev++) SimEventWithoutYou(ev);
     for (int ev = 0; ev < SEASON_EVENTS; ev++) gSeason.pl[0].pts[ev] = 0;   // 自分は去年のポイントなし（下から始める）
+    for (int i = 0; i < gSeason.n; i++) memset(gSeason.pl[i].res, -1, sizeof(gSeason.pl[i].res));   // 今年の結果は空から
     for (int ev = 0; ev < SEASON_EVENTS; ev++) gSeason.myRes[ev] = SR_NONE;
     gSeason.week = 0; gSeason.fatigue = 0.0f;
     for (int i = 0; i < gSeason.n; i++) gSeason.pl[i].injUntil = -1;
@@ -835,6 +840,7 @@ static void MakeRookie(int pi)
     p->age = (unsigned char)GetRandomValue(18, 20);
     p->grow = (signed char)GetRandomValue(20, 40);
     p->injUntil = -1;
+    memset(p->res, -1, sizeof(p->res));
     memset(&gSeason.h2h[pi], 0, sizeof(gSeason.h2h[pi]));
     gSeason.h2h[pi].lastEv = -1;
     gSeason.provoked[pi] = 0;
@@ -880,7 +886,7 @@ static void ResetYear(void)
         gSeason.prize[e] = gSeason.cost[e] = gSeason.income[e] = 0; gSeason.prac[e] = -1; gSeason.teamNews[e] = 0;
         for (int j = 0; j < 8; j++) gSeason.press[e][j] = -1;
     }
-    for (int i = 0; i < gSeason.n; i++) gSeason.pl[i].injUntil = -1;
+    for (int i = 0; i < gSeason.n; i++) { gSeason.pl[i].injUntil = -1; memset(gSeason.pl[i].res, -1, sizeof(gSeason.pl[i].res)); }
     memset(gSeason.provoked, 0, sizeof(gSeason.provoked));
     gSeason.titles = gSeason.slams = gSeason.wins = gSeason.losses = gSeason.injuries = 0;
     for (int s = 0; s < 3; s++) { gSeason.surfW[s] = gSeason.surfL[s] = 0; }
@@ -1117,7 +1123,9 @@ void SeasonSave(void)
         const SeasonPlayer *p = &gSeason.pl[i];
         fprintf(f, "p%d=%d %d %d %.2f %.2f %.2f", i, p->persona, p->fn, p->ln, p->str[0], p->str[1], p->str[2]);
         for (int e = 0; e < SEASON_EVENTS; e++) fprintf(f, " %d", p->pts[e]);
-        fprintf(f, " %d %d %d\n", p->injUntil, p->age, p->grow);
+        fprintf(f, " %d %d %d", p->injUntil, p->age, p->grow);
+        for (int e = 0; e < SEASON_EVENTS; e++) fprintf(f, " %d", p->res[e]);
+        fprintf(f, "\n");
     }
     fclose(f);
     StorePersist(fname);
@@ -1257,7 +1265,9 @@ bool SeasonLoad(void)
                 s += used;
                 for (int e = 0; e < SEASON_EVENTS; e++) { int v, u = 0; if (sscanf(s, "%d%n", &v, &u) != 1) break; p->pts[e] = (short)v; s += u; }
                 { int v, ag = 0, gr = 0, u = 0; p->injUntil = sscanf(s, "%d%n", &v, &u) == 1 ? (signed char)v : -1; s += u;
-                  if (sscanf(s, "%d %d", &ag, &gr) == 2) { p->age = (unsigned char)ag; p->grow = (signed char)gr; } }
+                  memset(p->res, -1, sizeof(p->res));
+                  if (sscanf(s, "%d %d%n", &ag, &gr, &u) == 2) { p->age = (unsigned char)ag; p->grow = (signed char)gr; s += u;
+                      for (int e = 0; e < SEASON_EVENTS; e++) { int rv; if (sscanf(s, "%d%n", &rv, &u) != 1) break; p->res[e] = (signed char)rv; s += u; } } }
             }
         }
     }
@@ -1432,6 +1442,12 @@ static int HubHeader(int tab, int myRank)
     UiRound(1316, 53, 160, 6, 3, UiHex(0x1C2738));
     float fw = fmaxf(160.0f * Clamp01(f / 100.0f), 6.0f);
     UiRound(1316, 53, fw, 6, 3, fc);
+    {   // 所持金（どのタブでも見えるように、疲れの左に）
+        const char *mt = Money(gSeason.money);
+        float mw = UiTextW(UF_BC600, mt, 20, 0);
+        UiTextR(UF_BC600, mt, 1290, 33, 20, gSeason.money >= 0 ? C_LIME : C_WARN, 0);
+        UiTextR(UF_JP400, TR("Money", "所持金"), 1290 - mw - 8, 37, 13, C_MUTED, 0);
+    }
     UiCard(1492, 17.5f, 52, 52, 26, UiHex(0x16233A), 2, C_LIME);
     const char *rk = TextFormat("%d", myRank);
     UiTextC(UF_BC700, rk, 1518, 24.5f, 19, C_TEXT, 0);
@@ -3194,6 +3210,140 @@ static void TabNews(int ev)
 }
 
 // ---- ランキング ----
+// ---- 選手のページ（ランキング・対戦成績の行をクリックで開く）：強さ・今季の結果・調子・あなたとの対戦 ----
+static int sProfile = -1; static double sProfileT = 0.0;
+static void OpenProfile(int pi) { if (pi >= 0 && pi < gSeason.n) { sProfile = pi; sProfileT = GetTime(); } }
+void SeasonOpenProfile(int pi) { OpenProfile(pi); }
+// 大会の結果を短く（res：本戦で勝った数。ファイナルは 0 総当たり 1 準決勝 2 決勝 3 優勝）
+static const char *ResShort(int e, int w)
+{
+    if (w < 0) return "";
+    if (EV[e].tier == 3) return w >= 3 ? TR("Champion", "優勝") : w == 2 ? TR("Final", "決勝") : w == 1 ? TR("Semifinal", "準決勝") : TR("Round robin", "総当たり");
+    Tournament tmp = { 0 }; tmp.event = e; tmp.size = EV[e].size; tmp.rounds = tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3;
+    if (w >= tmp.rounds) return TR("Champion", "優勝");
+    return TourRoundNameT(&tmp, w);
+}
+static bool ResWon(int e, int w) { return w >= 0 && (EV[e].tier == 3 ? w >= 3 : w >= (EV[e].size == 32 ? 5 : EV[e].size == 16 ? 4 : 3)); }
+// 1 大会の勝ち数・負け数（負けは優勝でなければ 1。ファイナルの総当たりはおおまかに）
+static void ResWL(int e, int w, int *wins, int *losses)
+{
+    if (w < 0) return;
+    if (EV[e].tier == 3) { *wins += w >= 1 ? 2 + (w - 1) : 1; *losses += w >= 3 ? 1 : 2 - (w >= 1 ? 1 : 0); return; }
+    *wins += w; if (!ResWon(e, w)) *losses += 1;
+}
+static void DrawProfile(int pi)
+{
+    if (pi < 0 || pi >= gSeason.n) { sProfile = -1; return; }
+    const SeasonPlayer *p = &gSeason.pl[pi];
+    int me = SeasonYou(), ev = gSeason.week < SEASON_EVENTS ? gSeason.week : SEASON_EVENTS;
+    bool isMe = pi == me;
+    UiRect(0, 0, 1600, 900, Fade(BLACK, 0.62f));
+    float x = 230, y = 104, w = 1140, h = 700;
+    UiCard(x, y, w, h, 18, C_CARD, 1, C_LINE);
+    float cx = x + 44, top = y + 36;
+    // 見出し：順位・名前・年齢・ポイント・印
+    int rk = SeasonRank(pi);
+    const char *rs = TextFormat("%d", rk);
+    UiTextLH(UF_BC700, rs, cx, top - 6, 64, 64, rk <= 8 ? C_LIME : WHITE, 0);
+    float nx = cx + UiTextW(UF_BC700, rs, 64, 0) + 10;
+    UiText(UF_BC500, TR("th", "位"), nx, top + 30, 20, C_MUTED, 0);
+    nx += 44;
+    const char *nm = SeasonPlayerName(pi);
+    UiText(UF_BC700, nm, nx, top - 2, UiFitPx(UF_BC700, nm, 40, w - (nx - x) - 180, 20, 1), isMe ? C_LIME : WHITE, 1);
+    bool rookie = false; for (int i = 0; i < gSeason.nRookie; i++) if (gSeason.rookie[i] == pi) rookie = true;
+    char sub[200]; int k = 0;
+    if (!isMe) k += snprintf(sub + k, sizeof(sub) - k, TR("Age %d", "%d 歳"), p->age);
+    k += snprintf(sub + k, sizeof(sub) - k, TR("%s%s pts", "%s%s ポイント"), k ? "  ・  " : "", Thousands(SeasonTotal(pi)));
+    if (p->persona > 0) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  star player", " ・ スター選手"));
+    if (rookie) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  rookie", " ・ 今年の新人"));
+    UiText(UF_JP400, sub, nx, top + 46, 15, C_MUTED, 0);
+    if (!isMe && p->injUntil >= gSeason.week && gSeason.week < SEASON_EVENTS) UiTextR(UF_JP700, TR("Injured - out", "けがで欠場中"), x + w - 44, top + 8, 15, C_WARN, 0);
+    // 閉じる
+    {
+        float bw = 120, bx = x + w - 44 - bw, by = y + h - 36 - 44;
+        if (LineButton(239, bx, by, bw, 44, 10, TR("Close", "閉じる"), 15, "ESC", false) && GetTime() - sProfileT > 0.15) sProfile = -1;
+    }
+    float ly = top + 100, lx = cx, lw = 520;
+    UiRect(cx, ly - 18, w - 88, 1, C_CARDB);
+    // 左：コート別の強さ
+    UiText(UF_JP500, TR("Strength by court", "コート別の強さ"), lx, ly, 14, C_MUTED, 0); ly += 30;
+    int best = p->str[0] >= p->str[1] && p->str[0] >= p->str[2] ? 0 : p->str[1] >= p->str[2] ? 1 : 2;
+    for (int sf = 0; sf < SURF_COUNT; sf++) {
+        UiRound(lx, ly + 6, 10, 10, 5, SurfC(sf));
+        UiText(UF_JP500, SurfName(sf), lx + 18, ly, 15, C_TEXT, 0);
+        if (isMe) { UiText(UF_JP400, TR("depends on your play", "あなたのプレー次第"), lx + 110, ly + 1, 13, C_DIM, 0); ly += 32; continue; }
+        HubBar(lx + 110, ly + 7, lw - 110 - 110, 8, (p->str[sf] - 30.0f) / 50.0f, SurfC(sf));
+        UiTextR(UF_BC600, TextFormat("%d", (int)(p->str[sf] + 0.5f)), lx + lw - 60, ly + 1, 17, C_TEXT, 0);
+        if (sf == best) UiTextR(UF_JP700, TR("best", "得意"), lx + lw, ly + 1, 13, C_GOLD, 0);
+        ly += 32;
+    }
+    // 今季のまとめ
+    ly += 14; UiRect(lx, ly, lw, 1, C_CARDB); ly += 20;
+    int titles = 0, finals = 0, played = 0, wins = 0, losses = 0;
+    for (int e = 0; e < ev; e++) { int r = p->res[e]; if (r < 0) continue; played++; if (ResWon(e, r)) titles++; else if (gSeason.runner[e] == pi) finals++; ResWL(e, r, &wins, &losses); }
+    UiText(UF_JP500, TextFormat(TR("This season (%d)", "今季（%d 年）"), SEASON_YEAR), lx, ly, 14, C_MUTED, 0); ly += 26;
+    const char *L[4] = { TR("Titles", "優勝"), TR("Runner-up", "準優勝"), TR("Events", "出た大会"), TR("Won-Lost", "勝敗") };
+    const char *V[4] = { TextFormat("%d", titles), TextFormat("%d", finals), TextFormat("%d", played), TextFormat("%d-%d", wins, losses) };
+    for (int i = 0; i < 4; i++) {
+        float sx = lx + i * (lw / 4);
+        UiText(UF_JP400, L[i], sx, ly, 13, C_MUTED, 0);
+        UiText(UF_BC700, V[i], sx, ly + 18, 30, i == 0 && titles ? C_GOLD : C_TEXT, 0);
+    }
+    ly += 66;
+    // 最近の大会（調子）
+    UiText(UF_JP500, TR("Recent events (form)", "最近の大会（調子）"), lx, ly, 14, C_MUTED, 0); ly += 28;
+    int shown = 0;
+    for (int e = ev - 1; e >= 0 && shown < 6; e--) {
+        int r = p->res[e]; if (r < 0) continue;
+        bool won = ResWon(e, r);
+        UiRound(lx, ly + 3, 4, 24, 2, EV[e].tier == 0 ? C_GOLD : SurfC(EV[e].surface));
+        UiText(EV[e].tier == 0 ? UF_JP700 : UF_JP500, ShortName(EV[e].name), lx + 14, ly + 2, UiFitPx(UF_JP500, ShortName(EV[e].name), 15, lw - 180, 10, 0), EV[e].tier == 0 ? C_GOLD : C_TEXT, 0);
+        UiTextR(won ? UF_JP700 : UF_JP400, ResShort(e, r), lx + lw, ly + 3, 14, won ? C_GOLD : r == 0 ? C_WARN : C_TEXT, 0);
+        ly += 32; shown++;
+    }
+    if (!shown) UiText(UF_JP400, TR("No events this season yet.", "今季はまだ大会に出ていない"), lx, ly, 14, C_DIM, 0);
+    // 右：あなたとの対戦
+    float rx = x + 620, rw = w - 620 - 44, ry = top + 100;
+    UiRect(rx - 30, ry - 2, 1, h - (ry - y) - 40, C_CARDB);
+    if (isMe) {
+        UiText(UF_JP500, TR("This is you", "あなた"), rx, ry, 14, C_MUTED, 0);
+        UiText(UF_JP400, TextFormat(TR("Reputation: %s", "評判：%s"), SeasonRepName(gSeason.rep)), rx, ry + 30, 16, C_TEXT, 0);
+        UiText(UF_JP400, TR("Your full record is under Player.", "くわしい戦績は「選手」のページに"), rx, ry + 60, 14, C_DIM, 0);
+        return;
+    }
+    UiText(UF_JP500, TR("Head to head with you", "あなたとの対戦成績"), rx, ry, 14, C_MUTED, 0); ry += 26;
+    int hw = gSeason.h2h[pi].w, hl = gSeason.h2h[pi].l;
+    UiTextLH(UF_BC700, TextFormat("%d-%d", hw, hl), rx, ry, 64, 64, hw > hl ? C_LIME : hw < hl ? C_WARN : WHITE, 0);
+    ry += 76;
+    int le = gSeason.h2h[pi].lastEv, lr = gSeason.h2h[pi].lastRound;
+    if (hw + hl > 0 && le >= 0 && le < SEASON_EVENTS) {
+        const char *rn;
+        if (lr >= 50) rn = TR("round robin", "ラウンドロビン");
+        else { Tournament tmp = { 0 }; tmp.event = le; tmp.size = EV[le].size; tmp.rounds = EV[le].tier == 3 ? 2 : tmp.size == 32 ? 5 : tmp.size == 16 ? 4 : 3; tmp.nQual = tmp.size == 32 ? 2 : 1; tmp.qualIdx = lr < 0 ? -1 - lr : 0; rn = TourRoundNameT(&tmp, lr < 0 ? -1 : lr); }
+        UiText(UF_JP400, TR("Last meeting", "前回の対戦"), rx, ry, 13, C_MUTED, 0);
+        const char *lm = TextFormat("%s  %s", EV[le].name, rn);
+        UiText(UF_JP500, lm, rx, ry + 20, UiFitPx(UF_JP500, lm, 15, rw, 10, 0), C_TEXT, 0);
+        UiText(UF_JP700, TextFormat("%s  %s", gSeason.h2h[pi].lastWon ? TR("Won", "勝ち") : TR("Lost", "負け"), gSeason.h2h[pi].lastScore), rx, ry + 44, 15, gSeason.h2h[pi].lastWon ? C_LIME : C_WARN, 0);
+        ry += 80;
+    } else { UiText(UF_JP400, TR("You have never played each other.", "まだ対戦したことがない"), rx, ry, 14, C_DIM, 0); ry += 34; }
+    const char *rv = SeasonRivalText(pi);
+    if (rv[0]) { ry = ry + WrapText(UF_JP500, rv, rx, ry, 14, rw, 20, UiHex(0xE86A9A), true) + 12; }
+    // 予想勝率
+    ry += 6; UiRect(rx, ry, rw, 1, C_CARDB); ry += 20;
+    int pp = PredPct(pi);
+    UiText(UF_JP500, TR("Win chance if you meet now", "今当たったときの予想勝率"), rx, ry, 14, C_MUTED, 0); ry += 28;
+    UiText(UF_BC700, TextFormat("%d%%", pp), rx, ry - 4, 34, pp >= 55 ? C_LIME : pp <= 45 ? C_WARN : C_TEXT, 0);
+    HubBar(rx + 100, ry + 12, rw - 100, 10, pp / 100.0f, pp >= 55 ? C_LIME : pp <= 45 ? C_WARN : C_BLUE);
+    ry += 54;
+    // 次の大会に出るか
+    if (gSeason.week < SEASON_EVENTS) {
+        int nx2 = gSeason.week;
+        const char *t = p->injUntil >= nx2 ? TR("Out injured for the next event", "次の大会はけがで欠場") : TextFormat(TR("Defending %d pts at %s", "次の %s で守るポイント %d"), gLang == LANG_JA ? 0 : p->pts[nx2], ShortName(EV[nx2].name));
+        if (gLang == LANG_JA && p->injUntil < nx2) t = TextFormat("次の %s で守るポイント %d", ShortName(EV[nx2].name), p->pts[nx2]);
+        UiText(UF_JP400, t, rx, ry, UiFitPx(UF_JP400, t, 14, rw, 10, 0), p->injUntil >= nx2 ? C_WARN : C_MUTED, 0);
+    }
+}
+
 static void TabRanking(int me, int myRank, int ev)
 {
     int ord[SEASON_POOL]; RankOrder(ord);
@@ -3229,7 +3379,7 @@ static void TabRanking(int me, int myRank, int ev)
     float x = 420, w = 1124, h = TAB_BOT - 120;
     UiCard(x, 120, w, h, 16, C_CARD, 1, C_CARDB);
     float cx = x + 1 + 28, top = 120 + 1 + 28;
-    CardTitle(cx, top, TextFormat(TR("Ranking  -  #%d-%d  (wheel / PgUp PgDn: %d of %d)", "ランキング ・ %d〜%d 位（ホイール・PgUp / PgDn：%d / %d）"), first + 1, last, page + 1, pages), TR("points: the latest result of each event (last year's until this year's is played)", "ポイント：大会ごとに直近の 1 回分（今年まだの大会は去年の分）"), x + w - 1 - 28);
+    CardTitle(cx, top, TextFormat(TR("Ranking  -  #%d-%d  (wheel / PgUp PgDn: %d of %d)", "ランキング ・ %d〜%d 位（ホイール・PgUp / PgDn：%d / %d）"), first + 1, last, page + 1, pages), TR("click a player for details  ・  points: latest result of each event", "選手をクリックで詳しく ・ ポイントは大会ごとに直近の 1 回分"), x + w - 1 - 28);
     float colW = (w - 2 - 56 - 32) / 2.0f, rowH = 31.0f, y0 = top + 20.3f + 14;
     for (int i = first; i < last; i++) {
         int col = (i - first) / 20, row = (i - first) % 20;
@@ -3245,6 +3395,7 @@ static void TabRanking(int me, int myRank, int ev)
         UiText(mine ? UF_JP700 : UF_JP500, nm, rx + 52, ty, UiFitPx(UF_JP500, nm, 15, colW - 52 - 90, 11, 0), mine ? C_LIME : C_TEXT, 0);
         UiTextR(UF_BC600, Thousands(SeasonTotal(ord[i])), rx + colW, ry + (rowH - 19.2f) / 2, 16, mine ? C_LIME : C_TEXT, 0);
         if (i == 7) UiRect(rx, ry + rowH - 0.5f, colW, 1, Fade(C_LIME, 0.35f));   // ファイナルに出られる線
+        if (over && sProfile < 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) OpenProfile(ord[i]);   // クリック：選手のページ
     }
 }
 
@@ -3366,7 +3517,7 @@ static void TabH2H(void)
     float x = 56, w = 1488, h = TAB_BOT - TAB_TOP;
     UiCard(x, TAB_TOP, w, h, 16, C_CARD, 1, C_CARDB);
     float cx = x + 1 + 28, cw = w - 2 - 56, y = TAB_TOP + 1 + 28;
-    CardTitle(cx, y, TR("Head to head this season", "今シーズンの対戦成績"), TR("most played first", "多く当たった順"), x + w - 1 - 28);
+    CardTitle(cx, y, TR("Head to head", "対戦成績"), TR("most played first  ・  click a player for details", "多く当たった順 ・ 選手をクリックで詳しく"), x + w - 1 - 28);
     y += 20.3f + 18;
     float cRank = cx, cName = cx + 70, cWL = cx + 560, cLast = cx + 700;
     UiText(UF_JP400, TR("Rank", "順位"), cRank, y, 13, C_DIM, 0);
@@ -3379,6 +3530,12 @@ static void TabH2H(void)
         if (y + 34 > TAB_BOT - 24) break;
         int i = list[k];
         bool up = gSeason.h2h[i].w > gSeason.h2h[i].l, down = gSeason.h2h[i].w < gSeason.h2h[i].l;
+        {   // クリック：選手のページ
+            bool over = UiOver(cx, y, cw, 34);
+            float a = UiAnim(240 + k % 15, over && sProfile < 0);
+            if (a > 0.01f) UiRound(cx - 10, y, cw + 20, 34, 8, Fade(UiHex(0x16233A), 0.85f * a));
+            if (over && sProfile < 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) OpenProfile(i);
+        }
         UiText(UF_BC600, TextFormat("%d", SeasonRank(i)), cRank, y + 4, 18, C_MUTED, 0);
         UiText(UF_JP500, SeasonPlayerName(i), cName, y + 4, 16, C_TEXT, 0);
         UiText(UF_BC700, TextFormat("%d-%d", gSeason.h2h[i].w, gSeason.h2h[i].l), cWL, y + 2, 22, up ? C_LIME : down ? C_WARN : C_TEXT, 0);
@@ -3970,7 +4127,8 @@ int SeasonScreen(int W, int H, float time)
     int ev = gSeason.week;
     int me = SeasonYou(), myRank = SeasonRank(me);
     if (gSeason.finished && !gSeason.awardsSeen) { tab = 5; gSeason.awardsSeen = true; SeasonSave(); }   // シーズンが終わったら表彰を開く
-    if (tab != 5) {
+    bool profKeys = sProfile >= 0;   // 選手のページが開いている間は、キーはページを閉じるだけ
+    if (tab != 5 && !profKeys) {
         if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_RIGHT)) tab = (tab + 1) % 5;
         if (IsKeyPressed(KEY_LEFT)) tab = (tab + 4) % 5;
         if (IsKeyPressed(KEY_R)) tab = 2;
@@ -4022,10 +4180,12 @@ int SeasonScreen(int W, int H, float time)
         else if (sSub[3] == 1) TabCondition();
         else if (sSub[3] == 2) TabH2H();
         else TabHall();
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) tab = 0;   // ほかのタブで Enter：ホームへ
+        if (sProfile >= 0) DrawProfile(sProfile);   // 選手のページ（いちばん上に）
+        if (!profKeys && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) tab = 0;   // ほかのタブで Enter：ホームへ
         if (tab == 4) { const char *K[3] = { "ENTER", "1 / 2 / 3", "4 / 5 / 6" }, *Lb[3] = { TR("Home", "ホーム"), TR("Team", "チーム"), TR("Sponsor", "スポンサー") }; HubFooter(K, Lb, 3, "ESC", TR("Home", "ホームへ")); }
         else { const char *K[2] = { "ENTER", "Q / E" }, *Lb[2] = { TR("Home", "ホーム"), TR("Switch", "切り替え") }; HubFooter(K, Lb, tab == 2 ? 1 : 2, "ESC", TR("Home", "ホームへ")); }
     }
+    if (tab != sTab) sProfile = -1;   // タブを変えたら閉じる
     sTab = tab;
     {   // Esc：ほかのタブならホームへ。ホームなら保存してタイトルへ。
         //   ホームに来たばかり（組み合わせ表・設定から Esc で戻った）のフレームは、同じ Esc が残っていることがあるので見ない
@@ -4033,7 +4193,8 @@ int SeasonScreen(int W, int H, float time)
         double now = GetTime();
         if (now - lastShown > 0.2) arrived = now;
         lastShown = now;
-        if (IsKeyPressed(KEY_ESCAPE) && now - arrived > 0.3) { if (sTab != 0) sTab = 0; else act = 3; }
+        if (profKeys && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_BACKSPACE))) sProfile = -1;   // 選手のページを閉じる
+        else if (IsKeyPressed(KEY_ESCAPE) && now - arrived > 0.3) { if (sTab != 0) sTab = 0; else act = 3; }
     }
     {   // 実績を取った：上に少しのあいだ出す
         const char *am = SeasonAchToast();
