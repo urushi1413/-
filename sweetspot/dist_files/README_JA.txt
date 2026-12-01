@@ -2,7 +2,8 @@ SWEET SPOT — 打点と回転がものをいう本物のテニス
 
 ■ 起動
   SweetSpot.exe をダブルクリック。sounds と fonts のフォルダは exe と同じ場所に置いたままにしてください。
-  設定は同じフォルダの sweetspot_settings.txt に保存されます。
+  設定・選手・シーズンのセーブは %APPDATA%\SweetSpot（Mac は ~/Library/Application Support/SweetSpot）に保存されます。
+  新しいバージョンに入れ替えてもセーブは残ります（前のバージョンのフォルダにあったセーブは、初めて起動したときに引き継ぎます）。
 
 ■ 遊び方（試合中）
   WASD ............ 移動

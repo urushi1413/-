@@ -10,7 +10,7 @@ void CareerLoad(void)
 {
     memset(&gCareer, 0, sizeof(gCareer));
     StoreRestore(CAREER_FILE);
-    FILE *f = fopen(CAREER_FILE, "r");
+    FILE *f = fopen(SaveFile(CAREER_FILE), "r");
     if (!f) return;
     char line[128];
     while (fgets(line, sizeof(line), f)) {
@@ -37,7 +37,7 @@ void CareerLoad(void)
 
 void CareerSave(void)
 {
-    FILE *f = fopen(CAREER_FILE, "w");
+    FILE *f = fopen(SaveFile(CAREER_FILE), "w");
     if (!f) return;
     for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) fprintf(f, "played_%d_%d=%d\nwon_%d_%d=%d\n", a, b, gCareer.played[a][b], a, b, gCareer.won[a][b]);
     for (int p = 0; p < PERSONA_COUNT; p++) if (gCareer.vsPlayed[p]) fprintf(f, "vs_played_%d=%d\nvs_won_%d=%d\n", p, gCareer.vsPlayed[p], p, gCareer.vsWon[p]);

@@ -87,7 +87,7 @@ static const char *CUSTOM_FILE = "sweetspot_player.txt";
 void CustomLoad(void)
 {
     StoreRestore(CUSTOM_FILE);
-    FILE *f = fopen(CUSTOM_FILE, "r");
+    FILE *f = fopen(SaveFile(CUSTOM_FILE), "r");
     if (f) {
         char key[32]; int v;
         while (fscanf(f, " %31[^=]=%d", key, &v) == 2) {
@@ -108,7 +108,7 @@ void CustomLoad(void)
 void CustomSave(void)
 {
     if (gSeasonOwnsCustom) { SeasonSave(); return; }   // シーズン中：自分の選手はそのセーブに入れる
-    FILE *f = fopen(CUSTOM_FILE, "w");
+    FILE *f = fopen(SaveFile(CUSTOM_FILE), "w");
     if (!f) return;
     for (int i = 0; i < CP_STATS; i++) fprintf(f, "lv%d=%d\n", i, gCustom.lv[i]);
     fprintf(f, "height=%d\ntype=%d\nlefty=%d\none_handed=%d\n", gCustom.heightCm, gCustom.type, gCustom.lefty ? 1 : 0, gCustom.oneHanded ? 1 : 0);

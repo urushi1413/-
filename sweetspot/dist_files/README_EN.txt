@@ -2,7 +2,8 @@ SWEET SPOT — real tennis where contact point and spin matter
 
 STARTING THE GAME
   Double-click SweetSpot.exe. Keep the "sounds" and "fonts" folders next to the exe.
-  Settings are saved to sweetspot_settings.txt in the same folder.
+  Settings, your player and season saves are stored in %APPDATA%\SweetSpot (Mac: ~/Library/Application Support/SweetSpot).
+  They survive updates (saves from an older version next to the game are picked up on first launch).
 
 CONTROLS (IN A MATCH)
   WASD ............ move

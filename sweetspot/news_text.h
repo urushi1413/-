@@ -105,7 +105,7 @@ static const NewsTpl NT_YOU_ROUT[] = {
     { "Just {GAMES} games for {B} against {YOU}", "わずか{GAMES}ゲーム、{YOU}が{B}を一蹴",
       "{YOU} needed little time to see off {B}: {SCORE}.\nThe serve was untouchable, and the forehand did the rest.",
       "{YOU}は短い時間で{B}を退けた。スコアは{SCORE}。\nサーブはほとんど破られず、フォアハンドが試合を決めた。" },
-    { "Perfect day at the office for {YOU}", "完璧な内容、{YOU}が{MR}を快勝",
+    { "Perfect day at the office for {YOU}", "非の打ちどころなし、{YOU}が{MR}を快勝",
       "Clean, quick, clinical. {YOU} beat {B} {SCORE} and saves energy for the next round at {EV}.",
       "速く、正確で、無駄がない。{YOU}が{B}を{SCORE}で破り、{EV}の次の試合に体力を残した。" },
 };

@@ -26,3 +26,70 @@ void StorePersist(const char *file)
     (void)file;
 #endif
 }
+
+// ---- セーブの置き場所（パソコン版）：ユーザーのフォルダ。ゲームのフォルダ（dist）を作り直してもセーブが消えないように ----
+//   Windows：%APPDATA%\SweetSpot　Mac：~/Library/Application Support/SweetSpot　Linux：~/.local/share/sweetspot
+//   前のバージョンのセーブ（ゲームのフォルダにあるもの）は、初めて使うときに写してくる。ブラウザ版は今まで通り（名前そのまま）
+#ifndef __EMSCRIPTEN__
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#define SEP "\\"
+#else
+#define MKDIR(p) mkdir(p, 0755)
+#define SEP "/"
+#endif
+static const char *SaveDir(void)
+{
+    static char dir[512]; static int state = 0;   // 0 まだ 1 あり 2 使えない（ゲームのフォルダに置く）
+    if (state) return state == 1 ? dir : NULL;
+    state = 2;
+#ifdef _WIN32
+    const char *base = getenv("APPDATA");
+    if (base && *base) { snprintf(dir, sizeof(dir), "%s\\SweetSpot", base); MKDIR(dir); }
+    else return NULL;
+#elif defined(__APPLE__)
+    const char *home = getenv("HOME");
+    if (home && *home) { snprintf(dir, sizeof(dir), "%s/Library/Application Support/SweetSpot", home); MKDIR(dir); }
+    else return NULL;
+#else
+    const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    if (xdg && *xdg) snprintf(dir, sizeof(dir), "%s/sweetspot", xdg);
+    else if (home && *home) { char mid[480]; snprintf(mid, sizeof(mid), "%s/.local", home); MKDIR(mid); snprintf(mid, sizeof(mid), "%s/.local/share", home); MKDIR(mid); snprintf(dir, sizeof(dir), "%s/.local/share/sweetspot", home); }
+    else return NULL;
+    MKDIR(dir);
+#endif
+    struct stat st;
+    if (stat(dir, &st) != 0) return NULL;
+    state = 1;
+    return dir;
+}
+static void CopyIfMissing(const char *from, const char *to)
+{
+    FILE *t = fopen(to, "rb"); if (t) { fclose(t); return; }
+    FILE *f = fopen(from, "rb"); if (!f) return;
+    FILE *o = fopen(to, "wb"); if (!o) { fclose(f); return; }
+    char buf[8192]; size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) fwrite(buf, 1, n, o);
+    fclose(f); fclose(o);
+    char moved[600]; snprintf(moved, sizeof(moved), "%s.moved", from); rename(from, moved);   // 写したら古い方は名前を変える（消したセーブがよみがえらないように）
+}
+#endif
+const char *SaveFile(const char *name)
+{
+#ifdef __EMSCRIPTEN__
+    return name;
+#else
+    const char *dir = SaveDir();
+    if (!dir) return name;
+    static char ring[8][600]; static int k = 0;
+    char *out = ring[k]; k = (k + 1) % 8;
+    snprintf(out, 600, "%s" SEP "%s", dir, name);
+    CopyIfMissing(name, out);   // 前のバージョン：ゲームのフォルダにあったセーブを引き継ぐ
+    return out;
+#endif
+}

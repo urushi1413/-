@@ -221,7 +221,7 @@ typedef struct { int sets, women, you, opp, level, style, court, assist, feed, l
 static const char *SETTINGS_FILE = "sweetspot_settings.txt";
 static void SaveSettingsFile(const Settings *s)
 {
-    FILE *f = fopen(SETTINGS_FILE, "w");
+    FILE *f = fopen(SaveFile(SETTINGS_FILE), "w");
     if (!f) return;
     fprintf(f, "hint_real=%d\n", s->hintReal);
     fprintf(f, "shot_feedback=%d\n", s->feedback);   // 0 なし・1 かんたん（目盛り）・2 詳しく（前の "feedback" は 0 かんたん・1 詳しくで、読まない）
@@ -241,7 +241,7 @@ static void SaveSettingsFile(const Settings *s)
 static bool LoadSettingsFile(Settings *s)
 {
     StoreRestore(SETTINGS_FILE);   // ブラウザ版：前に保存した設定を戻す
-    FILE *f = fopen(SETTINGS_FILE, "r");
+    FILE *f = fopen(SaveFile(SETTINGS_FILE), "r");
     if (!f) return false;
     char line[128];
     while (fgets(line, sizeof(line), f)) {

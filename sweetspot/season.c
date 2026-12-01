@@ -596,7 +596,7 @@ static const char *SlotFile(int slot) { return TextFormat("sweetspot_season_%d.t
 void SeasonSave(void)
 {
     char fname[64]; snprintf(fname, sizeof(fname), "%s", SEASON_FILE);
-    FILE *f = fopen(fname, "w");
+    FILE *f = fopen(SaveFile(fname), "w");
     if (!f) return;
     {   // 一覧用のまとめ（読み込まずにセーブを選ぶ画面に出す）と、自分の選手
         int me = SeasonYou();
@@ -643,7 +643,7 @@ bool SeasonLoad(void)
 {
     char fname[64]; snprintf(fname, sizeof(fname), "%s", SEASON_FILE);
     StoreRestore(fname);
-    FILE *f = fopen(fname, "r");
+    FILE *f = fopen(SaveFile(fname), "r");
     if (!f) return false;
     memset(&gSeason, 0, sizeof(gSeason));
     for (int e = 0; e < SEASON_EVENTS; e++) { gSeason.rivalOpp[e] = -1; gSeason.giantW[e] = gSeason.giantL[e] = gSeason.qrunP[e] = -1; }
@@ -754,7 +754,7 @@ int SeasonSlotInfo(int slot, char *info, int n)
     const char *fname = SlotFile(slot);
     char fn[64]; snprintf(fn, sizeof(fn), "%s", fname);
     StoreRestore(fn);
-    FILE *f = fopen(fn, "r");
+    FILE *f = fopen(SaveFile(fn), "r");
     info[0] = 0;
     if (!f) return 0;
     char line[256]; int ver = 0, wk = 0, rk = 0, pts = 0, ti = 0, fin = 0, women = 0, got = 0;
@@ -770,7 +770,7 @@ int SeasonSlotInfo(int slot, char *info, int n)
     return 1;
 }
 bool SeasonSaveExists(void) { char tmp[96]; return SeasonSlotInfo(sSlot, tmp, sizeof(tmp)) == 1; }
-void SeasonDelete(void) { char fn[64]; snprintf(fn, sizeof(fn), "%s", SEASON_FILE); remove(fn); StorePersist(fn); gSeason.active = false; }
+void SeasonDelete(void) { char fn[64]; snprintf(fn, sizeof(fn), "%s", SEASON_FILE); remove(SaveFile(fn)); StorePersist(fn); gSeason.active = false; }
 // シーズンを離れる：自分の選手をふだんのもの（sweetspot_player.txt）に戻す
 void SeasonLeave(void) { if (gSeasonOwnsCustom) { SeasonSave(); gSeasonOwnsCustom = false; CustomLoad(); } }
 
@@ -1432,7 +1432,7 @@ static const NewsTpl NT_PREVIEW[] = {
 };
 // ---- 型の追加：順位で変わる記事・コートでの態度の記事 ----
 static const NewsTpl NT_YOU_TITLE_LOW[] = {
-    { "Cinderella story: #{RB} {YOU} wins {EV}", "下剋上：{RB}位の{YOU}が{EV}優勝",
+    { "Cinderella story: #{RB} {YOU} wins {EV}", "大躍進：{RB}位の{YOU}が{EV}優勝",
       "Ranked #{RB} at the start of the week, {YOU} was not on anyone's list. Now {YOU} is the champion of {EV}.\n\"A month ago I was playing in front of twenty people,\" {YOU} said. \"Today the whole {COURT} was singing my name.\"\nThe ranking jumps to #{RA}.",
       "大会前のランキングは{RB}位。誰の予想にも入っていなかった{YOU}が、{EV}を制した。\n「1 か月前は 20 人の前で試合をしていた。今日は{COURT}の観客全員が名前を呼んでくれた」と{YOU}。\nランキングは{RA}位へ一気に上がった。" },
 };
@@ -2046,7 +2046,7 @@ static void ScoreBox(const NewsItem *it, char *out, int cap)
             int o = it->b, p = PredPct(o);
             char a[64]; snprintf(a, sizeof(a), "%s", SeasonYouName());
             k += snprintf(out + k, cap - k, TR("PREVIEW", "試合前のデータ"));
-            k += snprintf(out + k, cap - k, TR("\nWin chance   %s %d%%  -  %d%% %s", "\n予想勝率   %s %d%%  ―  %d%% %s"), a, p, 100 - p, SeasonPlayerName(o));
+            k += snprintf(out + k, cap - k, TR("\nWin chance   %s %d%%  -  %d%% %s", "\n予想勝率   %s %d%%  -  %d%% %s"), a, p, 100 - p, SeasonPlayerName(o));
             k += snprintf(out + k, cap - k, TR("\nRanking   #%d  vs  #%d", "\n世界ランキング   %d 位  対  %d 位"), SeasonRank(SeasonYou()), SeasonRank(o));
             int w = gSeason.h2h[o].w, l = gSeason.h2h[o].l;
             if (w + l > 0) {
@@ -2328,7 +2328,7 @@ static const char *HANDLES[] = { "tennis_fan92", "baseline_kid", "lob_queen", "a
                                  "deuce_again", "ballkid_88", "grasscourt_g", "rally_mama", "courtside_ken", "second_serve", "love_all", "break_point",
                                  "volley_vibes", "tiebreak_tina", "string_theory", "sweetspot_fan", "umpire_watch", "dropshot_dan", "hardcourt_hana", "night_session" };
 typedef struct { const char *handle; char text[200]; int likes; } NewsComment;
-static int NewsComments(const NewsItem *it, NewsComment *out, int max)
+static int NewsComments(const NewsItem *it, NewsComment *out, int max, unsigned *shared)
 {
     unsigned s = (gSeason.seed ? gSeason.seed : 7u) ^ PhotoKey(it) ^ 0xC0FFEEu;
     int cats[6], nc = 0;
@@ -2354,6 +2354,8 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max)
             if (gSeason.rep <= -20) cats[nc - 1] = CM_YOUBAD;
             break;
         }
+        case NK_YOU_TITLE: case NK_YOU_TITLE_LOW: case NK_YOU_TITLE_TOP:
+            cats[nc++] = CM_YOUTITLE; cats[nc++] = bad ? CM_YOUBAD : CM_YOUTITLE; cats[nc++] = bad ? CM_YOUDEFEND : CM_YOUGOOD; break;
         case NK_YOU_REVENGE: cats[nc++] = CM_REVENGE; cats[nc++] = CM_REVENGE; cats[nc++] = bad ? CM_YOUBAD : CM_MWIN; break;
         case NK_YOU_COMEBACK: cats[nc++] = CM_COMEBACK; cats[nc++] = CM_COMEBACK; cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; break;
         case NK_YOU_ROUT: cats[nc++] = CM_ROUT; cats[nc++] = CM_ROUT; cats[nc++] = CM_MWIN; break;
@@ -2372,11 +2374,16 @@ static int NewsComments(const NewsItem *it, NewsComment *out, int max)
             cats[nc++] = bad ? CM_YOUBAD : CM_YOUGOOD; cats[nc++] = CM_YOUGOOD; cats[nc++] = bad ? CM_YOUDEFEND : CM_YOUGOOD; break;
     }
     (void)you;
-    int n = 0; unsigned usedMask[CM_COUNT] = { 0 }; int usedH = 0;   // 同じコメント・同じ名前を 2 回出さない
+    //   shared：近くの記事で出したコメント（同じコメントが並ばないように、一覧の古い方から順に使った分を覚えておく）
+    int n = 0; unsigned own[CM_COUNT] = { 0 }; unsigned *usedMask = shared ? shared : own; int usedH = 0;
     for (int i = 0; i < nc && n < max; i++) {
-        int c = cats[i], k, tries = 0;
-        do { k = (int)(NRand(&s) % CM_N[c]); } while ((usedMask[c] & (1u << k)) && ++tries < 10);
+        int c = cats[i], k;
+        unsigned full = CM_N[c] >= 32 ? 0xffffffffu : ((1u << CM_N[c]) - 1u);
+        if ((usedMask[c] & full) == full) usedMask[c] = 0;   // 使い切ったら最初から
+        k = (int)(NRand(&s) % CM_N[c]);
+        for (int q = 0; q < CM_N[c] && (usedMask[c] & (1u << k)); q++) k = (k + 1) % CM_N[c];   // まだ使っていないものへずらす
         usedMask[c] |= 1u << k;
+        int tries = 0;
         int h; tries = 0;
         do { h = (int)(NRand(&s) % (sizeof(HANDLES) / sizeof(HANDLES[0]))); } while ((usedH & (1 << h)) && ++tries < 10);
         usedH |= 1 << h;
@@ -2477,7 +2484,10 @@ static void TabNews(int ev)
     }
     // 読者のコメント（いいねの多い順）
     {
-        NewsComment cm[4]; int nc = NewsComments(it, cm, 3);
+        unsigned used[CM_COUNT] = { 0 }; NewsComment tmpc[4];
+        int from = sel + 12 < n - 1 ? sel + 12 : n - 1;
+        for (int i = from; i > sel; i--) NewsComments(&items[i], tmpc, 3, used);   // 下（古い方）の記事のコメントを先に決めて、同じものを避ける
+        NewsComment cm[4]; int nc = NewsComments(it, cm, 3, used);
         UiText(UF_JP700, TR("Comments", "コメント"), px, py, 13, C_MUTED, 0); py += 22;
         for (int i = 0; i < nc; i++) {
             if (py + 26 > y + h - 1 - 28 - 70) break;
@@ -2490,7 +2500,7 @@ static void TabNews(int ev)
     // 下：関係する選手（ランキング・対戦成績）
     float by = y + h - 1 - 28 - 60;
     UiRect(px, by - 16, pw, 1, C_CARDB);
-    int who[2] = { it->a, it->b }; float bx = px;
+    int who[2] = { it->a, it->b != it->a ? it->b : -1 }; float bx = px;   // 同じ選手を 2 回出さない
     for (int k = 0; k < 2; k++) {
         int pi = who[k]; if (pi < 0 || pi >= gSeason.n) continue;
         const char *nm = SeasonPlayerName(pi);
