@@ -900,13 +900,16 @@ static int HubHeader(int tab, int myRank)
     // 疲れ（右寄せ）とランキングの丸
     float f = gSeason.fatigue;
     Color fc = gSeason.injuryLeft > 0 ? C_WARN : f < 40.0f ? C_LIME : f < 65.0f ? C_GOLD : C_WARN;
-    UiTextR(UF_JP400, gSeason.injuryLeft > 0 ? TR("Injured", "けが") : TR("Fatigue", "疲れ"), 1476, 28, 13, C_MUTED, 0);
+    // 疲れは数字も出す（右の丸はランキング。丸の数字を疲れと見間違えないように）
+    UiTextR(UF_BC600, gSeason.injuryLeft > 0 ? TextFormat(TR("%d wk", "あと %d 週"), gSeason.injuryLeft) : TextFormat("%d", (int)(f + 0.5f)), 1476, 25, 17, fc, 0);
+    UiTextR(UF_JP400, gSeason.injuryLeft > 0 ? TR("Injured", "けが") : TR("Fatigue", "疲れ"), 1476 - UiTextW(UF_BC600, gSeason.injuryLeft > 0 ? TextFormat(TR("%d wk", "あと %d 週"), gSeason.injuryLeft) : TextFormat("%d", (int)(f + 0.5f)), 17, 0) - 8, 28, 13, C_MUTED, 0);
     UiRound(1316, 53, 160, 6, 3, UiHex(0x1C2738));
     float fw = fmaxf(160.0f * Clamp01(f / 100.0f), 6.0f);
     UiRound(1316, 53, fw, 6, 3, fc);
     UiCard(1492, 17.5f, 52, 52, 26, UiHex(0x16233A), 2, C_LIME);
     const char *rk = TextFormat("%d", myRank);
-    UiTextC(UF_BC700, rk, 1518, 31.5f, 20, C_TEXT, 0);
+    UiTextC(UF_BC700, rk, 1518, 24.5f, 19, C_TEXT, 0);
+    UiTextC(UF_JP500, TR("RANK", "位"), 1518, 47.0f, 10, C_MUTED, 0);   // 丸はランキング
     return hit;
 }
 
