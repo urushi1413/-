@@ -1064,7 +1064,11 @@ int main(void)
             } else if (act == 2) SeasonSkip();
             else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
             else if (act == 4) SeasonNextYear();   // 年末の表彰のあと：次の年へ（年齢・引退・新人・ポイントは持ち越し）
-            else if (act == 6) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }   // 引退：セーブを消す（殿堂には残る）
+            else if (act == 6) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 7 && ReelCount() > 0) {   // 1 年のハイライト映像（リプレイの仕組みで。終わったらハブに戻る）
+                rp.on = true; rp.mode = 2; rp.clip = 0; rp.idx = 0; rp.t = rp.acc = 0.0f; rp.first = true; rp.view = 0;
+                app = APP_PLAY; mouseLocked = false; EnableCursor();
+            }   // 引退：セーブを消す（殿堂には残る）
             else if (act == 5) { seasonMenu = true; app = APP_PAUSE; menuPageReq = 2; menuSel = 0; menuFrames = 0; }   // すべての設定
             continue;
         }
@@ -1886,15 +1890,19 @@ int main(void)
         if (IsKeyPressed(KEY_F) && !matchLock) feedTimer = 0.0f;
         // ================= リプレイ（スロー、横からのカメラ） =================
         if (rp.on) {
-            int n = 0; const char *cap = "REPLAY";
-            const RFrame *fr = rp.mode == 0 ? RecClip(&n) : Highlight(rp.clip, &n, &cap);
+            int n = 0, rev = -1; const char *cap = "REPLAY";
+            const RFrame *fr = rp.mode == 0 ? RecClip(&n) : rp.mode == 1 ? Highlight(rp.clip, &n, &cap) : ReelClip(rp.clip, &n, &cap, &rev);
+            if (rp.mode == 2 && rev >= 0) {   // 名場面：その大会のコート
+                gSurface = (SurfaceType)SeasonEventSurface(rev); gAllWhite = SeasonEventTier(rev) == 0 && gSurface == SURF_GRASS;
+                if (rp.first) { gCourtEvent = rev; CourtPrepare(); }
+            }
             rp.t += frameDt * (rp.mode == 0 ? 0.5f : 0.7f);
             while (rp.idx < n - 1 && rp.acc + fr[rp.idx].dt <= rp.t) { rp.acc += fr[rp.idx].dt; rp.idx++; }
             bool skip = IsKeyPressed(KEY_ENTER) || ActPressed(ACT_REPLAY) || IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
             if (rp.idx >= n - 1 || skip) {
-                if (rp.mode == 1 && !IsKeyPressed(KEY_ESCAPE) && rp.clip + 1 < HighlightCount()) {   // 次のハイライトへ
+                if (((rp.mode == 1 && rp.clip + 1 < HighlightCount()) || (rp.mode == 2 && rp.clip + 1 < ReelCount())) && !IsKeyPressed(KEY_ESCAPE)) {   // 次のハイライトへ
                     rp.clip++; rp.idx = 0; rp.t = 0.0f; rp.acc = 0.0f; rp.first = true;
-                } else rp.on = false;
+                } else { rp.on = false; if (rp.mode == 2) { app = APP_SEASON; gCourtEvent = -1; continue; } }
             }
             if (IsKeyPressed(KEY_C)) { rp.view = (rp.view + 1) % REPLAY_VIEWS; rp.first = true; }   // C：リプレイのカメラを切り替える
             if (n > 0) {
@@ -1910,6 +1918,10 @@ int main(void)
                 AtmosOverlay(rp.cam); PixelEnd();
                 int W = GetScreenWidth(), H = GetScreenHeight();
                 if (fmodf((float)GetTime(), 1.0f) < 0.7f) { DrawRectangle(20, 20, 150, 40, (Color){ 200, 30, 30, 230 }); DrawText(TR("REPLAY", "リプレイ"), 34, 28, 26, RAYWHITE); }
+                if (rp.mode == 2) {
+                    const char *hc = TextFormat(TR("SEASON HIGHLIGHTS  %d / %d", "1 年のハイライト  %d / %d"), rp.clip + 1, ReelCount());
+                    DrawText(hc, 190, 30, 22, YELLOW);
+                }
                 if (rp.mode == 1) {
                     const char *hc = TextFormat(TR("HIGHLIGHTS  %d / %d", "ハイライト  %d / %d"), rp.clip + 1, HighlightCount());
                     DrawText(hc, 190, 30, 22, YELLOW);
@@ -1918,7 +1930,7 @@ int main(void)
                 DrawRectangle(W / 2 - cw / 2 - 20, H - 120, cw + 40, 50, Fade(BLACK, 0.65f));
                 DrawText(cap, W / 2 - cw / 2, H - 110, 30, RAYWHITE);
                 const char *vn[REPLAY_VIEWS] = { TR("SIDE (TV)", "横から（中継）"), TR("BEHIND PLAYER", "プレイヤーの後ろから"), TR("FOLLOW BALL", "ボールを追う"), TR("BEHIND OPPONENT", "相手の後ろから") };
-                const char *hint = rp.mode == 1 ? TextFormat(TR("Enter: next   Esc: stop   C: camera (%s)", "Enter：次   Esc：やめる   C：カメラ（%s）"), vn[rp.view])
+                const char *hint = rp.mode >= 1 ? TextFormat(TR("Enter: next   Esc: stop   C: camera (%s)", "Enter：次   Esc：やめる   C：カメラ（%s）"), vn[rp.view])
                                                 : TextFormat(TR("Enter / R: back   C: camera (%s)", "Enter / R：戻る   C：カメラ（%s）"), vn[rp.view]);
                 DrawText(hint, W / 2 - MeasureText(hint, 18) / 2, H - 50, 18, LIGHTGRAY);
                 EndDrawing();
@@ -1980,6 +1992,17 @@ int main(void)
                     bpLast = -1;
                     SeasonSetMatchFlow(flowTrail, flowLead, flowMyMP, flowOppMP);   // 試合の流れ（記事の種類：逆転・逆転負け・完敗）
                     SeasonSetMatchBP(bpMy, bpMyWon, bpOpp, bpOppWon);              // ブレークポイント（何本も凌がれた・凌いだ記事）
+                    if (tour.qualOpp < 0) {   // 1 年の名場面：この試合のハイライトを候補に（大きな試合・勝った試合ほど残りやすい）
+                        bool fin = !tour.rr && tour.round == tour.rounds - 1;
+                        float bonus = (won ? 3.0f : 0.0f) + (fin ? (won ? 10.0f : 4.0f) : 0.0f) + 1.5f * tour.round + (SeasonEventTier(tour.event) == 0 ? 3.0f : 0.0f) + (flowOppMP > 0 && won ? 5.0f : 0.0f) + (why ? 2.0f : 0.0f);
+                        char on[64]; snprintf(on, sizeof(on), "%s", TourOpponentName(&tour));
+                        for (int k = 0; k < HighlightCount(); k++) {
+                            int hn = 0; const char *hc = ""; const RFrame *hf = Highlight(k, &hn, &hc);
+                            const char *rn = tour.rr ? TR("round robin", "ラウンドロビン") : TourRoundNameT(&tour, tour.round);
+                            ReelOffer(hf, hn, TextFormat("%s  %s  vs %s  -  %s", SeasonEventName(tour.event), rn, on, hc), HighlightScoreK(k) + bonus, tour.event);
+                        }
+                        SeasonReelSave();
+                    }
                     SeasonRecordH2H(opp, won, tour.event, tour.qualOpp >= 0 ? -1 - tour.qualIdx : tour.rr ? 50 : tour.round, sc);
                     if (why) SeasonRecordRival(opp, won, why);
                     press = !autopilot && SeasonPressDue(&tour, won, tour.retired); pressOpp = opp; pressWon = won;   // 記者会見をするか（自分の試合が終わる前の組み合わせで決める）
@@ -2098,6 +2121,15 @@ int main(void)
         if (mode == MODE_MATCH && needSetup && !score.over) {
             needSetup = false;
             if (hlPending) { RecSaveHighlight(pointStart, hlCap, hlScore); hlPending = false; }   // 前のポイント（喜ぶところまで）
+            if (gSeason.quickPlay && tour.active && tour.event >= 0 && serveNo == 1 && !autopilot) {   // 見どころだけプレイ：大事でないポイントは自動で進める
+                if (bpLast >= 0 && TotalGames(&score, bpLast) > bpGamesBefore) { if (bpLast == 0) bpMyWon++; else bpOppWon++; }   // 前のブレークポイントの結果を先に
+                bpLast = -1;
+                float edge = SeasonPointEdge(&tour);
+                int skipped = QuickSimToKeyPoint(&score, edge, &flowTrail, &flowLead);
+                seasonPts += skipped;
+                if (skipped > 0) { snprintf(toast, sizeof(toast), TR("Key point - %d points played automatically", "見どころへ（%d ポイントを自動で進めた）"), skipped); toastT = 2.2f; }
+                server = CurrentServer(&score);
+            }
             mlPoint++; mlShot = 0; mlBefore = score; youMinDist = 99.0f;
             netTouchWho = -1; netTouchHow = 0; svVolleyPend = false;
             pointStart = RecTotal();

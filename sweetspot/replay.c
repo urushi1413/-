@@ -138,3 +138,89 @@ void DrawReplayAfterimage(const RFrame *fr, int idx, Camera3D cam)
     float vr = Lerp(BALL_R, fmaxf(BALL_R * 1.4f, d * 0.004f), Smooth01((fr[idx].ball.y - BALL_R - 0.05f) / 0.6f));
     DrawBallAfterimage(pts, m, cam.position, vr, Smooth01((speed - FX_TRAIL_V0) / (FX_TRAIL_V1 - FX_TRAIL_V0)), (Color){ 248, 255, 170, 255 });
 }
+
+// ---- シーズンの名場面（年末のハイライト映像）：試合のハイライトから、1 年で見応えのある順に REEL_MAX 本 ----
+//   セーブごとに別のファイル（パソコン版だけ。ブラウザ版はその回の間だけ）
+#define REEL_MAX 10
+static RFrame *gReel[REEL_MAX];
+static int    gReelN[REEL_MAX], gReelEv[REEL_MAX], gReelCount = 0;
+static float  gReelScore[REEL_MAX];
+static long   gReelOrder[REEL_MAX];
+static char   gReelCap[REEL_MAX][120];
+static long   gReelSeq = 0;
+void ReelReset(void) { gReelCount = 0; gReelSeq = 0; }
+int  ReelCount(void) { return gReelCount; }
+void ReelOffer(const RFrame *f, int n, const char *caption, float score, int ev)
+{
+    if (!f || n <= 0) return;
+    int slot = -1;
+    if (gReelCount < REEL_MAX) slot = gReelCount++;
+    else {
+        int lo = 0; for (int i = 1; i < REEL_MAX; i++) if (gReelScore[i] < gReelScore[lo]) lo = i;
+        if (score <= gReelScore[lo]) return;
+        slot = lo;
+    }
+    if (!gReel[slot]) gReel[slot] = (RFrame *)MemAlloc(sizeof(RFrame) * CLIP_MAX);
+    if (!gReel[slot]) { if (slot == gReelCount - 1) gReelCount--; return; }
+    if (n > CLIP_MAX) n = CLIP_MAX;
+    memcpy(gReel[slot], f, sizeof(RFrame) * (size_t)n);
+    gReelN[slot] = n; gReelEv[slot] = ev; gReelScore[slot] = score; gReelOrder[slot] = gReelSeq++;
+    snprintf(gReelCap[slot], sizeof(gReelCap[slot]), "%s", caption ? caption : "");
+}
+// 古い順に k 番目
+const RFrame *ReelClip(int k, int *n, const char **caption, int *ev)
+{
+    int idx[REEL_MAX];
+    for (int i = 0; i < gReelCount; i++) idx[i] = i;
+    for (int i = 0; i < gReelCount; i++) for (int j = i + 1; j < gReelCount; j++) if (gReelOrder[idx[j]] < gReelOrder[idx[i]]) { int t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+    if (gReelCount == 0) { *n = 0; return NULL; }
+    int s = idx[((k % gReelCount) + gReelCount) % gReelCount];
+    *n = gReelN[s]; if (caption) *caption = gReelCap[s]; if (ev) *ev = gReelEv[s];
+    return gReel[s];
+}
+// 保存：形が変わったら読まない（RFrame の大きさを入れておく）
+void ReelSave(const char *path)
+{
+#ifndef __EMSCRIPTEN__
+    FILE *f = fopen(path, "wb"); if (!f) return;
+    int hdr[3] = { 0x5245454c, (int)sizeof(RFrame), gReelCount };
+    fwrite(hdr, sizeof(hdr), 1, f);
+    for (int i = 0; i < gReelCount; i++) {
+        fwrite(&gReelN[i], sizeof(int), 1, f); fwrite(&gReelEv[i], sizeof(int), 1, f); fwrite(&gReelScore[i], sizeof(float), 1, f); fwrite(&gReelOrder[i], sizeof(long), 1, f);
+        fwrite(gReelCap[i], sizeof(gReelCap[i]), 1, f); fwrite(gReel[i], sizeof(RFrame), (size_t)gReelN[i], f);
+    }
+    fclose(f);
+#else
+    (void)path;
+#endif
+}
+void ReelLoad(const char *path)
+{
+    ReelReset();
+#ifndef __EMSCRIPTEN__
+    FILE *f = fopen(path, "rb"); if (!f) return;
+    int hdr[3];
+    if (fread(hdr, sizeof(hdr), 1, f) != 1 || hdr[0] != 0x5245454c || hdr[1] != (int)sizeof(RFrame) || hdr[2] < 0 || hdr[2] > REEL_MAX) { fclose(f); return; }
+    for (int i = 0; i < hdr[2]; i++) {
+        int n, ev; float sc; long ord;
+        if (fread(&n, sizeof(int), 1, f) != 1 || fread(&ev, sizeof(int), 1, f) != 1 || fread(&sc, sizeof(float), 1, f) != 1 || fread(&ord, sizeof(long), 1, f) != 1) break;
+        if (n <= 0 || n > CLIP_MAX) break;
+        if (!gReel[i]) gReel[i] = (RFrame *)MemAlloc(sizeof(RFrame) * CLIP_MAX);
+        if (!gReel[i] || fread(gReelCap[i], sizeof(gReelCap[i]), 1, f) != 1 || fread(gReel[i], sizeof(RFrame), (size_t)n, f) != (size_t)n) break;
+        gReelCap[i][sizeof(gReelCap[i]) - 1] = 0;
+        gReelN[i] = n; gReelEv[i] = ev; gReelScore[i] = sc; gReelOrder[i] = ord;
+        gReelCount = i + 1; if (ord >= gReelSeq) gReelSeq = ord + 1;
+    }
+    fclose(f);
+#else
+    (void)path;
+#endif
+}
+// 試合のハイライトの点数（Highlight と同じ順の k 番目）
+float HighlightScoreK(int k)
+{
+    int idx[HL_MAX];
+    for (int i = 0; i < gHLcount; i++) idx[i] = i;
+    for (int i = 0; i < gHLcount; i++) for (int j = i + 1; j < gHLcount; j++) if (gHLorder[idx[j]] < gHLorder[idx[i]]) { int t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+    return gHLcount ? gHLscore[idx[k % gHLcount]] : 0.0f;
+}

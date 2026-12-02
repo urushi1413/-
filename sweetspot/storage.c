@@ -93,3 +93,26 @@ const char *SaveFile(const char *name)
     return out;
 #endif
 }
+
+// 画像（新聞の一面・キャリアカード）を保存する場所：ピクチャの中の SweetSpot。作れなければセーブの場所
+const char *PhotoDir(void)
+{
+#ifdef __EMSCRIPTEN__
+    return NULL;
+#else
+    static char dir[600]; static int state = 0;
+    if (state) return state == 1 ? dir : NULL;
+    state = 2;
+#ifdef _WIN32
+    const char *home = getenv("USERPROFILE");
+    if (home && *home) { char p[560]; snprintf(p, sizeof(p), "%s\\Pictures", home); MKDIR(p); snprintf(dir, sizeof(dir), "%s\\SweetSpot", p); MKDIR(dir); }
+#else
+    const char *home = getenv("HOME");
+    if (home && *home) { char p[560]; snprintf(p, sizeof(p), "%s/Pictures", home); MKDIR(p); snprintf(dir, sizeof(dir), "%s/SweetSpot", p); MKDIR(dir); }
+#endif
+    struct stat st;
+    if (dir[0] && stat(dir, &st) == 0) { state = 1; return dir; }
+    const char *sd = SaveDir(); if (sd) { snprintf(dir, sizeof(dir), "%s", sd); state = 1; return dir; }
+    return NULL;
+#endif
+}

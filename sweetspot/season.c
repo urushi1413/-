@@ -8,6 +8,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 Season gSeason;
 float gFatigueK = 0.0f;   // 今の試合の疲れの効き（0〜1。シーズンの試合だけ）
@@ -123,6 +126,7 @@ static void RecordCheck(int ev);
 static void SaveYouGreat(void);
 static void SaveRetireeGreat(int pi);
 static const char *SurfName(int s);
+static const char *ReelFile(void);
 
 // シーズンの自分の名前：始めたときに選んだ選手（タイトルの「使う選手」がその後変わっても、記事の名前は変わらない）
 static const char *SeasonYouName(void) { int yp = gSeason.youPersona; return yp > 0 && yp < PERSONA_COUNT ? PERSONAS[yp].shortName : (gPlayerName[0] ? gPlayerName : "PLAYER"); }
@@ -362,6 +366,7 @@ void SeasonNew(bool women, int lengthMode, int aiLevel, int style)
     gSeason.youAge = 20; gSeason.nation = gSeasonNewNation; gSeason.careerId = seed;
     for (int i = 0; i < gSeason.n; i++) gSeason.pl[i].cT = gSeason.pl[i].cS = gSeason.pl[i].w1 = 0;   // 歴代記録は今年から数える
     InitAges(); GenOffers(); PickGoal(); PickRival();
+    ReelReset(); remove(ReelFile());
     SeasonSave();
 }
 
@@ -969,6 +974,7 @@ void SeasonNextYear(void)
     ResetYear();
     gSeason.year++;
     gSeason.youAge++;
+    ReelReset(); remove(ReelFile());   // 名場面は 1 年ごと
     gSeason.rep = gSeason.rep * 6 / 10;   // 評判は少し落ち着く
     gSeason.seed = (unsigned)GetRandomValue(1, 0x7fffffff);
     gSeason.rankStart = (short)SeasonRank(me);
@@ -1199,7 +1205,7 @@ static void SaveYouGreat(void)
     int me = SeasonYou();
     snprintf(g.name, sizeof(g.name), "%s", SeasonYouName());
     g.titles = gSeason.pl[me].cT; g.slams = gSeason.pl[me].cS; g.w1 = gSeason.pl[me].w1;
-    g.best = (short)(gSeason.bestRank > 0 ? gSeason.bestRank : SeasonRank(me)); g.years = (short)(gSeason.nYears + (gSeason.finished ? 0 : 1));
+    g.best = (short)(gSeason.bestRank > 0 ? gSeason.bestRank : SeasonRank(me)); g.years = (short)(gSeason.nYears + (gSeason.retired || !gSeason.finished ? 1 : 0));   // 年末（次の年へ）は数え終わっている
     g.you = true; g.women = gSeason.women; g.id = gSeason.careerId;
     CareerUpsertGreat(&g);
 }
@@ -1221,6 +1227,8 @@ bool gSeasonOwnsCustom = false;   // シーズン中は自分の選手をセー�
 void SeasonSetSlot(int slot) { sSlot = slot < 1 ? 1 : slot > SEASON_SLOTS ? SEASON_SLOTS : slot; }
 int  SeasonGetSlot(void) { return sSlot; }
 static const char *SlotFile(int slot) { return TextFormat("sweetspot_season_%d.txt", slot); }
+static const char *ReelFile(void) { static char b[600]; char fn[64]; snprintf(fn, sizeof(fn), "sweetspot_reel_%d.bin", sSlot); snprintf(b, sizeof(b), "%s", SaveFile(fn)); return b; }
+void SeasonReelSave(void) { ReelSave(ReelFile()); }
 #define SEASON_FILE SlotFile(sSlot)
 void SeasonSave(void)
 {
@@ -1267,7 +1275,7 @@ void SeasonSave(void)
             gSeason.cTitles, gSeason.cSlams, gSeason.cWins, gSeason.cLosses, gSeason.cPrize, gSeason.bestRank, gSeason.yNo1, gSeason.surfTitles[0], gSeason.surfTitles[1], gSeason.surfTitles[2],
             gSeason.streak, gSeason.bestStreak, gSeason.nRookie);
     fprintf(f, "acc=%.3f %.3f %.3f\n", gSeason.acclim[0], gSeason.acclim[1], gSeason.acclim[2]);
-    fprintf(f, "car2=%d %d %d %d %d %d %d %d %u %d\n", gSeason.youAge, gSeason.nation, gSeason.rival, gSeason.analyst, gSeason.plan, gSeason.protRank, gSeason.protLeft, gSeason.returnWeek, gSeason.careerId, gSeason.retired);
+    fprintf(f, "car2=%d %d %d %d %d %d %d %d %u %d %d\n", gSeason.youAge, gSeason.nation, gSeason.rival, gSeason.analyst, gSeason.plan, gSeason.protRank, gSeason.protLeft, gSeason.returnWeek, gSeason.careerId, gSeason.retired, gSeason.quickPlay);
     if (gSeason.yNo1Name[0]) fprintf(f, "no1=%s\n", gSeason.yNo1Name);
     for (int e = 0; e < SEASON_EVENTS; e++) {
         fprintf(f, "wk%d=%d %d %d %d %d", e, gSeason.prize[e], gSeason.cost[e], gSeason.income[e], gSeason.prac[e], gSeason.teamNews[e]);
@@ -1324,8 +1332,9 @@ bool SeasonLoad(void)
             }
         }
         else if (!strncmp(line, "car2=", 5)) {
-            int v[10] = { 0 }; unsigned id = 0;
-            if (sscanf(line + 5, "%d %d %d %d %d %d %d %d %u %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &id, &v[9]) >= 9) {
+            int v[11] = { 0 }; unsigned id = 0;
+            if (sscanf(line + 5, "%d %d %d %d %d %d %d %d %u %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &id, &v[9], &v[10]) >= 9) {
+                gSeason.quickPlay = v[10] != 0;
                 gSeason.youAge = v[0]; gSeason.nation = v[1]; gSeason.rival = v[2]; gSeason.analyst = v[3] != 0; gSeason.plan = v[4] & 3;
                 gSeason.protRank = v[5]; gSeason.protLeft = v[6]; gSeason.returnWeek = v[7]; gSeason.careerId = id; gSeason.retired = v[9] != 0;
             }
@@ -1448,6 +1457,7 @@ bool SeasonLoad(void)
     if (ver < 2) { memset(&gSeason, 0, sizeof(gSeason)); CustomLoad(); return false; }   // 前の形のセーブ（48 人）は続けられない
     gSeason.active = gSeason.n > 0;
     gSeason.injLive = true;
+    ReelLoad(ReelFile());   // この年の名場面
     if (gSeason.active) {   // 前の版のセーブ：年齢・申し出・目標を作る
         InitAges();
         if (!hasCar) { GenOffers(); PickGoal(); gSeason.bestRank = SeasonRank(SeasonYou()); }
@@ -1479,7 +1489,7 @@ int SeasonSlotInfo(int slot, char *info, int n)
     return 1;
 }
 bool SeasonSaveExists(void) { char tmp[96]; return SeasonSlotInfo(sSlot, tmp, sizeof(tmp)) == 1; }
-void SeasonDelete(void) { char fn[64]; snprintf(fn, sizeof(fn), "%s", SEASON_FILE); remove(SaveFile(fn)); StorePersist(fn); gSeason.active = false; }
+void SeasonDelete(void) { char fn[64]; snprintf(fn, sizeof(fn), "%s", SEASON_FILE); remove(SaveFile(fn)); StorePersist(fn); remove(ReelFile()); ReelReset(); gSeason.active = false; }
 // シーズンを離れる：自分の選手をふだんのもの（sweetspot_player.txt）に戻す
 void SeasonLeave(void) { if (gSeasonOwnsCustom) { SeasonSave(); gSeasonOwnsCustom = false; CustomLoad(); } }
 
@@ -1805,7 +1815,7 @@ static int HubCenter(int ev, int me, int myRank, int *sel)
 // 右上：今季の歩み（最近の大会から 3 つ、古い順）
 static void HubHistory(int ev)
 {
-    UiCard(1164, 120, 380, 313, 16, C_CARD, 1, C_CARDB);
+    UiCard(1164, 120, 380, 271, 16, C_CARD, 1, C_CARDB);
     UiText(UF_JP500, TR("Season so far", "今季の歩み"), 1193, 149, 14, C_MUTED, 0);
     int last = gSeason.finished ? SEASON_EVENTS : ev;
     int first = last - 3; if (first < 0) first = 0;
@@ -1840,20 +1850,21 @@ static void HubHistory(int ev)
 static int HubSettings(void)
 {
     int act = 0;
-    float x = 1164, y = 457, w = 380, h = 256;
+    float x = 1164, y = 415, w = 380, h = 298;
     UiCard(x, y, w, h, 16, C_CARD, 1, C_CARDB);
     float cx = x + 1 + 28, cw = w - 2 - 56, top = y + 1 + 24;
     UiText(UF_JP500, TR("Settings", "設定"), cx, top, 14, C_MUTED, 0);
     static const char *LV_EN[3] = { "Easy", "Normal", "Pro" }, *LV_JA[3] = { "やさしい", "ふつう", "プロ" };
-    const char *lab[3] = { TR("AI level", "AI の強さ"), TR("Style", "難しさ"), TR("Match length", "試合の長さ") };
-    const char *val[3] = {
+    const char *lab[4] = { TR("AI level", "AI の強さ"), TR("Style", "難しさ"), TR("Match length", "試合の長さ"), TR("Play", "試合の進め方") };
+    const char *val[4] = {
         gLang == LANG_JA ? LV_JA[gSeason.aiLevel % 3] : LV_EN[gSeason.aiLevel % 3],
         gSeason.style == STYLE_CASUAL ? TR("Casual", "カジュアル") : TR("Real", "リアル"),
         gSeason.lengthMode == 1 ? TR("1 set", "1セット") : gSeason.lengthMode == 2 ? TR("Tiebreak", "タイブレーク") : TR("Real (Bo3 / Bo5)", "現実（3・5セット）"),
+        gSeason.quickPlay ? TR("Key points only", "見どころだけ") : TR("Every point", "全部プレイ"),
     };
-    const char *keys[3] = { "L", "C", "M" };
+    const char *keys[4] = { "L", "C", "M", "H" };
     float ry = top + 20.3f + 8;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         float rh = 40;
         bool over = UiOver(cx - 8, ry, cw + 16, rh);
         float e = UiAnim(A_SET0 + i, over);
@@ -1874,14 +1885,15 @@ static int HubSettings(void)
         int ch = 0;
         if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) ch = 1;
         if (over && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) ch = -1;
-        if (IsKeyPressed(i == 0 ? KEY_L : i == 1 ? KEY_C : KEY_M)) ch = 1;
+        if (IsKeyPressed(i == 0 ? KEY_L : i == 1 ? KEY_C : i == 2 ? KEY_M : KEY_H)) ch = 1;
         if (ch) {
             if (i == 0) gSeason.aiLevel = (gSeason.aiLevel + 3 + ch) % 3;
             if (i == 1) gSeason.style = gSeason.style == STYLE_CASUAL ? STYLE_REAL : STYLE_CASUAL;
             if (i == 2) gSeason.lengthMode = (gSeason.lengthMode + 3 + ch) % 3;
+            if (i == 3) gSeason.quickPlay = !gSeason.quickPlay;
             SeasonSave();
         }
-        if (i < 2) UiRect(cx, ry + rh - 1, cw, 1, C_CARDB);
+        if (i < 3) UiRect(cx, ry + rh - 1, cw, 1, C_CARDB);
         ry += rh;
     }
     if (LineButton(A_ALLSET, cx, y + h - 1 - 24 - 44, cw, 44, 10, TR("All settings", "すべての設定"), 15, "P", false)) act = 5;
@@ -2045,6 +2057,9 @@ typedef enum { NK_YOU_TITLE, NK_YOU_RESULT, NK_YOU_INJURY, NK_YOU_RANK, NK_YOU_M
 #define IS_PRESS(k) ((k) >= NK_PRESS_HUMBLE && (k) <= NK_PRESS_SHORT)
 #define IS_PRE(k) ((k) >= NK_PRE_FIRST && (k) <= NK_PRE_FINAL)
 struct NewsItem { int kind, tpl, week, ev, a, b, n, m; };
+static int sCardReq = -1;               // 次の画面の前に作る画像（0 = 新聞の一面、1 = キャリアカード）
+static struct NewsItem sCardItem; static bool sCardItemOk = false;
+
 typedef struct { const char *hEn, *hJa, *bEn, *bJa; } NewsTpl;
 // 置き換え：{A} 主役 {B} 相手 {EV} 大会 {CITY} 街 {COURT} コート {SURF} コート種別 {N} {M} 数 {RA} {RB} 順位 {NEXT} 次の大会 {YOU} 自分
 static const NewsTpl NT_YOU_TITLE[] = {
@@ -3438,6 +3453,8 @@ static void TabNews(int ev)
         UiText(on ? UF_JP700 : UF_JP500, head, cx, ry + 31, UiFitPx(UF_JP500, head, 15, cw, 11, 0), on ? C_TEXT : UiHex(0xC8D1DE), 0);
     }
     sNewsSel = sel;
+    sCardItemOk = n > 0; if (n > 0) sCardItem = items[sel];   // 画像に保存する記事
+    if (n > 0 && IsKeyPressed(KEY_F)) sCardReq = 0;
     // 右：記事
     float dx = 640, dw = 904;
     UiCard(dx, y, dw, h, 16, C_CARD, 1, C_CARDB);
@@ -4129,6 +4146,7 @@ static int TabAwards(void)
     int act = 0, me = SeasonYou(), rk = SeasonRank(me);
     float top = 120, bot = 760;
     UiText(UF_BC700, TextFormat(TR("%d SEASON REVIEW", "%d 年シーズンの表彰"), SEASON_YEAR), 56, top - 4, 30, WHITE, 1);
+    if (ReelCount() > 0 && LineButton(A_AW0 + 3, 1544 - 330, top - 10, 330, 46, 10, TextFormat(TR("Watch the highlights (%d)", "1 年のハイライト映像（%d 本）"), ReelCount()), 15, "H", false)) act = 7;
     top += 44;
     // 左：あなたの 1 年
     {
@@ -4346,7 +4364,7 @@ static int TabRetire(void)
     float cx = 310, y = 172;
     UiText(UF_JP700, TR("RETIREMENT", "引退"), cx, y, 15, C_GOLD, 2); y += 30;
     UiText(UF_BC700, SeasonYouName(), cx, y, 56, WHITE, 1); y += 70;
-    int yrs = gSeason.nYears + (gSeason.finished ? 0 : 1);
+    int yrs = gSeason.nYears + 1;   // 今のシーズンも数える
     UiText(UF_JP400, TextFormat(TR("%d seasons  ・  retiring at %d  ・  %s", "%d シーズン ・ %d 歳で引退 ・ %s"), yrs, gSeason.youAge, SeasonNationName(gSeason.nation)), cx, y, 17, C_MUTED, 0); y += 50;
     int pz = gSeason.cPrize; for (int e = 0; e < SEASON_EVENTS; e++) pz += gSeason.finished ? 0 : gSeason.prize[e];
     const char *L[6] = { TR("Titles", "優勝"), TR("Grand Slams", "グランドスラム"), TR("Best ranking", "最高順位"), TR("Weeks at No.1", "1 位の週"), TR("Won-Lost", "勝敗"), TR("Prize money", "賞金") };
@@ -4395,6 +4413,87 @@ void SeasonBracketExtras(const Tournament *t, int W, int y)
         const char *rp = TextFormat(TR("Scouting %s: %s", "分析（%s）：%s"), SeasonPlayerName(opp), ScoutReport(opp, t->surface));
         UiDrawText(rp, W / 2 - UiMeasureText(rp, 16) / 2, y - 26, 16, UiHex(0x9CC0FF));
     }
+}
+
+// ======================= 画像に保存：新聞の一面・キャリアカード（SNS に貼れるように） =======================
+static void CardMsg(const char *m) { snprintf(sAchMsg, sizeof(sAchMsg), "%s", m); sAchT = GetTime(); }
+static void DrawFrontPage(const NewsItem *it)
+{
+    UiRect(0, 0, 1600, 900, UiHex(0xF3EFE6));   // 新聞の紙の色
+    Color ink = UiHex(0x15171C), sub = UiHex(0x5B5F68);
+    UiTextC(UF_BC700, "THE SWEET SPOT TIMES", 800, 34, 60, ink, 3);
+    UiRect(60, 112, 1480, 3, ink); UiRect(60, 120, 1480, 1, ink);
+    int ev = it->ev >= 0 && it->ev < SEASON_EVENTS ? it->ev : 0;
+    char place[96], month[32]; PlaceMonth(ev, place, sizeof(place), month, sizeof(month));
+    UiText(UF_JP500, TextFormat(TR("%d  ・  %s  ・  %s", "%d 年 ・ %s ・ %s"), SEASON_YEAR, month, EV[ev].name), 60, 130, 16, sub, 0);
+    UiTextR(UF_JP700, KindTag(it->kind), 1540, 130, 16, KindColor(it->kind).r > 200 && KindColor(it->kind).g > 200 ? ink : KindColor(it->kind), 1);
+    int nt; const NewsTpl *tp = KindTpl(it->kind, &nt);
+    char h[512], b[2048];
+    NewsFill(it, gLang == LANG_JA ? tp[it->tpl % nt].hJa : tp[it->tpl % nt].hEn, h, sizeof(h));
+    NewsFill(it, gLang == LANG_JA ? tp[it->tpl % nt].bJa : tp[it->tpl % nt].bEn, b, sizeof(b));
+    float hy = 172 + WrapText(UF_JP700, h, 60, 172, 52, 1480, 62, ink, true) + 22;
+    float pw = 900, ph = 900 - 60 - hy;
+    if (ph > 520) ph = 520;
+    DrawPhoto(it, 60, hy, pw, ph);
+    WrapText(UF_JP400, b, 60 + pw + 40, hy, 21, 1480 - pw - 40, 34, ink, true);
+    UiRect(60, 852, 1480, 1, sub);
+    UiText(UF_JP400, TextFormat(TR("SWEET SPOT  ・  season %d  ・  %s", "SWEET SPOT ・ %d 年シーズン ・ %s"), SEASON_YEAR, SeasonYouName()), 60, 862, 15, sub, 0);
+}
+static void DrawCareerCard(void)
+{
+    int me = SeasonYou();
+    UiRect(0, 0, 1600, 900, C_BG);
+    HubBackdrop();
+    UiCard(80, 70, 1440, 760, 24, C_CARD, 2, C_GOLD);
+    UiText(UF_BC700, "SWEET SPOT", 130, 110, 30, WHITE, 2);
+    UiTextR(UF_JP500, gSeason.retired ? TR("CAREER  -  RETIRED", "キャリア ・ 引退") : TextFormat(TR("CAREER  -  %d SEASONS", "キャリア ・ %d シーズン"), gSeason.nYears + 1), 1470, 116, 18, C_GOLD, 1);
+    UiText(UF_BC700, SeasonYouName(), 130, 170, 110, WHITE, 2);
+    UiText(UF_JP400, TextFormat(TR("%s  ・  age %d  ・  world #%d (best #%d)", "%s ・ %d 歳 ・ 世界 %d 位（最高 %d 位）"), SeasonNationName(gSeason.nation), gSeason.youAge, SeasonRank(me), gSeason.bestRank > 0 ? gSeason.bestRank : SeasonRank(me)), 135, 300, 24, C_MUTED, 0);
+    int pz = gSeason.cPrize; for (int e = 0; e < SEASON_EVENTS; e++) pz += gSeason.prize[e];
+    char V[6][40];
+    snprintf(V[0], 40, "%d", gSeason.pl[me].cT); snprintf(V[1], 40, "%d", gSeason.pl[me].cS); snprintf(V[2], 40, "%d", gSeason.pl[me].w1);
+    snprintf(V[3], 40, "%d-%d", gSeason.cWins + gSeason.wins, gSeason.cLosses + gSeason.losses); snprintf(V[4], 40, "%s", Money(pz));
+    snprintf(V[5], 40, "%d / %d", __builtin_popcount(gCareer.ach), ACH_COUNT);
+    const char *L[6] = { TR("Titles", "優勝"), TR("Grand Slams", "グランドスラム"), TR("Weeks at No.1", "1 位の週"), TR("Won-Lost", "勝敗"), TR("Prize money", "賞金"), TR("Achievements", "実績") };
+    for (int i = 0; i < 6; i++) {
+        float sx = 135 + (i % 3) * 460, sy = 380 + (i / 3) * 150;
+        UiText(UF_JP400, L[i], sx, sy, 20, C_MUTED, 0);
+        UiText(UF_BC700, V[i], sx, sy + 28, 72, i == 1 && gSeason.pl[me].cS ? C_GOLD : C_TEXT, 0);
+    }
+    if (gSeason.rival >= 0) UiText(UF_JP500, TextFormat(TR("Destined rival %s: %d-%d", "同期のライバル %s：%d 勝 %d 敗"), SeasonPlayerName(gSeason.rival), gSeason.h2h[gSeason.rival].w, gSeason.h2h[gSeason.rival].l), 135, 700, 24, UiHex(0xF2A0BE), 0);
+    UiText(UF_JP400, TextFormat(TR("Season %d  ・  %s", "%d 年シーズン ・ %s"), SEASON_YEAR, SeasonRepName(gSeason.rep)), 135, 750, 18, C_DIM, 0);
+}
+// 描いた絵をファイルに書く。ブラウザ版はダウンロード
+static void ExportCard(RenderTexture2D rt, const char *base)
+{
+    Image im = LoadImageFromTexture(rt.texture);
+    ImageFlipVertical(&im);
+    char name[96]; snprintf(name, sizeof(name), "%s_%d_%02d.png", base, SEASON_YEAR, gSeason.week);
+    const char *dir = PhotoDir();
+    char path[700];
+    if (dir) snprintf(path, sizeof(path), "%s/%s", dir, name); else snprintf(path, sizeof(path), "%s", name);
+    bool ok = ExportImage(im, path);
+    UnloadImage(im);
+#ifdef __EMSCRIPTEN__
+    if (ok) EM_ASM({ try { var n = UTF8ToString($0); var d = FS.readFile(n); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([d], { type: 'image/png' })); a.download = n; a.click(); } catch (e) {} }, path);
+#endif
+    CardMsg(ok ? TextFormat(TR("Saved: %s", "画像を保存：%s"), path) : TR("Could not save the image", "画像を保存できなかった"));
+}
+// 描く前に呼ぶ（SeasonPhotoPrepare の後）
+static void CardPrepare(int W, int H)
+{
+    if (sCardReq < 0) return;
+    int kind = sCardReq; sCardReq = -1;
+    if (kind == 0 && !sCardItemOk) return;
+    RenderTexture2D rt = LoadRenderTexture(1600, 900);
+    if (!rt.id) return;
+    BeginTextureMode(rt);
+    UiBegin(1600, 900, C_BG);
+    if (kind == 0) DrawFrontPage(&sCardItem); else DrawCareerCard();
+    EndTextureMode();
+    ExportCard(rt, kind == 0 ? "sweetspot_news" : "sweetspot_career");
+    UnloadRenderTexture(rt);
+    (void)W; (void)H;
 }
 
 // ---- 記者会見 ----
@@ -4556,6 +4655,7 @@ int SeasonScreen(int W, int H, float time)
     if (tab == 3 && IsKeyPressed(KEY_E)) sSub[3] = (sSub[3] + 1) % 5;   // 選手：戦績・体調・対戦成績・実績・歴代記録
     if (tab == 3 && IsKeyPressed(KEY_Q)) sSub[3] = (sSub[3] + 4) % 5;
     SeasonPhotoPrepare();   // ニュースの写真（BeginDrawing の前に、別の絵に描く）
+    CardPrepare(W, H);      // 画像に保存（新聞の一面・キャリアカード）
     BeginDrawing();
     UiBegin(W, H, C_BG);
     HubBackdrop();
@@ -4564,15 +4664,18 @@ int SeasonScreen(int W, int H, float time)
     if (tab == 6) {   // ---- 引退 ----
         int a = TabRetire();
         if (a) { act = a; if (a == 6) { gSeason.retired = true; SaveYouGreat(); } }
-        const char *K[1] = { "ENTER" }, *Lb[1] = { TR("Retire", "引退する") };
-        HubFooter(K, Lb, 1, "ESC", TR("Not yet - back", "まだ続ける"));
+        if (IsKeyPressed(KEY_F)) sCardReq = 1;
+        const char *K[2] = { "ENTER", "F" }, *Lb[2] = { TR("Retire", "引退する"), TR("Save career card", "キャリアカードを保存") };
+        HubFooter(K, Lb, 2, "ESC", TR("Not yet - back", "まだ続ける"));
     } else if (tab == 5) {   // ---- 年末の表彰 ----
         int a = TabAwards();
         if (a == 6) { a = 0; tab = 6; sRetireArm = 0; }   // 引退：まず引退の画面へ
         if (a) act = a;
         if (IsKeyPressed(KEY_ENTER) && tab == 5) act = 4;
-        const char *K[2] = { "ENTER", "X" }, *Lb[2] = { TR("Next season", "次のシーズンへ"), TR("Retire", "引退") };
-        HubFooter(K, Lb, 2, "ESC", TR("Home", "ホームへ"));
+        if (IsKeyPressed(KEY_F)) sCardReq = 1;                       // キャリアカードを画像で
+        if (IsKeyPressed(KEY_H) && ReelCount() > 0) act = 7;          // 1 年のハイライト映像
+        const char *K[4] = { "ENTER", "H", "F", "X" }, *Lb[4] = { TR("Next season", "次のシーズンへ"), TR("Highlights", "ハイライト映像"), TR("Save career card", "キャリアカードを保存"), TR("Retire", "引退") };
+        HubFooter(K, Lb, 4, "ESC", TR("Home", "ホームへ"));
     } else if (tab == 0) {   // ---- ホーム ----
         if (HubLeft(me, myRank, ev) == 1) tab = 2;
         int a = HubCenter(ev < SEASON_EVENTS ? ev : SEASON_EVENTS - 1, me, myRank, &sel);
@@ -4608,6 +4711,7 @@ int SeasonScreen(int W, int H, float time)
         if (sProfile >= 0) DrawProfile(sProfile);   // 選手のページ（いちばん上に）
         if (!profKeys && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) tab = 0;   // ほかのタブで Enter：ホームへ
         if (tab == 4) { const char *K[3] = { "ENTER", "1 / 2 / 3", "4 / 5 / 6" }, *Lb[3] = { TR("Home", "ホーム"), TR("Team", "チーム"), TR("Sponsor", "スポンサー") }; HubFooter(K, Lb, 3, "ESC", TR("Home", "ホームへ")); }
+        else if (tab == 1 && sSub[1] == 1) { const char *K[3] = { "ENTER", "Q / E", "F" }, *Lb[3] = { TR("Home", "ホーム"), TR("Switch", "切り替え"), TR("Save as image", "画像で保存") }; HubFooter(K, Lb, 3, "ESC", TR("Home", "ホームへ")); }
         else { const char *K[2] = { "ENTER", "Q / E" }, *Lb[2] = { TR("Home", "ホーム"), TR("Switch", "切り替え") }; HubFooter(K, Lb, tab == 2 ? 1 : 2, "ESC", TR("Home", "ホームへ")); }
     }
     if (tab != sTab) sProfile = -1;   // タブを変えたら閉じる
@@ -4675,3 +4779,14 @@ void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel,
     } else UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);   // 開く項目
     UiPopScale();
 }
+
+// 見どころだけプレイ：自動で進めるポイントでの自分の上乗せ（予想勝率・作戦・地元・準備・疲れから。-0.1〜0.1）
+float SeasonPointEdge(const Tournament *t)
+{
+    if (!t || t->event < 0 || !gSeason.active) return 0.0f;
+    int opp = TourOpponentPool(t);
+    float e = opp >= 0 ? (PredPct(opp) - 50) / 100.0f * 0.10f : 0.0f;
+    e += 0.5f * (SeasonMatchMods(t, NULL) + SeasonPrepBonus(t->surface)) - 0.04f * SeasonFatigueK();
+    return Clamp(e, -0.06f, 0.06f);
+}
+void SeasonRequestCard(int kind) { sCardReq = kind; }   // 画像に保存（0 新聞の一面 1 キャリアカード）。次の画面の前に作る

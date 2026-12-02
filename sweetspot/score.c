@@ -78,3 +78,28 @@ const char *ScoreText(const Score *s)
     }
     return TextFormat("%s - %s", PointName(s->points[sv]), PointName(s->points[rv]));
 }
+
+// 見どころ（見どころだけプレイで自分が打つポイント）：マッチ・セット・ブレークポイント、タイブレークの終盤（どちらかが 4 点以上）
+bool KeyPoint(const Score *s)
+{
+    int sv = CurrentServer(s), rv = 1 - sv;
+    Score t1 = *s, t2 = *s; AwardPoint(&t1, rv); AwardPoint(&t2, sv);
+    if (t1.over || t2.over) return true;
+    if (t1.sets[0] + t1.sets[1] != s->sets[0] + s->sets[1] || t2.sets[0] + t2.sets[1] != s->sets[0] + s->sets[1]) return true;
+    if (!s->tiebreak && (t1.games[rv] != s->games[rv] || t1.sets[rv] != s->sets[rv])) return true;
+    return s->tiebreak && (s->points[0] >= 4 || s->points[1] >= 4);
+}
+// 見どころまで自動で進める。サーブの側が 62% で取り、edge は自分（0）の上乗せ。離された・離した最大の差も更新する
+int QuickSimToKeyPoint(Score *s, float edge, int *trail, int *lead)
+{
+    int n = 0;
+    for (; n < 600 && !s->over && !KeyPoint(s); n++) {
+        int sv = CurrentServer(s);
+        float pw = Clamp((sv == 0 ? 0.62f : 0.38f) + edge, 0.15f, 0.85f);
+        AwardPoint(s, RandRange(0.0f, 1.0f) < pw ? 0 : 1);
+        int d = s->tbOnly ? (s->sets[1] - s->sets[0]) * 7 + s->points[1] - s->points[0] : (s->sets[1] - s->sets[0]) * 6 + s->games[1] - s->games[0];
+        if (trail && d > *trail) *trail = d;
+        if (lead && -d > *lead) *lead = -d;
+    }
+    return n;
+}

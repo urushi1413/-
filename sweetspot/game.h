@@ -867,6 +867,17 @@ const RFrame *RecClip(int *n);
 void RecSaveHighlight(long start, const char *caption, float score);
 int  HighlightCount(void);
 const RFrame *Highlight(int k, int *n, const char **caption);
+float HighlightScoreK(int k);
+// シーズンの名場面（年末のハイライト映像）
+bool KeyPoint(const Score *s);                                      // 見どころ：ブレーク・セット・マッチポイント、タイブレークの終盤
+int  QuickSimToKeyPoint(Score *s, float edge, int *trail, int *lead); // 見どころまで自動で進める（進めたポイントの数）
+void ReelReset(void);
+int  ReelCount(void);
+void ReelOffer(const RFrame *f, int n, const char *caption, float score, int ev);
+const RFrame *ReelClip(int k, int *n, const char **caption, int *ev);
+void ReelSave(const char *path);
+void ReelLoad(const char *path);
+const char *PhotoDir(void);   // 画像を保存する場所（ピクチャの SweetSpot。ブラウザ版は NULL）
 #define REPLAY_VIEWS 4   // リプレイのカメラ：横（中継）、自分の後ろ、ボールを追う、相手の後ろ
 Camera3D ReplayCamera(int view, Vector3 ball, Camera3D prev, bool first);
 void DrawReplayFrame(const RFrame *f, Camera3D cam);
@@ -999,6 +1010,7 @@ typedef struct {
     unsigned careerId;       // このキャリアの番号（殿堂・偉人で自分を見分ける）
     unsigned char recNews[SEASON_EVENTS]; short recVal[SEASON_EVENTS];   // recVal：記録の値 × 16 ＋ あといくつ   // 歴代記録の記事（1 優勝の記録に迫る 2 GS に迫る 3 優勝の記録を破る 4 GS の記録を破る）
     bool retired;            // 引退した（引退の画面）
+    bool quickPlay;          // 見どころだけプレイ（ブレーク・セット・マッチポイントとタイブレークの終盤だけ自分で打つ）
     short yNo1;              // 去年の年末 1 位（選手表の番号、-1 = なし）
     char  yNo1Name[40];
 } Season;
@@ -1087,6 +1099,9 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
+float SeasonPointEdge(const Tournament *t);   // 見どころだけプレイ：自動で進めるポイントでの自分の上乗せ（-0.1〜0.1）
+void SeasonReelSave(void);                   // 名場面をこのセーブのファイルに
+void SeasonRequestCard(int kind);
 extern int gSeasonNewNation;     // 新しいシーズンの自分の国（メニューで選ぶ）
 #define NATION_COUNT 12
 const char *SeasonNationName(int n);

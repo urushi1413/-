@@ -5,6 +5,7 @@
 #undef main
 #include <assert.h>
 int SeasonDebugNews(FILE *f);
+void SeasonNewsSelect(int i);
 void SeasonDebugSeedStats(FILE *f, int reps);
 
 static void FakeScore(Score *s, bool won, int setsToWin)
@@ -70,6 +71,28 @@ int main(void)
         printf("after finishing the year: year %d, money %d, nYears %d\n", gSeason.year, gSeason.money, gSeason.nYears);
         CloseWindow(); return 0;
     }
+    if (getenv("SEASON_QUICK")) {   // 見どころだけプレイ：どの長さでも試合が終わるか、1 試合で自分が打つポイントの数
+        const char *nm[4] = { "tiebreak", "1 set", "best of 3", "best of 5" }; int lens[4] = { 0, 1, 2, 3 };
+        for (int L = 0; L < 4; L++) {
+            long keyPts = 0, simPts = 0, wins = 0, maxKey = 0, minKey = 1 << 30; int bad = 0;
+            for (int m = 0; m < 3000; m++) {
+                Score sc = { 0 }; sc.setsToWin = LenSets(lens[L]); sc.setGames = LenGames(lens[L]);
+                if (lens[L] == 0) { sc.tbOnly = true; sc.tiebreak = true; }
+                int tr = 0, ld = 0, keys = 0, guard = 0;
+                while (!sc.over && guard++ < 2000) {
+                    simPts += QuickSimToKeyPoint(&sc, 0.02f, &tr, &ld);
+                    if (sc.over) { bad++; break; }   // 自動で試合が終わってはいけない（最後は必ず自分が打つ）
+                    if (!KeyPoint(&sc)) { bad++; break; }
+                    keys++; AwardPoint(&sc, RandRange(0.0f, 1.0f) < 0.5f ? 0 : 1);   // 見どころは自分が打つ（ここでは五分）
+                }
+                if (!sc.over) bad++;
+                keyPts += keys; if (keys > maxKey) maxKey = keys; if (keys < minKey) minKey = keys;
+                if (sc.sets[0] > sc.sets[1]) wins++;
+            }
+            printf("%-10s  key points per match %.1f (min %ld, max %ld), auto %.1f, you won %.0f%%, problems %d\n", nm[L], keyPts / 3000.0, minKey, maxKey, simPts / 3000.0, wins / 30.0, bad);
+        }
+        CloseWindow(); return 0;
+    }
     if (getenv("SEASON_FLOW")) {   // 試合の流れで記事の見出しが変わるか（決まった流れとスコア）
         struct { bool won; const char *sc; int trail, lead, myMP, oppMP; const char *what; int bp[4]; } C[] = {
             { true,  "7-6", 1, 1, 1, 4, "won, saved 4 match points",  { 2, 1, 2, 0 } },
@@ -133,6 +156,20 @@ int main(void)
                 SeasonSetTab(2); SeasonOpenProfile(b); Shot("shot_profile.png", 2, -1);
             }
             if (y == 1 && ev == 0) { FILE *f = fopen("news_y2.txt", "w"); SeasonDebugNews(f); fclose(f); }
+            if (y == 0 && ev == 10) {   // 画像に保存：新聞の一面（ニュースのタブで選んでいる記事）
+                SeasonSetTab(1); SeasonSetSub(1, 1); SeasonNewsSelect(0);
+                for (int k = 0; k < 6; k++) SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+                SeasonRequestCard(0); for (int k = 0; k < 3; k++) SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+                printf("card: %s\n", SeasonAchToast());
+                SeasonSetTab(0);
+            }
+            if (y == 0 && ev == 11) {   // 名場面：作り物の 2 本を入れて、保存して読み直す
+                static RFrame fr[120]; for (int k = 0; k < 120; k++) { fr[k].dt = 1.0f / 60.0f; fr[k].ball = (Vector3){ 0, 1, (float)k * 0.1f }; fr[k].ballOn = true; }
+                ReelOffer(fr, 120, "test clip A", 5.0f, 3); ReelOffer(fr, 60, "test clip B", 9.0f, 5); SeasonReelSave();
+                ReelReset(); SeasonLoad();
+                int n = 0, rev = -1; const char *cap = ""; ReelClip(1, &n, &cap, &rev);
+                printf("reel after reload: %d clips, second = '%s' (%d frames, event %d)\n", ReelCount(), cap, n, rev);
+            }
         }
         int me = SeasonYou();
         if (gSeason.rival >= 0) printf("  rival %s: rank %d, age %d, str %.1f/%.1f/%.1f, titles %d, h2h %d-%d\n", SeasonPlayerName(gSeason.rival), SeasonRank(gSeason.rival), gSeason.pl[gSeason.rival].age,
@@ -141,7 +178,8 @@ int main(void)
         printf("year %d: you age %d, rank %d, titles %d (slams %d), %d-%d, money %d, coach %d physio %d, sponsor %d, rep %d, press %d, acclim %.2f %.2f %.2f\n",
                2027 + gSeason.year, gSeason.youAge, SeasonRank(me), gSeason.titles, gSeason.slams, gSeason.wins, gSeason.losses, gSeason.money, gSeason.coach, gSeason.physio, gSeason.sponsor, gSeason.rep, press,
                gSeason.acclim[0], gSeason.acclim[1], gSeason.acclim[2]);
-        if (y == 0) { FILE *f = fopen("news_y1.txt", "w"); SeasonDebugNews(f); fclose(f); Shot("shot_awards.png", 5, -1); }
+        if (y == 0) { FILE *f = fopen("news_y1.txt", "w"); SeasonDebugNews(f); fclose(f); Shot("shot_awards.png", 5, -1);
+                      SeasonRequestCard(1); for (int k = 0; k < 3; k++) SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime()); printf("card: %s\n", SeasonAchToast()); }
         // セーブして読み直しても同じか
         int rk = SeasonRank(me), money = gSeason.money, wk = gSeason.week, ny = gSeason.nYears;
         SeasonSave(); assert(SeasonLoad());
