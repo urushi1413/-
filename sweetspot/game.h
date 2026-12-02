@@ -930,7 +930,7 @@ int  TourEntrantWins(const Tournament *t, int e);      // 出場者が勝った�
 #define SEASON_EVENTS 21
 #define SEASON_POOL   100    // ツアーの選手の数（自分・選手たち・架空の選手）。ランキングは 100 位まで
 enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_RR = -3, SR_WON = 20, SR_ROUND0 = 0 };
-typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; unsigned char age; signed char grow; signed char res[SEASON_EVENTS]; short cT, cS, w1; } SeasonPlayer;   // cT・cS・w1：通算の優勝・グランドスラム・1 位で迎えた週（歴代記録）   // res：今年の大会の結果（本戦で勝った数、-1 = 出ていない。ファイナルは 0 総当たり 1 準決勝 2 決勝 3 優勝）   // injUntil：けがで休む最後の週（-1 = けがなし）。age：年齢、grow：伸びしろ（年に何点伸びるかの目安 × 10）
+typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; unsigned char age; signed char grow; signed char res[SEASON_EVENTS]; short cT, cS, w1; unsigned char style, nick; } SeasonPlayer;   // style：プレースタイル（ST_*）、nick：異名がついた   // cT・cS・w1：通算の優勝・グランドスラム・1 位で迎えた週（歴代記録）   // res：今年の大会の結果（本戦で勝った数、-1 = 出ていない。ファイナルは 0 総当たり 1 準決勝 2 決勝 3 優勝）   // injUntil：けがで休む最後の週（-1 = けがなし）。age：年齢、grow：伸びしろ（年に何点伸びるかの目安 × 10）
 #define SEASON_YEARS 30      // 何年分の記録を持つか
 #define SEASON_LEAVERS 8     // 年の変わり目の引退・新人の記事（それぞれ何人まで）
 enum { PR_REST, PR_TRAIN, PR_SURFACE, PR_COUNT };   // 大会に出ない週の過ごし方：休む・基礎練習・次のコートの練習
@@ -1010,6 +1010,8 @@ typedef struct {
     unsigned careerId;       // このキャリアの番号（殿堂・偉人で自分を見分ける）
     unsigned char recNews[SEASON_EVENTS]; short recVal[SEASON_EVENTS];   // recVal：記録の値 × 16 ＋ あといくつ   // 歴代記録の記事（1 優勝の記録に迫る 2 GS に迫る 3 優勝の記録を破る 4 GS の記録を破る）
     bool retired;            // 引退した（引退の画面）
+    short aiNick[SEASON_EVENTS], aiFirst[SEASON_EVENTS], finalPair[SEASON_EVENTS];   // その週に異名がついた選手・初優勝した選手・決勝で再戦したライバルの組（-1 = なし）
+    struct { short a, b; unsigned char meet, aw; } fpair[32]; int nfp;                 // AI 選手どうしの決勝の対戦（何度目か・a の勝ち）
     bool quickPlay;          // 見どころだけプレイ（ブレーク・セット・マッチポイントとタイブレークの終盤だけ自分で打つ）
     short yNo1;              // 去年の年末 1 位（選手表の番号、-1 = なし）
     char  yNo1Name[40];
@@ -1099,6 +1101,13 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
+enum { PS_NONE, PS_BIGSERVE, PS_BASELINE, PS_COUNTER, PS_ALLROUND, PS_NET, PS_COUNT };   // プレースタイル
+const char *SeasonStyleName(int st);
+const char *SeasonNickname(int pi);   // 異名（なければ空）
+// 偉人とのエキシビション（歴代記録のページから）
+extern int gExhibGreat;               // 選んだ偉人（gCareer.greats の番号、-1 = なし）
+bool SeasonExhibitionSetup(int *persona, int *lookSeed, char *name, int nameCap, float *boost, int *setsToWin, int *surface);
+void SeasonExhibitionResult(bool won, const char *score);
 float SeasonPointEdge(const Tournament *t);   // 見どころだけプレイ：自動で進めるポイントでの自分の上乗せ（-0.1〜0.1）
 void SeasonReelSave(void);                   // 名場面をこのセーブのファイルに
 void SeasonRequestCard(int kind);
@@ -1496,7 +1505,7 @@ void  SfxScoreCall(const Score *sc, int server, int winner, int kind, float dela
 const char *SfxDir(void);
 
 // 偉人：どのセーブでも残る名選手（自分のキャリアと、引退した名選手）
-typedef struct { char name[32]; short titles, slams, w1, best, years; bool you, women; unsigned id; } Great;
+typedef struct { char name[32]; short titles, slams, w1, best, years, exW, exL; bool you, women; unsigned id; } Great;   // exW・exL：エキシビションでのあなたとの対戦成績
 #define GREAT_MAX 48
 // 記録（career.c → sweetspot_records.txt）：通算成績と自己ベスト。自動操作・スロー・難しさの切り替えを使った試合は数えない
 typedef struct {

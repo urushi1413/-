@@ -27,9 +27,12 @@ void CareerLoad(void)
             continue;
         }
         if (!strncmp(line, "great_", 6)) {   // 偉人：great_3=優勝 GS 1位週 最高 年数 自分 女子 id 名前
-            int i, t, sl, w1, b, y, me, wo; unsigned id; char nm[40] = { 0 };
-            if (sscanf(line, "great_%d=%d %d %d %d %d %d %d %u %39s", &i, &t, &sl, &w1, &b, &y, &me, &wo, &id, nm) == 10 && i >= 0 && i < GREAT_MAX) {
+            int i, t, sl, w1, b, y, me, wo, xw = 0, xl = 0; unsigned id; char nm[40] = { 0 };
+            bool ok = sscanf(line, "great_%d=%d %d %d %d %d %d %d %u %d %d %39s", &i, &t, &sl, &w1, &b, &y, &me, &wo, &id, &xw, &xl, nm) == 12;   // エキシビションの成績つき
+            if (!ok) { xw = xl = 0; ok = sscanf(line, "great_%d=%d %d %d %d %d %d %d %u %39s", &i, &t, &sl, &w1, &b, &y, &me, &wo, &id, nm) == 10; }
+            if (ok && i >= 0 && i < GREAT_MAX) {
                 Great *g = &gCareer.greats[i];
+                g->exW = (short)xw; g->exL = (short)xl;
                 g->titles = (short)t; g->slams = (short)sl; g->w1 = (short)w1; g->best = (short)b; g->years = (short)y; g->you = me != 0; g->women = wo != 0; g->id = id;
                 snprintf(g->name, sizeof(g->name), "%s", nm); for (char *c = g->name; *c; c++) if (*c == '_') *c = ' ';
                 if (gCareer.nGreats < i + 1) gCareer.nGreats = i + 1;
@@ -79,7 +82,7 @@ void CareerSave(void)
         const Great *g = &gCareer.greats[i];
         char nm[32]; snprintf(nm, sizeof(nm), "%s", g->name[0] ? g->name : "-");
         for (char *c = nm; *c; c++) if (*c == ' ') *c = '_';
-        fprintf(f, "great_%d=%d %d %d %d %d %d %d %u %s\n", i, g->titles, g->slams, g->w1, g->best, g->years, g->you ? 1 : 0, g->women ? 1 : 0, g->id, nm);
+        fprintf(f, "great_%d=%d %d %d %d %d %d %d %u %d %d %s\n", i, g->titles, g->slams, g->w1, g->best, g->years, g->you ? 1 : 0, g->women ? 1 : 0, g->id, g->exW, g->exL, nm);
     }
     fclose(f);
     StorePersist(CAREER_FILE);
@@ -149,6 +152,9 @@ void CareerUpsertGreat(const Great *g)
             at = lo;
         }
     }
+    short xw = gCareer.greats[at].exW, xl = gCareer.greats[at].exL;
+    bool keepEx = at < gCareer.nGreats && gCareer.greats[at].id == g->id && !strcmp(gCareer.greats[at].name, g->name);
     gCareer.greats[at] = *g;
+    if (keepEx) { gCareer.greats[at].exW = xw; gCareer.greats[at].exL = xl; }   // 書き換えても、エキシビションの成績は残す
     CareerSave();
 }

@@ -251,3 +251,25 @@ static const NewsTpl NT_RECORD_BROKEN[] = {
       "{YOU} now holds the all-time record: {M} {RECW}. No player in the history of the tour has done more.\n\"I grew up watching the legends. To be next to them is unreal,\" {YOU} said.",
       "{YOU}が歴代最多記録を塗り替えた。{RECW}は{M}。ツアーの歴史上、誰も成し遂げたことのない数字だ。\n「伝説の選手たちを見て育った。その隣に並ぶなんて信じられない」と{YOU}は語った。" },
 };
+// AI 選手どうしの物語
+static const NewsTpl NT_AI_FIRSTTITLE[] = {
+    { "{A} wins a first career title at {EV}", "{A}、{EV}でツアー初優勝",
+      "It has been a long road for {A}, now ranked #{RA}. In {CITY} it finally happened: a first title on tour.\n\"I have dreamed of this since I was a kid,\" {A} said, holding the trophy with both hands.",
+      "長い道のりだった。世界{RA}位の{A}が、{CITY}でついにツアー初優勝を果たした。\n「子どものころからずっと夢見ていた」と、{A}は両手でトロフィーを抱えた。" },
+    { "Breakthrough week for {A}", "{A}、殻を破る初タイトル",
+      "{A} ({STYLE}) beat {B} in the final to win {EV}, a first trophy on tour.\nThe locker room was full of handshakes: \"Everybody likes {A},\" said one player.",
+      "{STYLE}の{A}が決勝で{B}を破り、{EV}を制した。ツアー初のトロフィーだ。\nロッカールームでは祝福の握手が続いた。「みんな{A}のことが好きなんだ」とある選手は話した。" },
+};
+static const NewsTpl NT_AI_NICKNAME[] = {
+    { "\"{NICK}\": {A} earns a name", "「{NICK}」{A}に異名",
+      "With a {N}th title, {A} has become one of the faces of the tour. Fans have started calling the {STYLE} \"{NICK}\".\n\"I like it,\" {A} laughed. \"Just don't ask me to live up to it every week.\"",
+      "{N}度目の優勝で、{A}はツアーの顔の一人になった。ファンはこの{STYLE}を「{NICK}」と呼び始めている。\n「気に入っている。でも毎週それにふさわしいプレーを求めないでほしい」と{A}は笑った。" },
+};
+static const NewsTpl NT_AI_RIVALRY[] = {
+    { "{A} and {B} meet in another final", "またもこの 2 人、{A}と{B}が決勝で{FPM}度目の対決",
+      "It is becoming the rivalry of the tour: {A} and {B} met in a final for the {FPM}th time, and {A} won {SCORE}.\nIn finals, {A} now leads {FPH}. Fans are already looking forward to the next one.",
+      "ツアーを代表するライバル関係になりつつある。{A}と{B}が決勝で{FPM}度目の対戦を迎え、{A}が{SCORE}で勝った。\n決勝での対戦成績は{FPH}。ファンはもう次の対決を待ちわびている。" },
+    { "{A} vs {B}: the final everyone expected", "{A}対{B}、誰もが予想した決勝",
+      "Once again the two best players of the week met for the title. {A} beat {B} {SCORE}.\nTheir record in finals: {FPH}.",
+      "今週もまた、2 人がタイトルをかけて向き合った。{A}が{B}を{SCORE}で下した。\n2 人の決勝での対戦成績は{FPH}。" },
+};

@@ -876,7 +876,8 @@ int main(void)
     float bracketWait = 0.0f;          // 組み合わせ表に移ってすぐは入力を受け付けない（移るときの Enter が残っていて、表が一瞬で消えないように）
     static Tournament tour = { 0 };      // 大会
     static char oppShort[24] = "";       // 大会の予選上がりの名前（試合中の表示用）
-#define OPP_SHORT ((ai.persona == 0 && tour.active && oppShort[0]) ? oppShort : PERSONAS[ai.persona].shortName)
+    bool  exhib = false; float exhibBoost = 0.0f;   // シーズン：偉人とのエキシビション（終わったらハブへ戻る）
+#define OPP_SHORT ((ai.persona == 0 && (tour.active || exhib) && oppShort[0]) ? oppShort : PERSONAS[ai.persona].shortName)
     int slamSel = 0;                     // メニューで選んだグランドスラム（4 = シーズン）
     // 画面の表示：0 FULL（全部）1 CLEAN（操作説明と状態の行を消す）2 MINIMAL（スコアと溜めのゲージだけ）3 OFF（中継のようにスコアだけ）
     int hudLevel = 1;   // 画面の表示：初めての人は「すっきり」から（全部は F1）
@@ -1065,6 +1066,18 @@ int main(void)
             else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
             else if (act == 4) SeasonNextYear();   // 年末の表彰のあと：次の年へ（年齢・引退・新人・ポイントは持ち越し）
             else if (act == 6) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
+            else if (act == 8) {   // 偉人とのエキシビション
+                int ps = 0, ls = -1, stw = 2, sf = 0; float bst = 0.0f; char nm[48];
+                if (SeasonExhibitionSetup(&ps, &ls, nm, sizeof(nm), &bst, &stw, &sf)) {
+                    exhib = true; exhibBoost = bst; tour.active = false;
+                    const char *sp = strrchr(nm, ' '); snprintf(oppShort, sizeof(oppShort), "%.23s", sp ? sp + 1 : nm);
+                    for (char *c = oppShort; *c; c++) *c = (char)toupper((unsigned char)*c);
+                    ai.persona = ps; gOppLookSeed = ls; gWomen = gSeason.women; gSurface = (SurfaceType)sf; setsToWin = stw;
+                    ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style;
+                    mode = MODE_MATCH; forceRestart = true; app = APP_PLAY; inputLockT = INPUT_LOCK;
+                    mouseLocked = true; DisableCursor(); skipMouseDelta = true;
+                }
+            }
             else if (act == 7 && ReelCount() > 0) {   // 1 年のハイライト映像（リプレイの仕組みで。終わったらハブに戻る）
                 rp.on = true; rp.mode = 2; rp.clip = 0; rp.idx = 0; rp.t = rp.acc = 0.0f; rp.first = true; rp.view = 0;
                 app = APP_PLAY; mouseLocked = false; EnableCursor();
@@ -1485,6 +1498,7 @@ int main(void)
                 } else if (it == MI_TITLE && app == APP_PAUSE && tour.active && tour.event >= 0 && !seasonQuitArm) {
                     seasonQuitArm = true;   // シーズンの試合の途中：もう一度押したら棄権（いきなり負けにしない）
                 } else if (it == MI_TITLE) {
+                    if (exhib) { exhib = false; gExhibGreat = -1; SeasonLeave(); }   // エキシビションをやめた（シーズンの自分の選手を戻す）
                     seasonQuitArm = false;
                     if (tour.active && tour.event >= 0) {   // シーズンの大会の途中：この試合は負け（棄権）にして、大会を終える
                         int opp = TourOpponentPool(&tour);
@@ -2017,6 +2031,12 @@ int main(void)
                 if (press) { SeasonPressBegin(pressOpp, pressWon, pressWon ? TourOpponentPool(&tour) : -1, tour.event, pressRound); app = APP_PRESS; }
                 continue;
             }
+            if (exhib) {   // 偉人とのエキシビションが終わった：成績を残してハブへ
+                char sc[40]; TourScoreText(&score, 0, sc, sizeof(sc));
+                SeasonExhibitionResult(score.sets[0] > score.sets[1], sc);
+                exhib = false; app = APP_SEASON; SeasonSetTab(3); mouseLocked = false; EnableCursor();
+                continue;
+            }
             restart = true;
         }
         if (IsKeyPressed(KEY_B) && !DEMO_ONLY && !(SALE_ONLY && tour.active && matchLive)) {   // 体験版は自動操作なし。売る版の大会の試合中もなし
@@ -2058,7 +2078,7 @@ int main(void)
                 else if (stake[0]) { snprintf(toast, sizeof(toast), "%s", stake); toastT = 4.0f; }
                 else if (att > 0) { snprintf(toast, sizeof(toast), TR("Attendance: %d", "観客 %d 人"), att); toastT = 3.0f; }
             } else gCrowdFill = (tour.active && mode == MODE_MATCH) ? 0.80f + 0.05f * tour.round : 0.95f;   // グランドスラムのモードは勝ち上がるほど満員、ふつうの試合はほぼ満員
-            if (!(tour.active && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
+            if (!((tour.active || exhib) && ai.persona == 0)) gOppLookSeed = -1;   // 架空の選手の見た目は大会の試合だけ
             gFatigueK = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? SeasonFatigueK() : 0.0f;   // シーズン：疲れていると足が重く、ミスが増える
             gPlanErrMul = 1.0f; if (tour.active && tour.event >= 0 && mode == MODE_MATCH) SeasonMatchMods(&tour, &gPlanErrMul);   // シーズン：作戦（守り重視はミスが減る、攻撃重視は増える）
             sugPending = 0;
@@ -2077,7 +2097,7 @@ int main(void)
             int lvl = ai.level, per = ai.persona;
             ai = (Opponent){ 0 };
             ai.level = lvl; ai.persona = per;
-            ai.boost = (tour.active && mode == MODE_MATCH) ? (tour.event >= 0 ? TourOpponentBoost(&tour) : TourBoostT(&tour)) : 0.0f;   // 大会：ラウンドごとに相手を強く
+            ai.boost = (tour.active && mode == MODE_MATCH) ? (tour.event >= 0 ? TourOpponentBoost(&tour) : TourBoostT(&tour)) : (exhib && mode == MODE_MATCH) ? exhibBoost : 0.0f;   // 大会：ラウンドごとに相手を強く
             ai.pos = AiHome();
             if (mode == MODE_RETURN) P.pos = ReturnPosVs(true, false, -0.6f);   // リターン練習：始めからレシーブの位置に（最初はデュースサイド。真ん中に立たない）
             ai.anim.swingT = -1.0f;

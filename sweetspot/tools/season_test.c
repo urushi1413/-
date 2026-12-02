@@ -6,6 +6,7 @@
 #include <assert.h>
 int SeasonDebugNews(FILE *f);
 void SeasonNewsSelect(int i);
+void SeasonSelectExhibition(int gi);
 void SeasonDebugSeedStats(FILE *f, int reps);
 
 static void FakeScore(Score *s, bool won, int setsToWin)
@@ -197,6 +198,21 @@ int main(void)
     }
     Shot("shot_hall.png", 3, 3);
     SeasonOpenProfile(-1); Shot("shot_records.png", 3, 4);
+    {   // AI 選手の物語：異名・決勝の再戦
+        int nick = 0, styles[PS_COUNT] = { 0 }, best = -1;
+        for (int i = 0; i < gSeason.n; i++) { styles[gSeason.pl[i].style % PS_COUNT]++; if (gSeason.pl[i].nick) { nick++; if (best < 0 || gSeason.pl[i].cT > gSeason.pl[best].cT) best = i; } }
+        printf("styles: none %d big %d base %d counter %d all %d net %d; nicknames %d; final pairs %d\n", styles[0], styles[1], styles[2], styles[3], styles[4], styles[5], nick, gSeason.nfp);
+        for (int i = 0; i < gSeason.nfp && i < 4; i++) printf("  final pair: %s vs %s, %d finals, %d-%d\n", SeasonPlayerName(gSeason.fpair[i].a), SeasonPlayerName(gSeason.fpair[i].b), gSeason.fpair[i].meet, gSeason.fpair[i].aw, gSeason.fpair[i].meet - gSeason.fpair[i].aw);
+        if (best >= 0) { printf("  nickname: %s = %s (%s)\n", SeasonPlayerName(best), SeasonNickname(best), SeasonStyleName(gSeason.pl[best].style)); SeasonOpenProfile(best); Shot("shot_nick.png", 2, -1); SeasonOpenProfile(-1); }
+    }
+    if (gCareer.nGreats > 0) {   // 偉人とのエキシビション
+        int gi = 0; for (int i = 0; i < gCareer.nGreats; i++) if (!gCareer.greats[i].you) gi = i;
+        SeasonSelectExhibition(gi); Shot("shot_exhib.png", 3, 4); SeasonSelectExhibition(-1);
+        gExhibGreat = gi; int ps, ls, stw, sf; float bst; char nm[48];
+        bool ok = SeasonExhibitionSetup(&ps, &ls, nm, sizeof(nm), &bst, &stw, &sf);
+        printf("exhibition vs %s: ok %d persona %d boost %.2f sets %d surface %d\n", nm, ok, ps, bst, stw, sf);
+        SeasonExhibitionResult(true, "6-4"); printf("  %s\n", SeasonAchToast());
+    }
     {   // 偉人
         printf("greats: %d\n", gCareer.nGreats);
         for (int i = 0; i < gCareer.nGreats && i < 8; i++) printf("  %s%s titles %d slams %d w1 %d\n", gCareer.greats[i].name, gCareer.greats[i].you ? " (you)" : "", gCareer.greats[i].titles, gCareer.greats[i].slams, gCareer.greats[i].w1);
