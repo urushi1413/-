@@ -1440,6 +1440,8 @@ const char *DemoLastCode(void);         // 残してあるコード（なけれ�
 #else
 #define DEMO_ONLY 0
 #endif
+// シーズン：製品版はいつも。体験版はパソコン（マウスとキーボード）のときだけ、1 年目まで（2 年目は製品版で）
+#define SEASON_AVAILABLE (!DEMO_ONLY || !MOBILE_ONLY)
 
 // audio.c：効果音（sounds フォルダの録音ファイル）
 // ---- 時間帯と天気（render.c） ----

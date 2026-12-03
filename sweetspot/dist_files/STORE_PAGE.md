@@ -106,18 +106,19 @@ Mouse and keyboard (WASD to move, mouse to aim, click to hit). Keyboard-only pla
 体験版はブラウザで遊べる版（`make web` で作る `web/out/`）。製品版とは別の、無料の itch.io ページに置く
 （有料のページに置いたブラウザ版は、買った人しか遊べないことがあるため）。体験版のページから製品版のページへリンクする。
 
-- 体験版でできること：試合（1 セット）を 2 回まで、練習は何度でも、選手と試合の設定、キー設定。グランドスラムは製品版だけ
+- 体験版でできること（シーズン追加後）：シーズンの 1 年目（21 大会・年末の表彰まで。2 年目からは製品版。パソコンのブラウザだけ、スマホでは出ない）
+- 前の体験版でできたこと：試合（1 セット）を 2 回まで、練習は何度でも、選手と試合の設定、キー設定。グランドスラムは製品版だけ
   （試合は 1 ポイントでも始めたら 1 回。回数はブラウザに保存するので、ブラウザのデータを消すと戻る）
 - 体験版ではスロー（T）と自動操作（B）は使えない（チャレンジのため）
 
 ### 体験版のページの文章
 
 - 日本語：
-  ブラウザですぐ遊べる SWEET SPOT の体験版です（1 セットの試合を 2 回まで、練習は何度でも）。
+  ブラウザですぐ遊べる SWEET SPOT の体験版です。シーズンモードは 1 年目まで遊べます（パソコンのブラウザ）。
   【チャレンジ】AI の強さ「ふつう」以上・難しさ「リアル」で試合に勝つと、画面に「勝利の証明コード」が出ます。
   コードを（連絡先）に送ってくれた方に、製品版を無料でお渡しします（1 つのコードで 1 回。先着、予告なく終わることがあります）。
 - English:
-  Play SWEET SPOT in your browser (two 1-set matches, unlimited practice).
+  Play SWEET SPOT in your browser. The first year of Season mode is included (PC browsers).
   CHALLENGE: beat the AI on NORMAL or PRO with the REAL style and you get a proof code on screen.
   Send the code to (contact) and get the full game free (one copy per code; may end without notice).
 

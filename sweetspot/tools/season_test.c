@@ -131,7 +131,7 @@ int main(void)
         CloseWindow(); return 0;
     }
     printf("start: rank %d, money %d, offers %d %d %d, goal %s\n", SeasonRank(SeasonYou()), gSeason.money, gSeason.offer[0], gSeason.offer[1], gSeason.offer[2], SeasonGoalText(gSeason.goalKind, gSeason.goalTarget));
-    int press = 0, years = 10;
+    int press = 0, years = getenv("SEASON_TEST_YEARS") ? atoi(getenv("SEASON_TEST_YEARS")) : 10;
     float skill = 0.52f;
     for (int y = 0; y < years; y++) {
         while (!gSeason.finished) {
@@ -180,6 +180,7 @@ int main(void)
                2027 + gSeason.year, gSeason.youAge, SeasonRank(me), gSeason.titles, gSeason.slams, gSeason.wins, gSeason.losses, gSeason.money, gSeason.coach, gSeason.physio, gSeason.sponsor, gSeason.rep, press,
                gSeason.acclim[0], gSeason.acclim[1], gSeason.acclim[2]);
         if (y == 0) { FILE *f = fopen("news_y1.txt", "w"); SeasonDebugNews(f); fclose(f); Shot("shot_awards.png", 5, -1);
+                      if (DEMO_ONLY) { SeasonNextYear(); printf("demo: after NextYear year %d finished %d (must stay 0 / 1)\n", gSeason.year, gSeason.finished); }
                       SeasonRequestCard(1); for (int k = 0; k < 3; k++) SeasonScreen(GetScreenWidth(), GetScreenHeight(), (float)GetTime()); printf("card: %s\n", SeasonAchToast()); }
         // セーブして読み直しても同じか
         int rk = SeasonRank(me), money = gSeason.money, wk = gSeason.week, ny = gSeason.nYears;

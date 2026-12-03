@@ -1064,7 +1064,8 @@ int main(void)
                 else if (SeasonEnter(&tour)) { app = APP_BRACKET; bracketWait = 0.4f; }
             } else if (act == 2) SeasonSkip();
             else if (act == 3) { SeasonLeave(); app = APP_TITLE; menuSel = 0; }
-            else if (act == 4) SeasonNextYear();   // 年末の表彰のあと：次の年へ（年齢・引退・新人・ポイントは持ち越し）
+            else if (act == 4) SeasonNextYear();
+            else if (act == 9) OpenFullGamePage();   // 体験版：2 年目は製品版で   // 年末の表彰のあと：次の年へ（年齢・引退・新人・ポイントは持ち越し）
             else if (act == 6) { SeasonLeave(); SeasonDelete(); app = APP_TITLE; menuSel = 0; }
             else if (act == 8) {   // 偉人とのエキシビション
                 int ps = 0, ls = -1, stw = 2, sf = 0; float bst = 0.0f; char nm[48];
@@ -1189,7 +1190,7 @@ int main(void)
                 items[n++] = MI_PLAY;
                 if (app == APP_TITLE) items[n++] = MI_TUTORIAL;
                 if (app == APP_TITLE && !DEMO_ONLY) items[n++] = MI_TOURNAMENT;   // 体験版はグランドスラムなし
-                if (app == APP_TITLE && !DEMO_ONLY) items[n++] = MI_SEASON;       // シーズン（製品版だけ）
+                if (app == APP_TITLE && SEASON_AVAILABLE) items[n++] = MI_SEASON;   // シーズン（体験版は 1 年目まで）
                 if (app == APP_PAUSE) items[n++] = MI_PG_MATCH;   // タイトルでは「プレイ」から選手と試合へ
                 items[n++] = MI_PG_SETTINGS;
                 if (app == APP_TITLE) items[n++] = MI_LANG;   // 言語はタイトルでも変えられる（設定の奥まで行かなくても）
@@ -1316,7 +1317,7 @@ int main(void)
                 menuPage = 2; selWant = MI_PG_RULES; n = 0; activate = false; change = 0;
             } else if (escMenu && !nameEditing && !keyWaiting) {
                 if (menuPage != 0) { int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;   // 前のページへ
-                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
+                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && SEASON_AVAILABLE) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
                     n = 0; activate = false; change = 0; }
                 else if (app == APP_PAUSE) { activate = true; menuSel = 0; }   // Esc でそのまま戻る
@@ -1473,7 +1474,7 @@ int main(void)
                 else if (it == MI_CREDITS) { menuPage = 4; menuSel = 0; }
                 else if (it == MI_BACK) {
                     int back = menuPage == 1 ? MI_PG_MATCH : menuPage == 3 ? MI_TOURNAMENT : menuPage == 4 ? MI_CREDITS : MI_PG_SETTINGS; menuPage = 0; menuSel = 0;
-                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
+                    int m0[10], k0 = 0; m0[k0++] = MI_PLAY; if (app == APP_TITLE) m0[k0++] = MI_TUTORIAL; if (app == APP_TITLE && !DEMO_ONLY) m0[k0++] = MI_TOURNAMENT; if (app == APP_TITLE && SEASON_AVAILABLE) m0[k0++] = MI_SEASON; if (app == APP_PAUSE) m0[k0++] = MI_PG_MATCH; m0[k0++] = MI_PG_SETTINGS; if (app == APP_TITLE) m0[k0++] = MI_LANG; if (app == APP_TITLE && DEMO_ONLY) m0[k0++] = MI_FULLGAME; if (app == APP_TITLE) m0[k0++] = MI_CREDITS;
                     for (int q = 0; q < k0; q++) if (m0[q] == back) menuSel = q;
                 } else if (it == MI_SEA_PLAYER) {   // このセーブの自分の選手（シーズンで増えた点数を割り振る）
                     if (SeasonLoad()) { seasonEditBack = true; menuPage = 8; menuSel = 0; }
@@ -1552,7 +1553,7 @@ int main(void)
                                         CareerWon(), CareerPlayed() - CareerWon(), gCareer.bestServeKmh, CareerTitles()), px + 4, ty0 + (firstRun ? 26 : 0), 18, (Color){ 200, 220, 255, 255 });
                 if (DEMO_ONLY) {
                     int left = DEMO_MATCHES - DemoMatchesUsed(); if (left < 0) left = 0;
-                    DrawText(DEMO_MATCHES == 0 ? TR("DEMO  -  Tiebreak matches. Grand Slam & full matches in the full game.", "体験版  -  タイブレークの試合。グランドスラムなどは製品版で")
+                    DrawText(DEMO_MATCHES == 0 ? (SEASON_AVAILABLE ? TR("DEMO  -  Season: the first year. Year 2 onwards in the full game.", "体験版  -  シーズンは 1 年目まで遊べる。2 年目からは製品版で") : TR("DEMO  -  Tiebreak matches. Grand Slam & full matches in the full game.", "体験版  -  タイブレークの試合。グランドスラムなどは製品版で"))
                              : left > 0 ? TextFormat(TR("DEMO  -  Tiebreak matches: %d left.", "体験版  -  タイブレークの試合はあと %d 回"), left)
                                       : TR("DEMO  -  No matches left. Get the full game for more!", "体験版  -  試合はここまで。続きは製品版で"),
                              px + 4, 232, 20, (Color){ 120, 220, 255, 255 });
@@ -1983,6 +1984,7 @@ int main(void)
             // 提案：補助ありで（補助を使わずに）勝ったら、リアルを 1 回だけ勧める
             //   体験版：勝ち負けに関係なく、チャレンジの条件（リアル・AI ふつう以上）でなければ、1 回目の試合の後にチャレンジを勧める
             bool demoNotChal = DEMO_ONLY && !(style == STYLE_REAL && ai.level >= 1);
+            if (tour.active && tour.event >= 0) demoNotChal = false;   // シーズンの試合のあとは勧めない（組み合わせ表へ）
             if (DEMO_ONLY ? demoNotChal : (!hintRealDone && style == STYLE_CASUAL && score.sets[0] > score.sets[1] && !matchAssisted)) {   // 体験版：チャレンジの条件でなければ毎回聞く
                 if (!DEMO_ONLY) { hintRealDone = true; SaveSettings(); }
                 suggestKind = 1; suggested = true;
@@ -2113,7 +2115,7 @@ int main(void)
             AtmosNewMatch();   // 時間帯と天気（おまかせなら試合ごとに変わる）
             gUmpSide = -1; changePending = changeActive = false;   // 審判台は自分から見て左から
             SfxSetLineJudges(false);   // アウトのコールはどのコートでも同じ声に（クレーだけ線審の叫び声だったのをそろえた）
-            if (MOBILE_ONLY || DEMO_ONLY) setsToWin = 0;   // スマホ版・体験版はいつもタイブレーク
+            if (MOBILE_ONLY || (DEMO_ONLY && !(tour.active && tour.event >= 0))) setsToWin = 0;   // スマホ版・体験版はいつもタイブレーク（体験版のシーズンは、シーズンの試合の長さ）
             score.setsToWin = LenSets(setsToWin); score.setGames = LenGames(setsToWin);
             if (setsToWin == 0) { score.tbOnly = true; score.tiebreak = true; }   // タイブレークだけの試合：最初からタイブレーク
             ai.tilt = 0.0f;

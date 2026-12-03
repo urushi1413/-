@@ -958,7 +958,7 @@ static void ResetYear(void)
 // 年末：表彰を見たあと、次の年へ
 void SeasonNextYear(void)
 {
-    if (!gSeason.finished) return;
+    if (!gSeason.finished || DEMO_ONLY) return;   // 体験版は 1 年目まで
     int me = SeasonYou(), rk = SeasonRank(me);
     int yp = 0; for (int e = 0; e < SEASON_EVENTS; e++) yp += gSeason.prize[e];
     if (gSeason.nYears >= SEASON_YEARS) {   // いちばん古い年を捨てる
@@ -4405,10 +4405,11 @@ static int TabAwards(void)
         float e = UiAnim(A_AW0, over);
         UiPushScale(x + w / 2, y + h / 2, 1.0f + 0.03f * e);
         UiRound(x, y, w, h, 12, UiLift(C_LIME, 0.22f * e));
-        const char *l = TextFormat(TR("Start the %d season", "%d 年のシーズンへ"), SEASON_YEAR + 1);
+        const char *l = DEMO_ONLY ? TR("Year 2 and beyond: get the full game", "2 年目からは製品版で（itch.io）") : TextFormat(TR("Start the %d season", "%d 年のシーズンへ"), SEASON_YEAR + 1);
         UiTextC(UF_JP700, l, x + w / 2, y + (h - UiTextH(UF_JP700, 20)) / 2, 20, C_BG, 0);
         UiPopScale();
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) act = 4;
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) act = DEMO_ONLY ? 9 : 4;
+        if (DEMO_ONLY) UiText(UF_JP400, TR("The demo ends after the first season. In the full game your career goes on for years: rivals grow, players retire, legends are born.", "体験版のシーズンはここまで。製品版では何年でも続けられる：ライバルが育ち、選手が引退し、偉人が生まれる"), x, y - 17, 12, C_LIME, 0);
         float rx = x + w + 16, rw = 204;
         bool o2 = UiOver(rx, y, rw, h);
         float e2 = UiAnim(A_AW0 + 1, o2);
@@ -4860,10 +4861,10 @@ int SeasonScreen(int W, int H, float time)
         int a = TabAwards();
         if (a == 6) { a = 0; tab = 6; sRetireArm = 0; }   // 引退：まず引退の画面へ
         if (a) act = a;
-        if (IsKeyPressed(KEY_ENTER) && tab == 5) act = 4;
+        if (IsKeyPressed(KEY_ENTER) && tab == 5) act = DEMO_ONLY ? 9 : 4;
         if (IsKeyPressed(KEY_F)) sCardReq = 1;                       // キャリアカードを画像で
         if (IsKeyPressed(KEY_H) && ReelCount() > 0) act = 7;          // 1 年のハイライト映像
-        const char *K[4] = { "ENTER", "H", "F", "X" }, *Lb[4] = { TR("Next season", "次のシーズンへ"), TR("Highlights", "ハイライト映像"), TR("Save career card", "キャリアカードを保存"), TR("Retire", "引退") };
+        const char *K[4] = { "ENTER", "H", "F", "X" }, *Lb[4] = { DEMO_ONLY ? TR("Full game", "製品版へ") : TR("Next season", "次のシーズンへ"), TR("Highlights", "ハイライト映像"), TR("Save career card", "キャリアカードを保存"), TR("Retire", "引退") };
         HubFooter(K, Lb, 4, "ESC", TR("Home", "ホームへ"));
     } else if (tab == 0) {   // ---- ホーム ----
         if (HubLeft(me, myRank, ev) == 1) tab = 2;
