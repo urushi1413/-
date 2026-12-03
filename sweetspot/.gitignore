@@ -13,3 +13,12 @@ web/out/
 web/demo_secret.txt
 web/used_codes.txt
 web/mobile/
+sweetspot_records.txt
+build/
+web/mobile_demo/
+web/demo/
+sweetspot_season.txt
+sweetspot_player.txt
+season_test
+shot_*.png
+news_y*.txt

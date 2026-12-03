@@ -21,7 +21,10 @@ SWEET SPOT は、ボールを「どこで」「いつ」捉えるかがすべて
 - 打点と回転のテニス：トップスピン・スライス・フラット・ロブ・ドロップを、マウスで狙って打ち分ける。長く溜めるほど深く、強く
 - 本物らしいボール：回転で曲がり、弾み方はハード・クレー・芝で変わる。ネットの白帯をかすめるネットインも
 - 個性の違う 16 人の選手：左利きの粘り屋、片手バックの万能型、ビッグサーバー……。打ち方も、足の速さも、勝負強さも違う
-- グランドスラム：16 人の勝ち抜き。4 大会を続けて回るシーズンも。勝てば組み合わせ表が動き、優勝すればトロフィーを掲げる
+- グランドスラム：16 人の勝ち抜き。勝てば組み合わせ表が動き、優勝すればトロフィーを掲げる
+- シーズン（キャリアモード）：世界 100 位から頂点へ。1 年 21 大会、100 人のランキング、予選とシード。賞金とスポンサー、コーチと分析担当、疲れとけが。
+  試合のたびに記事と記者会見、同期のライバルとの因縁、地元の大会の大声援。選手は年をとって引退し、新人が現れ、あなたもいつか引退する。
+  名選手は「偉人」として残り、次のキャリアで対戦できる。見どころだけ自分で打つモードで、何年でも気軽に続けられる
 - 試合の空気：観客の歓声とため息、主審のコール、線審の叫び、コートチェンジ、昼・夕方・ナイター、晴れ・くもり
 - テニスの外の楽しみ：観客をあおる、ラケットを叩きつける、球を観客席へかっ飛ばす（行為違反になるが「燃えて」強くなる）。ときどきコートにハトが降りてくる
 - バトルモード：体力ゲージつきの試合。相手の体にボールを当てて倒し、体力を 0 にすれば K.O. 勝ち
@@ -42,7 +45,10 @@ FEATURES
 - Contact-point tennis: aim with the mouse and choose topspin, slice, flat, lob or drop shot. Hold longer to hit deeper and harder
 - A real ball: spin curves it, and it bounces differently on hard, clay and grass. Even net cords
 - 16 players with distinct styles: a left-handed grinder, a one-handed all-courter, big servers… each with their own shots, speed and nerve
-- Grand Slam: a 16-player knockout, or a season of four slams. Watch the draw unfold and lift the trophy
+- Grand Slam: a 16-player knockout. Watch the draw unfold and lift the trophy
+- Season (career mode): rise from world #100. 21 events a year, a 100-player ranking, qualifying and seeds. Prize money and sponsors, a coach and an analyst, fatigue and injuries.
+  Every match makes the news, with press conferences, a rival from your rookie year and roaring home crowds. Players age and retire, rookies arrive - and one day you retire too.
+  Legends live on and can be challenged in your next career. A "key points only" option keeps long careers quick
 - Atmosphere: crowd cheers and groans, umpire calls, line judges, changeovers, day / evening / night sessions, sun and clouds
 - More than tennis: pump up the crowd, smash your racket, swat the ball into the stands (code violations, but you get FIRED UP). Sometimes a pigeon lands on court
 - Battle mode: matches with health bars. Hit your opponent with the ball, knock them down, and win by K.O.
@@ -100,18 +106,19 @@ Mouse and keyboard (WASD to move, mouse to aim, click to hit). Keyboard-only pla
 体験版はブラウザで遊べる版（`make web` で作る `web/out/`）。製品版とは別の、無料の itch.io ページに置く
 （有料のページに置いたブラウザ版は、買った人しか遊べないことがあるため）。体験版のページから製品版のページへリンクする。
 
-- 体験版でできること：試合（1 セット）を 2 回まで、練習は何度でも、選手と試合の設定、キー設定。グランドスラムは製品版だけ
+- 体験版でできること（シーズン追加後）：シーズンの 1 年目（21 大会・年末の表彰まで。2 年目からは製品版。パソコンのブラウザだけ、スマホでは出ない）
+- 前の体験版でできたこと：試合（1 セット）を 2 回まで、練習は何度でも、選手と試合の設定、キー設定。グランドスラムは製品版だけ
   （試合は 1 ポイントでも始めたら 1 回。回数はブラウザに保存するので、ブラウザのデータを消すと戻る）
 - 体験版ではスロー（T）と自動操作（B）は使えない（チャレンジのため）
 
 ### 体験版のページの文章
 
 - 日本語：
-  ブラウザですぐ遊べる SWEET SPOT の体験版です（1 セットの試合を 2 回まで、練習は何度でも）。
+  ブラウザですぐ遊べる SWEET SPOT の体験版です。シーズンモードは 1 年目まで遊べます（パソコンのブラウザ）。
   【チャレンジ】AI の強さ「ふつう」以上・難しさ「リアル」で試合に勝つと、画面に「勝利の証明コード」が出ます。
   コードを（連絡先）に送ってくれた方に、製品版を無料でお渡しします（1 つのコードで 1 回。先着、予告なく終わることがあります）。
 - English:
-  Play SWEET SPOT in your browser (two 1-set matches, unlimited practice).
+  Play SWEET SPOT in your browser. The first year of Season mode is included (PC browsers).
   CHALLENGE: beat the AI on NORMAL or PRO with the REAL style and you get a proof code on screen.
   Send the code to (contact) and get the full game free (one copy per code; may end without notice).
 

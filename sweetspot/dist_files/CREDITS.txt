@@ -22,8 +22,17 @@ SOUND ASSETS / 効果音素材
   Boos, crowd "ooh", racket smash: synthesized by the author.
   ブーイング・「おお〜」・ラケットを叩きつける音：作者が合成。
 
+3D MODEL / 3D モデル
+  Quaternius — "Universal Animation Library" (Standard) mannequin (CC0 1.0)
+    base body of the skinned players (models/players/) / スキニングの選手の体の元
+    https://opengameart.org/content/universal-animation-library
+    License: https://creativecommons.org/publicdomain/zero/1.0/
+
 FONT / フォント
   IPA Font (IPAPGothic) — IPA Font License Agreement v1.0 (see fonts/)
+  Barlow Condensed — Copyright 2017 The Barlow Project Authors — SIL Open Font License 1.1 (fonts/ui/OFL_BarlowCondensed.txt)
+  Noto Sans JP — Copyright 2014-2021 Adobe (http://www.adobe.com/) — SIL Open Font License 1.1 (fonts/ui/OFL_NotoSansJP.txt)
+    （使う文字だけに絞り、2 次曲線の TrueType に変換して同梱 / subset and converted to TrueType outlines）
 
 LIBRARY / ライブラリ
   raylib — zlib/libpng license  https://www.raylib.com

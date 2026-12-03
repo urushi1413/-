@@ -18,12 +18,68 @@ enum { LANG_EN, LANG_JA };
 extern int gLang;
 extern int gLook;   // 見た目：0 = ふつう、1 = アニメ調、2 = ドット風（render.c）
 void PixelBegin(void);   // ドット風：DrawSky の前に
-void PixelEnd(void);     // ドット風：AtmosOverlay の後に
+void PixelEnd(void);     // ドット風：AtmosOverlay の後に（ふつうの見た目ならここでポスト処理をかける）
+// ---- 見た目の底上げ（「ふつう」の見た目のときだけ効く。アニメ調・ドット風は今までどおり） ----
+//   1 = 入れる、0 = 切る。作るときに make CFLAGS="... -DFX_POST=0" のようにも切れる
+#ifndef FX_SOFT_SHADOW
+#define FX_SOFT_SHADOW 1      // 選手とボールの下の柔らかい影
+#endif
+#ifndef FX_POST
+#define FX_POST        1      // ポスト処理のシェーダー：色調補正＋軽いビネット
+#endif
+#ifndef FX_BLOOM
+#define FX_BLOOM       1      // ポスト処理の中の軽いブルーム（FX_POST が 1 のときだけ。重ければこれだけ切れる）
+#endif
+#ifndef FX_BALL_TRAIL
+#define FX_BALL_TRAIL  1      // ボールの短い残像
+#endif
+#define FX_SATURATION   1.10f   // 色の濃さ（1 = そのまま）
+#define FX_CONTRAST     0.22f   // 明暗のめりはり（0 = そのまま。S 字のカーブをこの割合だけ混ぜる）
+#define FX_VIGNETTE     0.20f   // ビネット：画面の四隅をこの割合まで暗くする
+#define FX_BLOOM_K      0.32f   // ブルームの強さ
+#define FX_BLOOM_THRESH 0.80f   // この明るさより上だけがにじむ
+#define FX_TRAIL_TIME   0.12f   // 残像の長さ（秒）
+#define FX_TRAIL_V0     7.0f    // この速さ（m/s）から残像が出始め
+#define FX_TRAIL_V1     22.0f   //   この速さで最大
+#define FX_TRAIL_N      16      // 残像に使う点の数の上限
+void DrawBallShadow(Vector3 ball, float vr);   // ボールの影（真下。高いほど大きく薄くぼける）
+void DrawBallAfterimage(const Vector3 *pts, int n, Vector3 camPos, float vr, float strength, Color col);   // pts は古い順
 #define TR(en, ja) (gLang == LANG_JA ? (ja) : (en))
 #define TL(en, ja) (en)   // 試合中のテロップ（コール・判定・警告）は英語のまま（いずれ音声のコールにする）
 void UiFontInit(void);
+const Font *UiSmoothFont(void);
 bool UiJapaneseOk(void);
 void UiDrawText(const char *t, int x, int y, int size, Color c);
+// ---- 新しい画面の部品（ui_kit.c）。座標・大きさは HTML のモック（1600×900）の値のまま ----
+typedef enum { UF_JP400, UF_JP500, UF_JP700, UF_BC500, UF_BC600, UF_BC700, UF_COUNT } UiFontId;   // Noto Sans JP 400/500/700、Barlow Condensed 500/600/700
+typedef struct { float s, ox, oy; float tk, tcx, tcy; } UiState;   // 縮める倍率・左上のずれ、拡大中の倍率と中心（画面）
+extern UiState gUi;
+#define UI_ANIM_TIME 0.18f   // カーソルが乗った・選ばれたときに明るく・大きくなるまでの時間（秒）
+bool  UiFontsReady(void);
+bool  UiFontsLoaded(void);
+void  UiBegin(int W, int H, Color bg);
+Rectangle UiR(float x, float y, float w, float h);
+Vector2 UiMouse(void);
+bool  UiOver(float x, float y, float w, float h);
+void  UiPushScale(float cx, float cy, float k);
+void  UiPopScale(void);
+void  UiRect(float x, float y, float w, float h, Color c);
+void  UiRound(float x, float y, float w, float h, float rad, Color c);
+void  UiCard(float x, float y, float w, float h, float rad, Color fill, float bw, Color border);
+void  UiRoundTopBand(float x, float y, float w, float h, float rad, float bandH, Color c);
+float UiTextW(UiFontId f, const char *t, float px, float ls);
+float UiTextH(UiFontId f, float px);
+void  UiText(UiFontId f, const char *t, float x, float top, float px, Color c, float ls);
+void  UiTextLH(UiFontId f, const char *t, float x, float boxTop, float px, float lineH, Color c, float ls);
+void  UiTextR(UiFontId f, const char *t, float right, float top, float px, Color c, float ls);
+void  UiTextC(UiFontId f, const char *t, float cx, float top, float px, Color c, float ls);
+float UiFitPx(UiFontId f, const char *t, float px, float maxW, float minPx, float ls);
+Color UiHex(unsigned int rgb);
+Color UiLift(Color c, float k);
+float UiAnim(int id, bool on);
+void  UiSdfTextMode(bool on);   // lang.c：UiDrawText を新しいフォントで描く（シーズンのハブの中の前からの画面）
+float UiKeyChip(const char *k, float x, float top, float px, Color text, Color border, Color bg, float bw, float padX, float padY);
+
 int  UiMeasureText(const char *t, int size);
 #ifndef UI_NO_TEXT_OVERRIDE   // 文字はすべて言語に合ったフォントで描く
 #define DrawText(...) UiDrawText(__VA_ARGS__)
@@ -75,9 +131,11 @@ typedef struct {
     float slideMin;       // これより速く走っていると滑れる
     Color court, outside, lines;
 } Surface;
+extern float gSurfK;   // コートの差の強さ（1 = そのまま。かんたんモードは弱める：ハードに寄せる）
+float SurfMu(void); float SurfE(void); float SurfKeep(void);
 
-#define BOUNCE_E         (SURFACES[gSurface].e)    // 反発（ハードは 0.77：空気抵抗込みで 2.54m から落として 1.40m、規格 1.35〜1.47m）
-#define COURT_MU         (SURFACES[gSurface].mu)   // 摩擦
+#define BOUNCE_E         (SurfE())    // 反発（ハードは 0.77：空気抵抗込みで 2.54m から落として 1.40m、規格 1.35〜1.47m）
+#define COURT_MU         (SurfMu())   // 摩擦
 #define ROLL_FRICTION    1.5f    // 転がり中の減速（1/秒）
 
 #define RPM_TO_RADS      (2.0f * PI / 60.0f)
@@ -123,6 +181,17 @@ typedef struct {
 #define BH_STRETCH_ERR  1.35f    // 走らされた・高い打点（BH_HIGH_H より上）のバックのぶれ
 #define BH_HIGH_H       1.30f
 #define AI_LAPSE_PRO     0.060f
+// 長いラリーほど AI の集中が切れる：この打数（サーブも 1）を超えたら、凡ミスの起きやすさが 1 打ごとに K ずつ増える（上限 MAX 倍）
+#ifndef RALLY_PRESSURE_START
+#define RALLY_PRESSURE_START 6
+#endif
+#ifndef RALLY_PRESSURE_K
+#define RALLY_PRESSURE_K     0.12f
+#endif
+#ifndef RALLY_PRESSURE_MAX
+#define RALLY_PRESSURE_MAX   3.0f
+#endif
+extern int gRallyHits;   // 今のラリーの打数（サーブも 1）。AI が打つ直前に入れる
 #define AI_LAPSE_ATTACK  3.0f    //   決めにいく球はこの倍
 #define AI_LAPSE_ERR     2.0f    //   打ち損じたときのぶれの倍率
 #define AI_LAPSE_Q       0.35f   //   打ち損じたときの当たりの質の倍率
@@ -132,6 +201,16 @@ typedef struct {
 #define KNEE_LOAD        0.07f   // ストロークで引いたときにさらに沈む量（打つときに脚で押し上げる）
 #define SPLIT_TIME       0.32f   // スプリットステップ（跳んで着地するまで）の長さ（秒）
 #define CELEB_TIME       1.7f    // ポイント後のしぐさの長さ（秒）
+// 版：リリースまでは表紙（タイトル画面の右上）に出す。どの版で遊んでいるかがすぐわかるように
+//   GAME_VERSION は手で上げる。BUILD_ID はビルドのときに Makefile が git から入れる（コミット・その日時・ブランチ。手元の変更があれば +）
+//   リリースのときは SHOW_VERSION を 0 にする
+#define GAME_VERSION "0.9.0"
+#ifndef SHOW_VERSION
+#define SHOW_VERSION 0   // 試してもらう版は make CFLAGS="... -DSHOW_VERSION=1" で出せる
+#endif
+#ifndef BUILD_ID
+#define BUILD_ID "unknown"
+#endif
 // 売る版（make SALE=1）：実在の選手・大会に似せたものを架空のものにする。PN(自分用, 売る版)
 #ifdef SALE_BUILD
 #define PN(real, sale) sale
@@ -151,6 +230,7 @@ enum { CELEB_NONE, CELEB_FIST, CELEB_VAMOS, CELEB_ROAR, CELEB_COMEON, CELEB_RANT
        RIT_HAIR,        // 髪を耳にかけてから、ボールをつく（フェデラー、シフィオンテク）
        RIT_STRINGS,     // 後ろを向いてガットを直してから、ボールをつく（シャラポワ）
        CELEB_TROPHY,    // 優勝：トロフィーを頭の上に掲げる（ラケットは足もとに置く）
+       CELEB_PRESS,     // 記者会見：ラケットを持たず、両手を机の上に置く（ニュースの写真）
        CELEB_COUNT };
 #define RIT_BOUNCE_T 0.42f
 // 髪型
@@ -235,7 +315,31 @@ extern bool gDecidingSet;   // 最終セット
 #define TOL_ANG_COMPACT  55.0f   // タイミング（向き）の許容幅。溜めなしのコンパクトなスイング
 #define TOL_ANG_FULL     40.0f   //   〃 フルスイング。大きく振るほどシビア
 #define VOLLEY_TOL_BONUS 1.30f   // ボレーはテイクバックが小さいので許容幅が広い
-#define BEHIND_LIMIT    -75.0f   // これより後ろに入られたら振り遅れ（空振り）。それより手前なら、遅れても押し出すように当たる
+// 股抜き（トゥイーナー）：後ろへ走って追いついた低い球を、股の間から打つ（shots.c）
+#define TWEENER_RUN      2.0f    // ネットから離れる向きにこれ以上の速さ（m/s）で走っている
+#define TWEENER_DZ0     -0.05f   // 球が体よりこれだけ後ろ（走る先）から
+#define TWEENER_DZ1     -1.30f   //   ここまで（m。マイナスが後ろ）
+#define TWEENER_DX       0.60f   // 体の真ん中から横にこれ以内（股の下を通せる）
+#define TWEENER_IDEAL_DZ -0.50f  // 理想：体の 50cm 先
+#define TWEENER_IDEAL_H  0.55f   //   膝の上くらいの高さ
+#define TWEENER_Q_MAX    0.70f   // 当たりの質の上限
+#define TWEENER_CHARGE   0.30f   // 振りの強さの上限
+#define TWEENER_ERR      2.6f    // ぶれの倍率
+#define TWEENER_YAW_ERR  9.0f    // 横のぶれの上乗せ（度）
+#define BEHIND_LIMIT    -55.0f   // これより後ろに入られたら振り遅れ（空振り）。それより手前なら、遅れても押し出すように当たる（当たりは悪い）
+                                 //   前は -75°（ほぼ真後ろまで取れた）→ -35° にしたら厳しすぎた：速い球は体の横で 1 コマに 25° ほど進むので、1 コマ遅れただけで空振りになっていた
+#define BEHIND_LIMIT_CASUAL -65.0f   //   カジュアル（前は -80° → -50°）
+// 空振りにするのは、角度が後ろすぎて、しかも体の面よりこれだけ後ろに抜けた球だけ。体のすぐ近くの球は角度が一気に変わる
+//   （30cm の所を通る速い球は 1 コマで前から後ろへ抜ける）ので、角度だけで決めると詰まった球まで空振りになっていた。詰まった球は弱く当たる
+#define BEHIND_DIST      0.45f
+#define BEHIND_DIST_CASUAL 0.60f
+// ハーフバウンドのリターン（SABR：サービスラインまで詰めて、弾んだ直後の低い球を打つ）：速いサーブほど面を合わせにくい。
+//   低く上がり際（0.75m より下で上向き）で、来た球が 60km/h より速いほど当たりの質が落ちる（0.25m 以下・120km/h 以上で最大）
+#define HALFVOL_H0       0.75f
+#define HALFVOL_H1       0.25f
+#define HALFVOL_KMH0     60.0f
+#define HALFVOL_KMH1    120.0f
+#define HALFVOL_Q_LOSS   0.65f   // 最大でこれだけ質が落ちる
 // 振っている途中でもラケットはボールに合わせにいく（人間は振りながら微調整している）。
 // 早く振っても、この時間先までなら当たる。ただし早かった分だけ質が落ち、引っ張り気味になる
 #define ADAPT_EARLY      0.20f   // 秒
@@ -251,13 +355,25 @@ extern bool gDecidingSet;   // 最終セット
 #define BATTLE_DMG_BODY    24.0f   // 体にボールを当てられた
 #define BATTLE_BODY_R      0.40f   // 体に当たったとみなす、体の中心からの距離（m）
 #define BATTLE_AI_BODY     0.20f   // AI が体を狙う割合
+// ボディショット（ふつうの試合も。現実のルール：打った球が相手の体・服に当たったら、打った側のポイント）
+//   体は足元を中心にした円柱とみなす（腕とラケットは入れない：ラケットに当たったら打ち返したのと同じ）
+#define BODY_HIT_R         0.24f   // 円柱の半径（m）：肩幅の半分 ＋ 球の半径
+#define BODY_CROUCH_K      0.35f   // しゃがむ（Q）と、円柱の高さがこの割合だけ低くなる（ネット前で顔をよける）
+#define BODY_DODGE         0.75f   // AI が見送る球が体に向かってくるとき、横へよける距離（m）
+// ネット：選手はネットをすり抜けない。ルール「ネットタッチ」があれば、ポイント中に体が触れるかラケットがネットを越えたら失点
+#define NET_BODY_R         0.20f   // 体の前後の厚みの半分（つま先まで、m）。体の中心がネットからこれだけの所で、体がネットに触れる。ここより先へは進めない
+#define NET_RACKET_R       0.13f   // ラケットの面の半分の幅。打った瞬間、球がネットからこれより近いと、ラケットがネットを越える（触れる）
+#define NET_AI_KEEP        0.45f   // AI（自動操作も）は、体の中心がこれより前へ出ない（走ってネットに触れない）
+// ルールの設定（設定 → ルール。保存される）。バトルのボディショットは設定に関係なくいつもあり
+extern bool gRuleNetTouch;   // ネットタッチ：体がネットに触れる・ラケットがネットを越えたら失点
+extern bool gRuleBodyShot;   // ボディショット：生きている球が体に当たったら、打った方のポイント
 extern bool gBattle;   // バトルモードの試合中（AI が体を狙う）
 extern bool gRallyPartner;   // ラリー練習：AI は打ちやすい所へつなぐ
 // 「お静かに」：サーブの前に観客がざわつく（QUIET_TIME 秒）→ 残り QUIET_SAY 秒で主審が注意 → 残り QUIET_THANKS 秒で「ありがとう」→ サーブ
 #define QUIET_TIME   4.2f
 #define QUIET_SAY    3.0f
 #define QUIET_THANKS 1.0f
-#define RETURN_WAIT 2.2f   // リターン練習：返球が終わってから、相手がボールをつき始めるまで（秒）
+#define RETURN_POINT_GAP 2.0f   // リターン練習：ポイントが終わってから、相手が次のサーブの準備（儀式）を始めるまで。試合と同じ（その間に主審のスコアコール）
 #define INPUT_LOCK 0.6f   // 試合・練習に入った直後、打つ・サーブの入力を受けない時間（秒）
 #define CINE_COUNT 4   // 撮影モードのカメラの数
 #define TUT_SPOT ((Vector3){ 2.6f, 0.02f, HALF_LEN - 1.2f })   // 練習：最初に動いていく場所（自分のコートの右寄り）
@@ -265,7 +381,14 @@ extern bool gRallyPartner;   // ラリー練習：AI は打ちやすい所へつ
 // 踏み込み（ランジ）：打点に入れていない球へ、体ごと倒れ込んで届かせる。止まっていても使える
 #define STRETCH_VOLLEY   0.80f   // ボレーで届く範囲の上乗せ（m）。ネット前で横を抜かれにくくなる
 #define STRETCH_GROUND   0.50f   // ストローク（バウンド後）の上乗せ
-#define STRETCH_QUALITY  0.50f   // 当たりの質はこの割合に落ちる（面を合わせるだけ）
+// ぎりぎり届く球は、足を大きく踏み出し、腕とラケットを伸ばしきって取る（現実のテニスと同じ）。
+//   届く限界は体の大きさで決まる：身長 185cm で、踏み出し＋体の傾き＋肩＋腕＋ラケット ≒ 2.6m（REACH_SIDE ＋ STRETCH_GROUND）。
+//   背が高いほど遠くまで届き、低いほど届かない。伸びるほど面を合わせるだけになる（当たりの質が落ちる）。
+//   走っていても、伸びて届く球には飛びつかずに伸びて取る（飛びつきは、伸びても届かない球だけ）
+#define STRETCH_Q_NEAR   0.70f   // 伸びて取った球の当たりの質の倍率：届く範囲を少し超えただけのとき
+#define STRETCH_Q_FAR    0.35f   //   伸びきって、ぎりぎり届いたとき（面を合わせるだけ）
+#define STRETCH_PER_CM   0.0095f // 伸びきったときの届く範囲が、身長 1cm あたりどれだけ変わるか（m）。ふつうの届く範囲の分（REACH_PER_CM）と合わせて 2.6m ÷ 185cm
+#define STRETCH_TIME     0.60f   // 伸びた体を戻すまでの見た目の長さ（秒）。STRETCH_RECOVER と同じ
 #define STRETCH_RECOVER  0.60f   // 打ったあと、体勢を立て直すまで（秒）。この間は動きが遅い
 #define STRETCH_MOVE     0.35f   //   その間の走る速さの割合
 #define OVERHEAD_MIN_H   1.85f   // これより高い球は頭上で打つ（スマッシュ・ハイボレー）
@@ -414,6 +537,7 @@ typedef struct {
     bool  isReturn;    // サーブのリターン
     bool  lunge;       // 足を大きく踏み出して（跳んで）伸びて取った
     bool  stretch;     // 届く範囲を超えた球に、体ごと倒れ込んで届かせた（体勢が崩れる）
+    float stretchK;    //   どれだけ伸びたか（0 = 届く範囲を少し超えた、1 = 伸びきってぎりぎり）
     float sit;         // 上から叩ける球の度合い（0〜1）。高くて遅い球ほど大きい
     float easeKmh;     // 「遅い球なので余裕がある」の判定に使う速さ（サーブのリターンは反応で打つので余裕なし扱い）
     bool  volley;      // ノーバウンドで打った
@@ -423,6 +547,7 @@ typedef struct {
     float vyBall;      // 打った瞬間のボールの上下の速さ（プラス＝上がり際＝ライジング）
     float qTiming, qDist, qHeight;
     float quality;     // 0〜1。3つの積
+    bool  tweener;     // 股抜き（トゥイーナー）：後ろへ走って追いついた低い球を、背中を向けたまま股の間から打ち返した
 } Contact;
 
 // 見た目用：体とラケットの動き
@@ -438,6 +563,7 @@ typedef struct {
     float   slideSide;     // 滑っている向き（体から見て右 +1、左 -1）
     float   crouch;        // しゃがみ（0〜1、見た目）
     float   lungeT;        // 跳んで伸びて取った後の残り時間（見た目）
+    float   lungeDur;      //   その見た目の長さ（0 なら LUNGE_TIME。伸びきって取ったときは STRETCH_TIME：ゆっくり戻る）
     float   lungeSide;     // 跳んだ向き（体から見て右 +1、左 -1）
     bool    atNet;         // ネット前にいる（ボレーの構え：ラケットを前に出して小さく構える）
     bool    lefty;         // 左利き（見た目を左右反転して描く）
@@ -473,6 +599,8 @@ typedef struct {
     float   staggerK;      // よろめきの強さ（0〜1、見た目）
     float   staggerSide;   // よろめく向き（体から見て右 +1、左 -1）
     float   broken;        // ラケットの曲がり具合（0〜1）。次のポイントで新しいラケットに替える
+    Color   shoe;          // 靴の色（a == 0 なら白）
+    int     lookId;        // 見た目の選手（ApplyLook の persona。-1 = 自分＝癖なし）。パーツモデルの色の表を選手ごとに選ぶ
 } SwingAnim;
 
 // ---- 定数（ほかのファイルから移したもの） ----
@@ -589,7 +717,10 @@ typedef struct {
     float   planH;         // 打つ予定の打点の高さ（スマッシュの構えを見せるため）
     float   tilt;          // 気持ちが崩れている量（0〜1）。ポイントごとに弱まる
     float retFromX;          // サーブが打たれたときの横の位置（AI の座標）。リターンでどれだけ横へ動かされたかに使う
+    float boost;             // 強さの上乗せ（-1〜+1）。隣の強さとの間を補間する（大会のラウンドで使う。ふつうの試合は 0）
 } Opponent;
+float LevelTableLerp(const float tbl[3], int level, float boost);   // 強さの表（3 つ）を、隣の強さとの間で補間
+float TourBoost(int round);   // 大会のラウンドごとの相手の強さの上乗せ
 
 typedef struct {
     int points[2];   // 0=自分, 1=AI
@@ -605,7 +736,10 @@ typedef struct {
     int nSetsDone;           // 終わったセットの数
     int setScore[5][2];      // 終わったセットのゲーム数（タイブレークだけの試合は、タイブレークの点）
     bool tbOnly;             // タイブレークだけの試合（7 点先取、2 点差）
+    int setGames;            // 1 セットのゲーム数（0 は 6）。ショートセットは 4（4-4 でタイブレーク）
 } Score;
+int LenSets(int len);    // 試合の長さ（メニューの値 0 タイブレーク 1 1 セット 2 3 セットマッチ 3 5 セットマッチ 4 ショートセット）→ 何セット取れば勝ちか
+int LenGames(int len);   //   → 1 セットのゲーム数
 
 // 試合の統計（中継のマッチサマリーと同じ項目）。1st サーブの入り・ダブルフォールトは mst から
 typedef struct {
@@ -680,11 +814,11 @@ typedef struct {
     int    style;            // 難易度（0=REAL 1=CASUAL）
 } PlayLog;
 
-typedef enum { APP_TITLE, APP_PLAY, APP_PAUSE, APP_BRACKET } AppState;
+typedef enum { APP_TITLE, APP_PLAY, APP_PAUSE, APP_BRACKET, APP_SEASON, APP_PRESS } AppState;
 
 // 大会（グランドスラム）：16 人の勝ち抜き。ent[r][i] はラウンド r の i 番目の出場者（slot の番号）
-#define TOUR_SIZE   16
-#define TOUR_ROUNDS 4        // 4 回戦、準々決勝、準決勝、決勝
+#define TOUR_SIZE   32       // いちばん大きい組み合わせ（シーズンのグランドスラム・マスターズ）。グランドスラムだけのモードは 16 人
+#define TOUR_ROUNDS 5        // いちばん多いラウンドの数（32 人）
 #define SLAM_COUNT  4        // 全豪、全仏、ウィンブルドン、全米
 typedef struct {
     bool active, women, playerOut, champion;
@@ -700,8 +834,26 @@ typedef struct {
     int  ent[TOUR_ROUNDS + 1][TOUR_SIZE];        // ラウンドごとの出場者
     int  winner[TOUR_ROUNDS][TOUR_SIZE / 2];     // ラウンドごとの試合の勝者（出場者の番号。-1 = まだ）
     char score[TOUR_ROUNDS][TOUR_SIZE / 2][40];  // 試合のスコア（勝者から見た）
-    int  round;              // 今のラウンド（0 4 回戦 … 3 決勝、4 終わり）
+    int  round;              // 今のラウンド（0 = 1 回戦 … rounds-1 = 決勝、rounds = 終わり）
     int  outRound;           // 負けたラウンド
+    int  size, rounds;       // 出場人数（8 / 16 / 32）とラウンドの数
+    int  event;              // シーズンの大会の番号（-1 = グランドスラムだけのモード）
+    int  pool[TOUR_SIZE];    // シーズン：出場者の選手表の番号（-1 = 自分）
+    int  qualOpp;            // シーズン：予選の相手（選手表の番号。-1 = 予選なし・済み）
+    bool retired;            // 自分がけがで棄権した
+    unsigned char qmark[TOUR_SIZE];   // 予選上がり（Q）
+    short qualList[3];       // シーズン：予選の相手（1 回戦・決勝）
+    int  nQual, qualIdx;     // 予選の試合数・今の予選の試合
+    // ファイナル：4 人ずつ 2 組の総当たり（3 試合）→ 各組の上位 2 人で準決勝・決勝
+    bool rr;                 // 総当たりの間
+    int  nEnt;               // 出場者の数（総当たりの後、本戦の表は 4 人になるので別に持つ）
+    signed char grp[8];      // 出場者の組（0 / 1）
+    signed char gpos[8];     // 組の中の順番（0〜3）
+    int  rrRound;            // 総当たりの何試合目（0〜2。3 = 終わり）
+    int  rrW[8], rrL[8];     // 総当たりの勝敗
+    signed char rrBeat[8][8];   // rrBeat[a][b] = 1：a が b に勝った
+    char rrScore[3][4][24];  // 総当たりのスコア（[試合目][組 0 の 2 試合・組 1 の 2 試合]）
+    bool rrOut;              // 自分が総当たりで負けて準決勝に出られなかった
 } Tournament;
 extern bool gAllWhite;       // ウィンブルドン：みんな白い服
 Color PersonaShirt(int persona);   // シャツの色（ウィンブルドンは白）
@@ -715,14 +867,29 @@ const RFrame *RecClip(int *n);
 void RecSaveHighlight(long start, const char *caption, float score);
 int  HighlightCount(void);
 const RFrame *Highlight(int k, int *n, const char **caption);
+float HighlightScoreK(int k);
+// シーズンの名場面（年末のハイライト映像）
+bool KeyPoint(const Score *s);                                      // 見どころ：ブレーク・セット・マッチポイント、タイブレークの終盤
+int  QuickSimToKeyPoint(Score *s, float edge, int *trail, int *lead); // 見どころまで自動で進める（進めたポイントの数）
+void ReelReset(void);
+int  ReelCount(void);
+void ReelOffer(const RFrame *f, int n, const char *caption, float score, int ev);
+const RFrame *ReelClip(int k, int *n, const char **caption, int *ev);
+void ReelSave(const char *path);
+void ReelLoad(const char *path);
+const char *PhotoDir(void);   // 画像を保存する場所（ピクチャの SweetSpot。ブラウザ版は NULL）
 #define REPLAY_VIEWS 4   // リプレイのカメラ：横（中継）、自分の後ろ、ボールを追う、相手の後ろ
 Camera3D ReplayCamera(int view, Vector3 ball, Camera3D prev, bool first);
 void DrawReplayFrame(const RFrame *f, Camera3D cam);
+void DrawReplayAfterimage(const RFrame *fr, int idx, Camera3D cam);
 void DrawCourt(void);
 void InitBoards(void);              // 奥の壁の看板とスピードメーターを作る（ウィンドウを開いた後に 1 回）
 void UpdateSpeedBoard(int kmh);     // スピードメーターの数字（最後のサーブの速さ）
 
 // 試合の記録（matchlog.csv）
+void StoreRestore(const char *file);   // 読む前：ブラウザ版なら localStorage からファイルへ戻す（storage.c）
+void StorePersist(const char *file);
+const char *SaveFile(const char *name);   // セーブの実際の場所（パソコン版はユーザーのフォルダ。storage.c）   // 書いた後：ブラウザ版ならファイルを localStorage へ写す
 void MLogOpen(void);
 void MLogNewMatch(void);
 void MLogShot(int point, int shotNo, bool ai, const char *type, float kmh, float q, bool attack, bool lapse, bool volley, bool ret,
@@ -744,11 +911,215 @@ const char *TourEndMessage(const Tournament *t);   // 大会が終わったと�
 void DrawTrophy3D(int slam, bool women, Vector3 base, float spin);   // 実在のトロフィーを参考にした形（base は一番下）
 float TrophyHeight(int slam, bool women);
 bool  TrophyIsDish(int slam, bool women);
+void  DrawEventTrophy(int ev, bool women, Vector3 base, float spin);   // シーズンの大会：大会のモチーフのオブジェ（グランドスラムは上の杯）
+float EventTrophyHeight(int ev, bool women);
+bool  EventTrophyDish(int ev, bool women);
 void TourBeginReveal(const Tournament *t, int fromRound);   // ほかの試合の結果を 1 試合ずつ見せ始める
 bool TourRevealActive(void);
 void TourRevealSkip(void);
 const char *TourName(int slam);
 const char *TourRoundName(int round);
+const char *TourTitle(const Tournament *t);            // 大会の名前（シーズンの大会・グランドスラム）
+const char *TourRoundNameT(const Tournament *t, int round);
+float TourBoostT(const Tournament *t);                 // 今のラウンドの相手の強さの上乗せ（決勝がいちばん上）
+void TourStartDraw(Tournament *t, bool women, int size, int surface, int setsToWin, const int *poolIdx, const int *persona, int n, int nSeeds, int youAt);
+void TourSimRest(Tournament *t);                       // 自分がいない残りの試合をすべて決める
+void TourSetupRR(Tournament *t);                       // ファイナル：総当たりの組分け（シード順に 2 組へ）
+int  TourEntrantWins(const Tournament *t, int e);      // 出場者が勝った数（ポイント用。総当たりの勝ちも数える）
+// ---- シーズン（season.c）：1 年・21 大会。ランキング・予選・疲れ・けが ----
+#define SEASON_EVENTS 21
+#define SEASON_POOL   100    // ツアーの選手の数（自分・選手たち・架空の選手）。ランキングは 100 位まで
+enum { SR_NONE = -9, SR_SKIPPED = -8, SR_INJURED = -7, SR_QUAL = -6, SR_RETIRED = -5, SR_PLAYING = -4, SR_RR = -3, SR_WON = 20, SR_ROUND0 = 0 };
+typedef struct { int persona; unsigned char fn, ln; float str[3]; short pts[SEASON_EVENTS]; signed char injUntil; unsigned char age; signed char grow; signed char res[SEASON_EVENTS]; short cT, cS, w1; unsigned char style, nick; } SeasonPlayer;   // style：プレースタイル（ST_*）、nick：異名がついた   // cT・cS・w1：通算の優勝・グランドスラム・1 位で迎えた週（歴代記録）   // res：今年の大会の結果（本戦で勝った数、-1 = 出ていない。ファイナルは 0 総当たり 1 準決勝 2 決勝 3 優勝）   // injUntil：けがで休む最後の週（-1 = けがなし）。age：年齢、grow：伸びしろ（年に何点伸びるかの目安 × 10）
+#define SEASON_YEARS 30      // 何年分の記録を持つか
+#define SEASON_LEAVERS 8     // 年の変わり目の引退・新人の記事（それぞれ何人まで）
+enum { PR_REST, PR_TRAIN, PR_SURFACE, PR_COUNT };   // 大会に出ない週の過ごし方：休む・基礎練習・次のコートの練習
+enum { PC_HUMBLE, PC_CONFIDENT, PC_TAUNT, PC_PRAISE, PC_COMPLAIN, PC_SHORT, PC_COUNT };   // 記者会見の答え（勝ち：0〜2、負け：3〜5）
+enum { GL_RANK, GL_TITLES, GL_SLAMQF, GL_WINS, GL_CLEAN, GL_REP, GL_COUNT };           // スポンサー・目標の種類
+typedef struct {
+    bool active, women, finished;
+    int  lengthMode;         // 試合の長さ：0 現実、1 1 セット、2 タイブレーク
+    int  week;               // 次の大会（0〜20。21 = 終わり）
+    int  youPersona;
+    int  n;
+    SeasonPlayer pl[SEASON_POOL];   // 0 番が自分
+    signed char myRes[SEASON_EVENTS];   // 自分の結果（SR_*。0〜4 = そのラウンドで負け）
+    short myPts[SEASON_EVENTS];
+    float fatigue;           // 0〜100
+    int  injuryLeft;         // けが：あと何大会休むか
+    int  titles, slams;
+    int  aiLevel, style;     // AI の強さ・難しさ（始めるときに決める）
+    // キャリアの画面（戦績・ニュース・体調）用
+    short champ[SEASON_EVENTS], runner[SEASON_EVENTS], upset[SEASON_EVENTS];   // 優勝・準優勝・早く負けた第 1 シード（選手表の番号、-1 = なし）
+    short rankAfter[SEASON_EVENTS];   // その週のあとの自分のランキング
+    short injNews[SEASON_EVENTS];     // その週にけがで欠場した上位の選手（ニュース用。-1 = なし）
+    bool  injLive;                    // ほかの選手のけがを数えるか（去年の分を作る間は数えない）
+    unsigned seed;                    // ニュースの種（同じ週はいつ見ても同じ記事）
+    // コートでの態度（大会ごと）と評判（-100〜100。悪い行いで下がり、勝ちと何もない週で少し戻る）
+    unsigned char cSmash[SEASON_EVENTS], cSwat[SEASON_EVENTS], cBoo[SEASON_EVENTS], cPen[SEASON_EVENTS], cWalk[SEASON_EVENTS];
+    int  rep;
+    short repAfter[SEASON_EVENTS];    // その週のあとの評判（ニュース用）
+    short rivalOpp[SEASON_EVENTS];    // その週に当たった因縁の相手（-1 = なし）
+    signed char rivalWon[SEASON_EVENTS], rivalWhy[SEASON_EVENTS];
+    short rankStart;
+    int  wins, losses, surfW[3], surfL[3];
+    char form[11];           // 最近 10 試合（'W' / 'L'、新しいものが最後）
+    int  injuries;
+    struct { short w, l; signed char lastEv, lastRound; bool lastWon; char lastScore[24]; } h2h[SEASON_POOL];   // 対戦成績（自分から見た）
+    short mOpp[SEASON_EVENTS][8]; signed char mRound[SEASON_EVENTS][8]; unsigned char mWon[SEASON_EVENTS][8], nM[SEASON_EVENTS]; char mScore[SEASON_EVENTS][8][24];   // 本戦の 1 試合ごと（ニュース用）
+    short mMyRank[SEASON_EVENTS][8], mOppRank[SEASON_EVENTS][8]; unsigned char mFlow[SEASON_EVENTS][8], mBP[SEASON_EVENTS][8][4], mMP[SEASON_EVENTS][8][2];   // mMP：マッチポイントの数（自分の・相手の）   // mFlow：試合の流れ（1 相手のマッチポイントをしのいだ 2 自分のマッチポイントを逃した 4 大きく離された 8 大きく離した）
+    unsigned char mPrevW[SEASON_EVENTS][8], mPrevL[SEASON_EVENTS][8]; signed char mPrevLast[SEASON_EVENTS][8];   // その試合の前の対戦成績（前回：1 勝ち 0 負け -1 初対戦）   // その試合のときの順位（大物食いの記事）
+    short giantW[SEASON_EVENTS], giantL[SEASON_EVENTS], giantWr[SEASON_EVENTS], giantLr[SEASON_EVENTS]; signed char giantR[SEASON_EVENTS]; char giantScore[SEASON_EVENTS][24];   // ほかの選手の大物食い（いちばん大きいもの）
+    char finalScore[SEASON_EVENTS][24];   // 決勝のスコア（優勝者から見た）
+    short qrunP[SEASON_EVENTS]; signed char qrunR[SEASON_EVENTS];   // 予選上がりの快進撃（選手・勝った数）
+    bool inEvent;            // 大会の途中でホームに戻っている（組み合わせはセーブに入れて、続きから再開）
+    // ---- キャリア（何年も続ける）：年・お金・チーム・スポンサー・記者会見・年ごとの記録 ----
+    int  year;               // 0 = 1 年目
+    int  money;              // 所持金（ドル）
+    int  prize[SEASON_EVENTS], cost[SEASON_EVENTS], income[SEASON_EVENTS];   // その週の賞金・経費・スポンサーの収入
+    int  coach;              // 0 なし、1 ツアーコーチ、2 名コーチ
+    bool physio;             // トレーナー
+    int  practice;           // 休みの週の過ごし方（PR_*）
+    signed char prac[SEASON_EVENTS];   // その週にした練習（-1 = 大会に出た）
+    unsigned char teamNews[SEASON_EVENTS];   // その週のチームの出来事（1 コーチを雇った 2 名コーチ 4 お金がなくてチームを解散 8 トレーナー）
+    float acclim[3];         // コートへの慣れ（0〜1）
+    int  sponsor;            // 契約中のスポンサー（-1 = なし）
+    signed char offer[3];    // スポンサーの申し出（-1 = なし）
+    signed char dealWeek, dealEndWeek, dealEndWhy;   // 契約した週・打ち切られた週（-1 = なし）と理由（1 態度 2 評判）
+    signed char dealEnded;   // 打ち切ったスポンサー
+    int  goalKind, goalTarget;   // 自分の今年の目標（GL_*）
+    signed char press[SEASON_EVENTS][8];   // 記者会見の答え（試合ごと。-1 = なし）
+    unsigned char provoked[SEASON_POOL];   // 記者会見で挑発した相手（次に当たると因縁の対決）
+    bool awardsSeen;         // 年末の表彰を見た
+    int  nYears;             // 終わった年の数
+    short yRank[SEASON_YEARS], yTitles[SEASON_YEARS], ySlams[SEASON_YEARS], yWins[SEASON_YEARS], yLosses[SEASON_YEARS];
+    int  yPrize[SEASON_YEARS];
+    int  cTitles, cSlams, cWins, cLosses, cPrize, bestRank;   // 通算
+    char leftName[SEASON_LEAVERS][40]; unsigned char leftAge[SEASON_LEAVERS]; short leftTitles[SEASON_LEAVERS]; int nLeft;   // 去年の終わりに引退した選手（名前は残す）
+    short rookie[SEASON_LEAVERS]; int nRookie;   // 今年の新人（選手表の番号）
+    int  surfTitles[3];      // コートごとの通算の優勝（このセーブ）
+    int  streak, bestStreak; // 本戦の連勝（今・いちばん長い）
+    // 同期のライバル・自分の年齢・国・分析担当と作戦・プロテクトランキング・歴代記録
+    int  rival;              // 宿命のライバル（同じ年にデビューした選手。選手表の番号、-1 = なし）
+    short rivalRankAfter[SEASON_EVENTS];
+    int  youAge;             // 自分の年齢（20 歳から。30 を越えると疲れやすくなる）
+    int  nation;             // 自分の国（NATION_*）。地元の大会は観客が味方
+    bool analyst;            // 分析担当（試合前に相手の特徴がわかり、作戦が効く）
+    int  plan;               // 作戦（0 いつも通り 1 弱点を突く 2 守り重視 3 攻撃重視）
+    int  protRank, protLeft, returnWeek;   // プロテクトランキング（長いけがの前の順位・あと何大会使えるか）・復帰した週
+    unsigned careerId;       // このキャリアの番号（殿堂・偉人で自分を見分ける）
+    unsigned char recNews[SEASON_EVENTS]; short recVal[SEASON_EVENTS];   // recVal：記録の値 × 16 ＋ あといくつ   // 歴代記録の記事（1 優勝の記録に迫る 2 GS に迫る 3 優勝の記録を破る 4 GS の記録を破る）
+    bool retired;            // 引退した（引退の画面）
+    short aiNick[SEASON_EVENTS], aiFirst[SEASON_EVENTS], finalPair[SEASON_EVENTS];   // その週に異名がついた選手・初優勝した選手・決勝で再戦したライバルの組（-1 = なし）
+    struct { short a, b; unsigned char meet, aw; } fpair[32]; int nfp;                 // AI 選手どうしの決勝の対戦（何度目か・a の勝ち）
+    bool quickPlay;          // 見どころだけプレイ（ブレーク・セット・マッチポイントとタイブレークの終盤だけ自分で打つ）
+    short yNo1;              // 去年の年末 1 位（選手表の番号、-1 = なし）
+    char  yNo1Name[40];
+} Season;
+extern Season gSeason;
+extern float gFatigueK;      // 今の試合の疲れの効き（0〜1）
+void SeasonNew(bool women, int lengthMode, int aiLevel, int style);
+float TourOpponentBoost(const Tournament *t);   // シーズン：相手の実力で強さを上乗せ（ラウンドの差は小さく）
+bool SeasonLoad(void);
+void SeasonSave(void);
+bool SeasonSaveExists(void);
+void SeasonDelete(void);
+const char *SeasonPlayerName(int pi);
+float SeasonPlayerStr(int pi, int surface);
+int  SeasonPlayerPersona(int pi);
+const char *SeasonEventName(int ev);
+const char *SeasonEventCourt(int ev);
+const char *SeasonEventPlace(int ev);
+int  SeasonEventTier(int ev);
+int  SeasonEventSurface(int ev);
+int  SeasonSetsToWin(int ev);
+int  SeasonPointsForResult(const Tournament *t);
+int  SeasonEntryStatus(int ev);
+bool SeasonEnter(Tournament *t);
+void SeasonSkip(void);
+void SeasonFinishEvent(Tournament *t);
+void SeasonAfterMatch(bool won, int pointsPlayed, int ev);
+float SeasonFatigueK(void);
+bool SeasonInjuryRoll(void);
+void SeasonInjured(void);
+enum { CD_SMASH, CD_SWAT, CD_BOO, CD_PENALTY, CD_WALKOFF };
+void SeasonConduct(int what);          // シーズンの試合の中の行い（ラケット破壊・球を観客席へ・ブーイング・ペナルティ・途中で棄権）
+const char *SeasonRepName(int rep);
+// 因縁：前回の決勝・準決勝で負けた、何度も当たっている、あなたを批判した、など。0 = 因縁なし
+enum { RV_NONE, RV_REVENGE, RV_MANY, RV_CRITIC, RV_FINAL, RV_TAUNT, RV_DESTINY };
+int  SeasonRivalWhy(int opp);
+float SeasonCrowdFill(const Tournament *t, int *attendance);   // 観客の入り（0〜1）と人数
+const char *SeasonLatestMatchHeadline(void);   // 直前の試合の記事の見出し（なければ空）
+void SeasonOpenNews(void);
+const char *SeasonPreMatchLine(int opp, int round, bool rr);
+int SeasonPredPct(int opp);   // 次の相手に勝つ予想（%）   // 組み合わせ表：次の試合の予想勝率と対戦成績
+const char *SeasonRivalText(int opp);            // 因縁の説明（なければ空）
+void SeasonRecordRival(int opp, bool won, int why);
+int  SeasonScreen(int W, int H, float time);
+void SeasonSetTab(int t);
+#define SEASON_SLOTS 3
+void SeasonSetSlot(int slot);
+int  SeasonGetSlot(void);
+int  SeasonSlotInfo(int slot, char *info, int n);
+void SeasonLeave(void);
+void SeasonStoreTour(const Tournament *t);   // 大会の途中でホームへ：組み合わせを取っておく（セーブにも入る）
+bool SeasonRestoreTour(Tournament *t);       // 取っておいた大会の続き
+extern bool gSeasonOwnsCustom;
+bool SeasonCourtColors(int ev, Color *in, Color *out);   // 大会ごとのハードコートの色（なければ false）
+const char *SeasonEventCity(int ev);                     // 街の名前（コートに描く）
+extern int gCourtEvent;
+Color CourtColorIn(void); Color CourtColorOut(void); void CourtPrepare(void);
+void SeasonSetSub(int t, int sub);
+Rectangle SeasonMenuRowRect(int i, int n);                 // すべての設定（ハブの見た目）：項目の場所
+void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub);
+void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action);
+int  SeasonRank(int pi);
+int  SeasonYou(void);
+int  SeasonTotal(int pi);
+float TourPersonaStrength(int p, int surf);
+int  TourOpponentPool(const Tournament *t);              // 今の相手の選手表の番号（-1 = なし）
+void TourScoreText(const Score *s, int a, char *out, int n);
+void SeasonRecordH2H(int opp, bool won, int ev, int round, const char *score);
+const char *SeasonH2HText(int opp);                       // 「対戦成績 2 勝 1 敗」（初対戦なら空）
+// キャリア（何年も続ける・お金・チーム・スポンサー・記者会見・表彰・実績）
+void SeasonNextYear(void);                                // 年末：次の年へ（年齢・引退・新人・持ち越し）
+float SeasonPrepBonus(int surface);                       // コーチ・コートの慣れ：相手の上乗せを減らす分
+const char *SeasonStakeText(const Tournament *t, bool matchPoint);   // この試合に勝つと何が起きるか（なければ空）
+bool SeasonPressDue(const Tournament *t, bool won, bool retired);    // 試合の後に記者会見をするか
+void SeasonPressBegin(int opp, bool won, int nextOpp, int ev, int round);
+int  SeasonPressScreen(int W, int H, float time);         // 記者会見：答えを選んだら 1（それまで 0）
+void SeasonCheckAchievements(void);                       // 実績（セーブをまたいで残る）
+const char *SeasonPracticeName(int pr);
+const char *SeasonGoalText(int kind, int target);
+const char *SeasonSponsorName(int i);
+const char *SeasonAchToast(void);
+bool SeasonAcceptOffer(int k);
+void SeasonSetCoach(int c);
+void SeasonSetPhysio(bool on);
+void SeasonSetPractice(int pr);
+int  SeasonProjRank(int ev, int wins);
+int  SeasonProjRankPts(int ev, int pts);
+void SeasonPressAnswer(int choice);
+void SeasonOpenProfile(int pi);   // 選手のページを開く
+enum { PS_NONE, PS_BIGSERVE, PS_BASELINE, PS_COUNTER, PS_ALLROUND, PS_NET, PS_COUNT };   // プレースタイル
+const char *SeasonStyleName(int st);
+const char *SeasonNickname(int pi);   // 異名（なければ空）
+// 偉人とのエキシビション（歴代記録のページから）
+extern int gExhibGreat;               // 選んだ偉人（gCareer.greats の番号、-1 = なし）
+bool SeasonExhibitionSetup(int *persona, int *lookSeed, char *name, int nameCap, float *boost, int *setsToWin, int *surface);
+void SeasonExhibitionResult(bool won, const char *score);
+float SeasonPointEdge(const Tournament *t);   // 見どころだけプレイ：自動で進めるポイントでの自分の上乗せ（-0.1〜0.1）
+void SeasonReelSave(void);                   // 名場面をこのセーブのファイルに
+void SeasonRequestCard(int kind);
+extern int gSeasonNewNation;     // 新しいシーズンの自分の国（メニューで選ぶ）
+#define NATION_COUNT 12
+const char *SeasonNationName(int n);
+bool SeasonIsHome(int ev);       // 自分の国の大会か
+float SeasonMatchMods(const Tournament *t, float *errMul);   // 作戦・地元：相手の上乗せから引く分と、自分のミスの倍率
+void SeasonBracketExtras(const Tournament *t, int W, int y);  // 組み合わせ表：分析担当の報告と作戦（1〜4 で選ぶ）
+extern float gPlanErrMul;        // 作戦による自分のミスの倍率（シーズンの試合だけ）
+void SeasonSetMatchFlow(int trail, int lead, int myMP, int oppMP);
+void SeasonSetMatchBP(int my, int myWon, int opp, int oppWon);   // 次に記録する試合のブレークポイント（自分の数・取った数、相手の数・取った数）   // 次に記録する試合の流れ（離された・離した最大の差、マッチポイントの数）
 
 typedef enum { MODE_MATCH, MODE_RALLY, MODE_RETURN, MODE_SERVE, MODE_COUNT } PracticeMode;
 
@@ -765,6 +1136,7 @@ extern float gSpinMul;
 extern float gSliceEdge;
 extern float gErrMul;
 extern float gRiseSkill;
+extern float gRunBack;   // 打つ人がネットから離れる向きに走っている速さ（m/s）。股抜き（トゥイーナー）の判定に使う。打つ直前に入れて、打ったら 0 に戻す
 // 自分が使う選手（0 = 自分＝癖なし）。選手の癖（足、回転、ミス、サーブ、身長、利き手、声、見た目）が自分にも効く
 extern int   gYouPersona;
 extern char  gPlayerName[16];        // 設定で入れた自分の名前（癖なしの選手のときに出す）
@@ -796,6 +1168,31 @@ extern float gHeightDelta;          // 打っている選手の身長の差（cm
 extern bool  gHumanShot;       // 人間（自分）の打球を作っている間だけ true（横アウトの補正に使う）          // AI の打球を作っている間だけ、ぶれの倍率
 extern float gPointImportance; // 今のポイントの大事さ（0：普通、0.5：30-30・デュース・タイブレーク、1：ブレーク／セット／マッチポイント） // AI の打球を作っている間だけ、スライスのキレ（0〜1）   // AI の打球を作っている間だけ、トップスピンの回転量の倍率
 extern const Persona PERSONAS[PERSONA_COUNT];
+// 自分の選手（選手作成）：使う選手が 0（自分の選手）のとき、PERSONAS[0] の代わりにこれを使う（data.c）
+#define CP_STATS 6          // 能力：サーブ・強打・足と守備・安定・ネット・勝負強さ（能力のグラフと同じ並び）
+#define CP_LV_MIN 1
+#define CP_LV_MAX 10
+#define CP_POINTS 30        // 配れる点数の合計（全部 5 で 30）
+enum { CP_TYPE_BASE, CP_TYPE_TOP, CP_TYPE_SLICE, CP_TYPE_RISE, CP_TYPE_NET, CP_TYPE_COUNT };   // 型：ベースライン・トップスピン・スライス・ライジング・ネット
+enum { CPL_SKIN, CPL_HAIR, CPL_SHIRT, CPL_SHORTS, CPL_SHOES, CPL_COUNT };   // 見た目（色）の項目
+typedef struct { int lv[CP_STATS]; int heightCm; int type; bool lefty, oneHanded; int look[CPL_COUNT]; int xp, bonus; } CustomPlayer;   // xp・bonus：育成（シーズンの試合で増える能力の点数）
+int  CpPointsMax(void);   // 割り振れる点数（30 ＋ 育成の分。最大 45）
+void CustomAddXp(int xp);
+int CustomLookCount(int item);
+Color CustomLookColor(int item);
+Color YouShirt(void);   // 自分のシャツの色
+extern int gOppLookSeed;   // 架空の相手の見た目の種（名前から。-1 = 使わない）
+Color OppShirtFor(int seed);
+int  NameSeed(const char *s);   // a == 0 なら標準
+const char *CustomLookName(int item);
+extern CustomPlayer gCustom;
+extern Persona gCustomPersona;     // gCustom から作った癖（CustomRebuild）
+void CustomRebuild(void);
+void CustomLoad(void);
+void CustomSave(void);
+int  CustomPointsUsed(void);
+float YouPowerMul(void);           // 強打：自分の打球の速さの倍率
+const Persona *YouPersonaP(void);  // 自分の選手の癖（使う選手が 0 なら自分の選手）
 extern const float RAGE_SMASH[PERSONA_COUNT];
 // ポイント後のしぐさ：取ったとき（大事なポイント・長いラリー）と、落としたとき
 //   big：大事なポイント・長いラリー・ウィナー、set：セットを取った、match：試合に勝った、lose：落とした。0 はなし。毎回この中から選ぶ
@@ -819,6 +1216,9 @@ Vector3 AirAccel(Vector3 vel, Vector3 spin);
 void Bounce(Ball *b);
 void StepBall(Ball *b, float dt);
 Ball MakeShot(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
+bool BodyShotHit(const Ball *a, const Ball *b, Vector3 feet, float r, float yLo, float yHi, Vector3 *at);   // 1 ステップ（a → b）の球が体に当たったか
+float BodyTop(int persona, float crouch);   // 体の円柱の上端（m）：身長。しゃがむと低い
+Vector3 LungeRootWorld(Vector3 pos, bool facingNegZ, const SwingAnim *a);   // 伸びきったときの腰の位置（ネットタッチの判定）
 float PredictLandingDist(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
 float PredictNetClearance(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
 float SolveLaunchAngle(Vector3 from, Vector3 dirFlat, float dist, float speed, float rpm, bool high);
@@ -834,7 +1234,6 @@ Ball FlyToFirstBounce(Ball b);
 void SolveServe(Vector3 from, Vector3 target, float speed, Vector3 spinRpm, Vector3 *outDir, float *outPitch);
 void ServiceBox(float serverX, int side, float *x0, float *x1);
 Ball HitServe(Vector3 contact, Vector3 target, ServeType type, float charge, float q, float x0, float x1, float *outKmh);
-Ball MachineServe(void);
 Ball MachineFeed(bool pro);
 void LineAlongX(float z, float x0, float x1);
 void LineAlongZ(float x, float z0, float z1);
@@ -845,6 +1244,7 @@ float EaseOut(float u);
 Vector3 RacketLocal(const SwingAnim *a, int *strokeOut, Vector3 *tangent);
 void DrawRacketHead(Vector3 center, Vector3 normal, Color frame);
 void DrawStadium(Vector3 camPos, Vector3 ballPos, float excite, float time, Vector3 callPos, float callT);
+extern float gCrowdFill;   // 観客の入り（0〜1）
 void DrawRacket(Vector3 hand, Vector3 dir, Vector3 normal, Color frame);
 float Smooth01(float x);
 float StaggerAmount(const Contact *c, float lateralSpeed);   // 打った後の体勢の崩れ（0〜1）
@@ -853,6 +1253,41 @@ Vector3 RacketPose(const SwingAnim *a, int *strokeOut, Vector3 *normal, Vector3 
 // 選手の見た目（髪、ショーツ、ヘッドバンド、優雅さ）を anim に入れる。persona < 0 は人間
 void ApplyLook(SwingAnim *a, int persona);
 void DrawFigure(Vector3 pos, bool facingNegZ, Color shirt, const SwingAnim *a, float speed);
+// 体のモデル（Blender で作った models/player.glb。試作）：コードが計算した関節の位置で曲げて描く（body_model.c）
+extern int  gBodyModel;   // 設定：選手の体の描き方（初めは 2）。0 = 図形（今まで）、1 = パーツモデル（models/player.glb）、2 = スキニング（models/players/pNN.glb。tools/make_skinned_players.py）。モデルが読めなければ図形
+extern bool gModelOutline;   // 設定：パーツモデルに輪郭線（背面法）を付ける
+enum { BJ_PELVIS, BJ_WAIST, BJ_CHEST, BJ_NECK, BJ_HEAD, BJ_HEADTOP,
+       BJ_SH_R, BJ_EL_R, BJ_HD_R, BJ_TIP_R, BJ_SH_L, BJ_EL_L, BJ_HD_L, BJ_TIP_L,
+       BJ_HIP_R, BJ_KN_R, BJ_AN_R, BJ_TOE_R, BJ_HIP_L, BJ_KN_L, BJ_AN_L, BJ_TOE_L, BJ_HEADBASE,
+       BJ_SPINE, BJ_CLAV, BJ_BALL_R, BJ_BALL_L, BJ_TOETIP_R, BJ_TOETIP_L, BJ_COUNT };
+// 骨のねじれの基準の向き（スキニングのモデル）：腰の前・背骨の下と中ほどの前・胸の前・顔の前・腕（肘が曲がる側＝-pole）・上・後ろ
+enum { BREF_HIPF, BREF_SP1, BREF_SP2, BREF_CHESTF, BREF_FACEF, BREF_ARM_R, BREF_ARM_L, BREF_UP, BREF_BACK, BREF_COUNT };
+enum { BR_SKIN, BR_SHIRT, BR_SHORTS, BR_SOCKS, BR_SHOES, BR_SOLE, BR_HAIR, BR_ACCENT, BR_WRIST, BR_EYE, BR_COUNT };
+typedef struct {
+    Vector3 j[BJ_COUNT];   // 関節（体の座標：x 右・y 上・z 前、身長 1 の単位。右利きで計算したもの）
+    Vector3 side[5];       // 骨の横向きの基準：0 腰の線 1 肩の線 2 顔の右 3 右足のつま先の右 4 左足の
+    Vector3 fwd;           // 体の前（横の基準が使えないとき）
+    Vector3 ref[BREF_COUNT];   // スキニングのモデルの骨のねじれの基準
+    Color col[BR_COUNT];
+    float thickArm, thickLeg, thickBody;
+    Vector3 pos; bool facingNegZ; float mx, sc;   // 世界への置き方（render.c の W と同じ）
+    int lookId;            // 選手（色の表のファイルを選ぶ。-1 = 自分＝癖なし）
+    int hairStyle;         // 髪型（HS_*。パーツモデルの髪型の候補を選ぶ）
+    bool female;
+    Color eyeCol;          // 瞳の色（顔の絵の瞳をこの色にする）
+    float beard;           // ひげ（0 なし、0.15〜 剃り跡、0.4〜 ひげ）
+} BodyPose;
+bool BodyModelReady(void);              // モデルを読む（初めの 1 回だけ）。読めたか
+void DrawBodyModel(const BodyPose *bp);
+void BodyFrame(Vector3 h, Vector3 t, Vector3 side, Vector3 alt, float m[3][3], float *len);   // 骨の向き（Y = 頭→しっぽ、X = 横の基準、Z = X×Y）
+bool PartsModelReady(void);             // パーツモデル（models/player.glb）を読む。読めたか
+void DrawPartsModel(const BodyPose *bp);
+bool LitOutlinePass(void);              // 輪郭線の回か（render.c）
+void LitGetParams(Vector3 *L, float *amb, float *diff, float *outlineW, Color *outlineCol);
+const Color *PartsPaletteFor(const BodyPose *bp);   // 選手ごとの色の表（256 マス。parts_model.c）
+Texture2D PartsFaceTex(const BodyPose *bp);          // 選手ごとの顔の絵（瞳の色・ひげ入り）
+Texture2D PartsFaceTexIn(const BodyPose *bp, const char *dir);   // 同じ。顔の絵のフォルダを指定（なければ models/faces）
+void PartsApplyLook(BodyPose *bp);                   // models/players.txt の色（肌・瞳・髪）を入れる
 const char *ResultText(ShotResult r);
 const char *MissText(MissReason m);
 Color QualityColor(float q);
@@ -894,6 +1329,7 @@ bool IsSliceShot(ShotType t);
 Vector3 AimFromHold(ShotType t, float playerZ, float aimX, float hold, PlayStyle style);
 float ServeDepthFromTime(float t);
 void DisableIme(void *hwnd);   // platform_ime.c（Windows で日本語入力を切る）
+int SystemLangIsJapanese(void); // platform_ime.c：パソコン・ブラウザの言語が日本語か（初めての起動の言語）
 
 // ---- プレイヤー（自分。将来は 2 人目も） ----
 // 入力の種類（溜めを始めた入力を覚えて、その入力が離されたら振る）
@@ -945,7 +1381,11 @@ typedef struct {
     InputSource source;         // 押した入力（離されたら振る）
     bool released[SRC_COUNT];   // 離された入力
     bool crouch;                // しゃがむ（Q を押している間）
+    int  releaseShot, releaseServe;   // スマホの払う操作：離したときに決まった球種・サーブ（-1 = 押したときのまま）
+    bool autoAim;               // スマホの払う操作：押した瞬間に、相手のいない方へ狙いを置く
 } PlayerInput;
+extern int gTouchSwipe;
+bool TouchSwipePreview(int *shot, int *serve);   // 払う操作で押している間の、今の払い方の球種         // スマホの操作：1 = 払う（右半分の 1 つの面）、0 = ボタン（前の操作）
 
 void ReadKeyboardMouse(PlayerInput *in, bool mouseActive, bool skipMouseDelta, float aimSens, float dt);
 // キーの割り当て（設定で変えられる）
@@ -967,23 +1407,41 @@ enum { TB_TOP, TB_SLICE, TB_FLAT, TB_LOB, TB_DROP, TOUCH_BTN_COUNT, TB_PAUSE = T
 void ReadTouch(PlayerInput *in, float aimSens);
 bool TouchStickActive(void);
 bool TouchPauseTapped(void);
-void DrawTouchControls(bool serving);
+bool TouchUnderSwipe(void);   // スライスのボタンを下へ払って離した（スマホのアンダーサーブ）
+void DrawTouchControls(bool serving, bool pauseOnly);
 void TouchButtonRect(int b, Vector2 *c, float *r);
 #ifdef MOBILE_BUILD
 #define MOBILE_ONLY 1
+#define MOBILE_AUTORUN 0   // スマホ版：スティックを触っていないとき、球の所へ自動で走るか（0 = 走らない。左手のスティックで動く）
+#elif defined(WEB_AUTO)
+// ブラウザの体験版（make web-demo）：開いた端末で切り替える。指で触る画面（スマホ・タブレット）ならスマホ版、マウスなら PC 版の操作（main.c で決める）
+extern int gMobileUI;
+#define MOBILE_ONLY gMobileUI
+#define MOBILE_AUTORUN 0
 #else
 #define MOBILE_ONLY 0
+#define MOBILE_AUTORUN 0
+#endif
+// 画面の大きさの決め方：スマホ版と体験版は、高さ 720 のまま横幅をページの縦横の比に合わせ、ページの方で縮めて出す（shell_mobile.html）
+#if defined(MOBILE_BUILD) || defined(WEB_AUTO)
+#define WEB_FIT720 1
+#else
+#define WEB_FIT720 0
 #endif
 // 体験版（make web）：勝利の証明コード（demo.c）
 void DemoMakeCode(char *out, int outSize, int aiLevel, int style, int opp, int gamesYou, int gamesOpp, int ptsYou, int ptsOpp);
-#define DEMO_MATCHES 2   // 体験版で遊べる試合（1 セット）の数
+#define DEMO_MATCHES 0   // 体験版で遊べる試合の数（0 = 何回でも。回数はプライベートウィンドウで戻せてしまうので、制限をやめた）
 int  DemoMatchesUsed(void);
 void DemoCountMatch(void);
+void DemoSaveCode(const char *code);   // 取った勝利の証明コードを残す（ブラウザの保存場所）
+const char *DemoLastCode(void);         // 残してあるコード（なければ ""）
 #ifdef DEMO_BUILD
 #define DEMO_ONLY 1
 #else
 #define DEMO_ONLY 0
 #endif
+// シーズン：製品版はいつも。体験版はパソコン（マウスとキーボード）のときだけ、1 年目まで（2 年目は製品版で）
+#define SEASON_AVAILABLE (!DEMO_ONLY || !MOBILE_ONLY)
 
 // audio.c：効果音（sounds フォルダの録音ファイル）
 // ---- 時間帯と天気（render.c） ----
@@ -1047,5 +1505,48 @@ void  SfxOoh(float level);                       // 観客の「おお〜」
 void  SfxSetLineJudges(bool human);             // 線審が声でアウトをコールする（クレー）
 void  SfxScoreCall(const Score *sc, int server, int winner, int kind, float delay);   // 主審のスコアコール（kind 0 ポイント / 1 ゲーム / 2 セット）
 const char *SfxDir(void);
+
+// 偉人：どのセーブでも残る名選手（自分のキャリアと、引退した名選手）
+typedef struct { char name[32]; short titles, slams, w1, best, years, exW, exL; bool you, women; unsigned id; } Great;   // exW・exL：エキシビションでのあなたとの対戦成績
+#define GREAT_MAX 48
+// 記録（career.c → sweetspot_records.txt）：通算成績と自己ベスト。自動操作・スロー・難しさの切り替えを使った試合は数えない
+typedef struct {
+    int   played[3][2], won[3][2];                 // [AI の強さ][難しさ 0=REAL 1=CASUAL]
+    int   vsPlayed[PERSONA_COUNT], vsWon[PERSONA_COUNT];
+    int   lossStreak;                              // 続けて負けた数（3 連敗で補助ありを提案）
+    float bestServeKmh, bestShotKmh;               // 入った球だけ
+    int   longestRally;                            // 試合の 1 ポイントの最長の打数
+    int   rallyBest;                               // ラリー練習の連続ラリー
+    int   targetBest;                              // 的あて 60 秒
+    int   aces, winners;
+    int   titles[SLAM_COUNT];
+    bool  hintLower;                               // 「補助あり」の提案を出した
+    // シーズン：実績と殿堂（セーブをまたいで残る）
+    unsigned ach;                                  // 取った実績（ビット）
+    int   hofN;                                    // 殿堂：終えたシーズンの数
+    struct { short year, rank, titles, slams, wins, losses; bool women; char name[16]; } hof[24];   // 新しいものが前
+    int   bestRank;                                // シーズンの最高順位（0 = まだ）
+    Great greats[GREAT_MAX]; int nGreats;          // 偉人
+} Career;
+#define ACH_COUNT 18
+const char *AchName(int i);
+const char *AchDesc(int i);
+bool CareerUnlock(int i);                          // 実績を取る。初めてなら true
+void CareerAddHof(int year, int rank, int titles, int slams, int wins, int losses, bool women, const char *name);
+// 偉人：どのセーブでも残る名選手（自分のキャリアと、引退した名選手）。歴代記録の表に出る
+void CareerUpsertGreat(const Great *g);   // 同じ id・名前があれば書き換え、なければ足す（多すぎたら記録の小さい方から消す）
+extern Career gCareer;
+void CareerLoad(void);
+void CareerSave(void);
+bool CareerBestF(float *slot, float v);   // 新記録なら書き換えて true（演出は呼んだ側）
+bool CareerBestI(int *slot, int v);
+int  CareerPlayed(void);
+int  CareerWon(void);
+int  CareerTitles(void);
+
+// 今日のコーチ（coach.c）：試合の後に、次に直すことを 1〜3 個
+typedef struct { int swings, hits, whiffs, early, late, onTime, pos, timing, noSwing, in, out, net; } CoachSnap;
+CoachSnap CoachTake(const PlayLog *L);   // 今の合計を写す
+int CoachTips(CoachSnap start, CoachSnap now, const MatchStats ms[2], const int mst[2][6], bool won, const char *out[3]);   // 戻り値は数。out は TR 済みの文
 
 #endif
