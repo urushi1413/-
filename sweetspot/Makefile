@@ -41,7 +41,7 @@ $(TARGET): $(SRC) game.h ja_glyphs.h news_text.h news_comments.h news_career.h
 	$(CC) $(CFLAGS) $(VERFLAGS) $(SRC) -o $(TARGET) $(LIBS)
 
 clean:
-	rm -f sweetspot sweetspot.exe sweetspot_sale sweetspot_sale.exe ai_vs_ai season_test
+	rm -f sweetspot sweetspot.exe sweetspot_sale sweetspot_sale.exe ai_vs_ai season_test wrap_test
 	rm -rf web/out web/mobile web/mobile_demo web/demo build
 
 # AI 同士の試合でバランスを確認する（画面なし。raylib のヘッダだけ使う）
@@ -56,6 +56,11 @@ season-test: tools/season_test.c $(SRC) game.h news_career.h
 	$(CC) $(CFLAGS) -Wno-unused-function $(VERFLAGS) tools/season_test.c $(filter-out main.c,$(SRC)) -o season_test $(LIBS)
 	mkdir -p build/season_save
 	HOME=$(CURDIR)/build/season_save XDG_DATA_HOME=$(CURDIR)/build/season_save APPDATA=$(CURDIR)/build/season_save ./season_test   # セーブは build/ の中に（本物の記録を書き換えない）
+
+# ニュースの折り返し（WrapText）を大量の文・大きさ・幅で試す（落ちない・止まらないか。AddressSanitizer つき）
+wrap-test: tools/wrap_test.c $(SRC) game.h
+	$(CC) -std=c99 -O1 -g -fsanitize=address -Wno-unused-function tools/wrap_test.c $(filter-out main.c season.c,$(SRC)) -o wrap_test $(LIBS)
+	./wrap_test
 
 # 配る形を作る：売る版を作って、dist/SweetSpot に exe・音・フォント・クレジット・遊び方をまとめ、zip にする
 #   Windows：dist/SweetSpot_Windows.zip（PowerShell を使う）。Mac / Linux：dist/SweetSpot_<OS>.zip（zip があれば）

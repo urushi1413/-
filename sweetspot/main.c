@@ -1093,15 +1093,26 @@ int main(void)
         }
         if (app == APP_BRACKET) {
             SfxCrowd(false, 0.0f);
-            if (tour.active && tour.event >= 0 && IsKeyPressed(KEY_ESCAPE) && bracketWait <= 0.0f) {   // シーズン：大会の途中でもホームへ（ニュースなどを見る）。続きはホームの「大会の続きへ」
+            // 戻るボタン（右上）：シーズンはホームへ、グランドスラムは確認してタイトルへ。Esc・Backspace でも
+            //   （ブラウザの全画面では Esc が全画面を抜けるのに使われてゲームに届かないので、ボタンと Backspace も用意する）
+            static bool slamQuitArm = false;
+            Rectangle backR = { (float)GetScreenWidth() - 210.0f, 10.0f, 196.0f, 40.0f };
+            bool backHover = CheckCollisionPointRec(GetMousePosition(), backR);
+            bool backPress = bracketWait <= 0.0f && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) || (backHover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)));
+            if (backPress && tour.active && tour.event < 0) {   // グランドスラム：1 回目は確認、2 回目でタイトルへ（大会はここまで）
+                if (slamQuitArm) { slamQuitArm = false; tour.active = false; app = APP_TITLE; menuSel = 0; continue; }
+                slamQuitArm = true; backPress = false;
+            }
+            if (tour.active && tour.event >= 0 && backPress) {   // シーズン：大会の途中でもホームへ（ニュースなどを見る）。続きはホームの「大会の続きへ」
                 if (TourRevealActive()) TourRevealSkip();
                 SeasonStoreTour(&tour); tour.active = false;
                 if (SeasonLatestMatchHeadline()[0]) SeasonOpenNews();   // 試合のあと：新しい記事が出ているのでニュースを開く
                 app = APP_SEASON;
                 continue;
             }
-            bool goKey = IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (autopilot && IsKeyPressed(KEY_SPACE));
+            bool goKey = IsKeyPressed(KEY_ENTER) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !backHover) || (autopilot && IsKeyPressed(KEY_SPACE));   // 戻るボタンのクリックは「次へ」にしない
             if (bracketWait > 0.0f) { bracketWait -= GetFrameTime(); goKey = false; }
+            if (goKey) slamQuitArm = false;
             if (goKey && TourRevealActive()) { TourRevealSkip(); goKey = false; }   // 結果を見せている途中：飛ばすだけ
             if (goKey) {
                 int op = TourOpponent(&tour);
@@ -1134,6 +1145,20 @@ int main(void)
                 DrawCeremony(&tour, gYouPersona, YouShirt(), (float)GetTime());
             else
                 TourDraw(&tour, GetScreenWidth(), GetScreenHeight(), (float)GetTime());
+            {   // 戻るボタン
+                const char *bl = tour.event >= 0 ? TR("< Season home", "< ホームへ") : slamQuitArm ? TR("Click again: quit", "もう一度でやめる") : TR("< Quit to title", "< タイトルへ");
+                Rectangle ol = { backR.x - 1.5f, backR.y - 1.5f, backR.width + 3.0f, backR.height + 3.0f };   // 枠（raylib の版で名前が違う枠の関数は使わない）
+                DrawRectangleRounded(ol, 0.4f, 8, Fade(RAYWHITE, backHover ? 0.8f : 0.35f));
+                DrawRectangleRounded(backR, 0.4f, 8, slamQuitArm ? (Color){ 150, 50, 45, 255 } : (backHover ? (Color){ 40, 48, 62, 255 } : (Color){ 18, 24, 34, 255 }));
+                int bf = 20; while (bf > 12 && MeasureText(bl, bf) > (int)backR.width - 16) bf--;
+                DrawText(bl, (int)(backR.x + backR.width / 2 - MeasureText(bl, bf) / 2), (int)(backR.y + backR.height / 2 - bf / 2), bf, RAYWHITE);
+                if (slamQuitArm) {
+                    const char *wm = TR("Quit this Grand Slam? The result will not be kept. (Esc / Backspace / click again)", "大会をやめてタイトルへ戻りますか？ 結果は残りません（もう一度 Esc・Backspace・クリック）");
+                    int wf = 18; while (wf > 12 && MeasureText(wm, wf) > GetScreenWidth() - 40) wf--;
+                    DrawRectangle(0, 92, GetScreenWidth(), wf + 12, Fade(BLACK, 0.6f));
+                    DrawText(wm, GetScreenWidth() / 2 - MeasureText(wm, wf) / 2, 98, wf, (Color){ 255, 170, 150, 255 });
+                }
+            }
             EndDrawing();
             continue;
         }

@@ -3320,7 +3320,11 @@ static float WrapText(UiFontId f, const char *t, float x, float y, float px, flo
         memcpy(line + ll, p, cl); line[ll + cl] = 0;
         if (*p == ' ') lastSp = ll;
         if (UiTextW(f, line, px, 0) > maxW && ll > 0) {
-            if (cl == 1 && lastSp > 0) {   // 英語：最後の空白で切る
+            if (*p == ' ') {   // ちょうど空白ではみ出した：ここで切って、空白は飛ばす（前は残りの長さが -1 になり、memmove が壊れて止まっていた）
+                line[ll] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH; ll = 0; lastSp = -1; p++;
+                continue;
+            }
+            if (cl == 1 && lastSp > 0 && lastSp < ll) {   // 英語：最後の空白で切る
                 line[lastSp] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH;
                 int rest = ll - lastSp - 1; memmove(line, line + lastSp + 1, rest); ll = rest; lastSp = -1;
                 continue;
