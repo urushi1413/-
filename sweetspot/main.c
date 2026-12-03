@@ -3171,7 +3171,7 @@ int main(void)
                 // 際どい球（ラインから 8cm 以内）：ホークアイのような拡大図を出す
                 if (fabsf(ball.lineDist - BALL_R) < 0.08f && !ball.hitNet) { hawk = ball; hawkPending = true; }   // ラリー中は出さない（画面がふさがる）
             }
-            bounceByPlayer = ball.lastHitter == HITTER_PLAYER && ball.bounces == 1 && !botControls;
+            bounceByPlayer = ball.lastHitter == HITTER_PLAYER && ball.bounces == 1 && !botControls && !ball.isServe;   // サーブは出さない（入ったのに赤い線が残って目障りだった）
         }
         prevBounces = ball.bounces;
         if (!ball.active || ball.lastHitter != HITTER_OPP) { if (!(playerServing && P.sv == SV_TOSS)) { playerGrunt = false; playerGruntTried = false; } }
@@ -4258,11 +4258,11 @@ int main(void)
                 DrawCylinder((Vector3){ bouncePos.x, 0.0015f, bouncePos.z + 0.06f }, 0.045f, 0.045f, 0.001f, 12, mk);
             }
             // 自分の打球：狙った場所と落ちた場所を線で結ぶ（1m 以内は緑、2.5m 以内は黄、それ以上は赤）
-            if (bounceByPlayer && bounceT < 1.8f && guideLevel == 0) {
+            if (bounceByPlayer && bounceT < 1.0f && guideLevel == 0) {   // 1 秒で消える（前は 1.8 秒・濃くて目障りだった）
                 Vector3 at = { P.lastAimTarget.x, 0.02f, P.lastAimTarget.z };
                 Vector3 lp = { bouncePos.x, 0.02f, bouncePos.z };
                 float miss = Vector3Distance(at, lp);
-                Color mc = Fade(miss < 1.0f ? GREEN : (miss < 2.5f ? YELLOW : RED), 1.0f - bounceT / 1.8f);
+                Color mc = Fade(miss < 1.0f ? GREEN : (miss < 2.5f ? YELLOW : RED), 0.6f * (1.0f - bounceT / 1.0f));
                 DrawLine3D(at, lp, mc);
                 DrawCircle3D(at, 0.3f, (Vector3){ 1, 0, 0 }, 90.0f, mc);
                 DrawLine3D((Vector3){ at.x - 0.3f, at.y, at.z }, (Vector3){ at.x + 0.3f, at.y, at.z }, mc);
