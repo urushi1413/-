@@ -2900,6 +2900,35 @@ static int WeekItems(int w, NewsItem *out, int max)
     return n;
 }
 // 一覧（新しい順）：いちばん上に次の大会の展望
+// 記事が「その週のいつ」の出来事か（大きいほど後）。大会の前 → 1 試合ずつ（記者会見は試合の直後）→ 大会の結果 → 順位・話題
+static int ItemTime(const NewsItem *it)
+{
+    int k = it->kind, m = it->m >= 0 && it->m < 8 ? it->m : 0;
+    if (IS_PRE(k)) return 950;                         // 次の試合の直前予想（いちばん新しい）
+    switch (k) {
+        case NK_EVENT_LIVE: return 940;
+        case NK_NEWYEAR: case NK_ROOKIE: case NK_RETIRE: case NK_DESTINY_INTRO: return -10;   // 年の初め（その年のいちばん古い記事）
+        case NK_PREVIEW: case NK_HOME_PREVIEW: return 5;
+        case NK_INJURY: return 3;                       // ほかの選手の欠場（大会の前）
+        case NK_YOU_DEAL: case NK_YOU_TEAM: return 2;   // 契約・チーム（大会の前に決める）
+        case NK_YOU_RETURN: return 8;
+        case NK_YOU_MWIN: case NK_YOU_MLOSS: case NK_YOU_GIANT: case NK_YOU_MARATHON: case NK_YOU_REVENGE: case NK_YOU_COMEBACK: case NK_YOU_ROUT:
+        case NK_YOU_UPSETLOSS: case NK_YOU_NEMESIS: case NK_YOU_MPSAVED: case NK_YOU_MPMISSED: case NK_YOU_BLOWN: case NK_YOU_ROUTED: case NK_YOU_RALLY:
+        case NK_YOU_BPWASTED: case NK_YOU_BPSAVED: case NK_YOU_BAGEL: case NK_YOU_BAGELED: case NK_YOU_MPSAVEDMANY: case NK_YOU_MPMISSEDMANY:
+            return 100 + 10 * m;                        // 試合の順
+        case NK_PRESS_HUMBLE: case NK_PRESS_CONFIDENT: case NK_PRESS_TAUNT: case NK_PRESS_PRAISE: case NK_PRESS_COMPLAIN: case NK_PRESS_SHORT:
+            return 105 + 10 * m;                        // その試合の直後
+        case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_BOO: case NK_YOU_WALKOFF: return 190;   // 大会の中の態度
+        case NK_YOU_TITLE: case NK_YOU_TITLE_LOW: case NK_YOU_TITLE_TOP: case NK_YOU_RESULT: case NK_YOU_RESULT_LOW: case NK_YOU_RESULT_TOP: case NK_YOU_QUAL: case NK_YOU_INJURY:
+        case NK_CHAMP: case NK_AI_RIVALRY: case NK_AI_FIRSTTITLE: case NK_RIVAL_WIN: case NK_RIVAL_LOSS: case NK_UPSET: case NK_GIANT: case NK_QRUN:
+        case NK_DESTINY_TITLE: case NK_HOME_GOOD: case NK_HOME_BAD: case NK_YOU_COMEBACKTITLE: case NK_RECORD_CHASE: case NK_RECORD_BROKEN:
+            return 1000;                                // 大会の結果
+        case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_DESTINY_RANK: case NK_DESTINY_PASS: case NK_AI_NICKNAME: case NK_YOU_WSTREAK: case NK_YOU_FIRSTWIN: case NK_YOU_SLUMP:
+        case NK_YOU_REPBAD: case NK_YOU_REPGOOD: case NK_YOU_DEALEND: case NK_YOU_BROKE:
+            return 1100;                                // 週の終わり：順位・評判・お金
+        default: return 60;                             // 話題（意見・不祥事・コーチ・用具・好調）：週の途中の出来事として、大会の前の記事と試合の間に
+    }
+}
 static int BuildNews(int ev, NewsItem *out, int max)
 {
     int n = 0;
@@ -2961,6 +2990,13 @@ static int BuildNews(int ev, NewsItem *out, int max)
         for (int i = 0; i < gSeason.nLeft && i < 3; i++) { PUSHY(NK_RETIRE, -1, i); if (gSeason.leftTitles[i] == 0) out[n - 1].tpl = 0; }   // 優勝のない選手は「昨季の優勝は 0 回」と書かない
         PUSHY(NK_NEWYEAR, SeasonYou(), gSeason.rankStart);
         #undef PUSHY
+    }
+    {   // 時系列に並べる（種類ごとにまとめない）：新しい週が上、同じ週の中も起きた順の新しいものが上
+        for (int i = 1; i < n; i++) {   // 安定な挿入ソート（同じ時刻なら作った順のまま）
+            NewsItem x = out[i]; int kx = ItemTime(&x), j = i - 1;
+            while (j >= 0 && (out[j].week < x.week || (out[j].week == x.week && ItemTime(&out[j]) < kx))) { out[j + 1] = out[j]; j--; }
+            out[j + 1] = x;
+        }
     }
     return n;
 }
