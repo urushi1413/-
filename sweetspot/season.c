@@ -1739,7 +1739,7 @@ static int HubHeader(int tab, int myRank)
     float lw = UiTextW(UF_BC700, "SWEET SPOT", 30, 2);
     const char *sy = TextFormat("SEASON %d", SEASON_YEAR);
     UiText(UF_BC500, sy, 56 + lw + 14, 35.5f, 20, C_MUTED, 1);
-    if (SHOW_VERSION) UiText(UF_BC500, TextFormat("v%s  %s", GAME_VERSION, BUILD_ID), 56, 62, 12, C_DIM, 0);   // どの版で遊んでいるか（試してもらう版だけ）
+    UiText(UF_BC500, SHOW_VERSION ? TextFormat("v%s  %s", GAME_VERSION, BUILD_ID) : VersionLabel(), 56, 62, 12, C_DIM, 0);   // どの版で遊んでいるか（公開する版は短く）
     float x = 56 + lw + 14 + UiTextW(UF_BC500, sy, 20, 1) + 40;
     const char *NAV[5] = { TR("Home", "ホーム"), TR("Calendar", "カレンダー"), TR("Ranking", "ランキング"), TR("Player", "選手"), TR("Team", "チーム") };
     for (int i = 0; i < 5; i++) {
@@ -3320,7 +3320,11 @@ static float WrapText(UiFontId f, const char *t, float x, float y, float px, flo
         memcpy(line + ll, p, cl); line[ll + cl] = 0;
         if (*p == ' ') lastSp = ll;
         if (UiTextW(f, line, px, 0) > maxW && ll > 0) {
-            if (cl == 1 && lastSp > 0) {   // 英語：最後の空白で切る
+            if (*p == ' ') {   // ちょうど空白ではみ出した：ここで切って、空白は飛ばす（前は残りの長さが -1 になり、memmove が壊れて止まっていた）
+                line[ll] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH; ll = 0; lastSp = -1; p++;
+                continue;
+            }
+            if (cl == 1 && lastSp > 0 && lastSp < ll) {   // 英語：最後の空白で切る
                 line[lastSp] = 0; if (draw) UiText(f, line, x, yy, px, c, 0); yy += lineH;
                 int rest = ll - lastSp - 1; memmove(line, line + lastSp + 1, rest); ll = rest; lastSp = -1;
                 continue;
