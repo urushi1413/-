@@ -1739,7 +1739,7 @@ static int HubHeader(int tab, int myRank)
     float lw = UiTextW(UF_BC700, "SWEET SPOT", 30, 2);
     const char *sy = TextFormat("SEASON %d", SEASON_YEAR);
     UiText(UF_BC500, sy, 56 + lw + 14, 35.5f, 20, C_MUTED, 1);
-    if (SHOW_VERSION) UiText(UF_BC500, TextFormat("v%s  %s", GAME_VERSION, BUILD_ID), 56, 62, 12, C_DIM, 0);   // どの版で遊んでいるか（試してもらう版だけ）
+    UiText(UF_BC500, SHOW_VERSION ? TextFormat("v%s  %s", GAME_VERSION, BUILD_ID) : VersionLabel(), 56, 62, 12, C_DIM, 0);   // どの版で遊んでいるか（公開する版は短く）
     float x = 56 + lw + 14 + UiTextW(UF_BC500, sy, 20, 1) + 40;
     const char *NAV[5] = { TR("Home", "ホーム"), TR("Calendar", "カレンダー"), TR("Ranking", "ランキング"), TR("Player", "選手"), TR("Team", "チーム") };
     for (int i = 0; i < 5; i++) {

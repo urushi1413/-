@@ -203,8 +203,8 @@ extern int gRallyHits;   // 今のラリーの打数（サーブも 1）。AI �
 #define CELEB_TIME       1.7f    // ポイント後のしぐさの長さ（秒）
 // 版：リリースまでは表紙（タイトル画面の右上）に出す。どの版で遊んでいるかがすぐわかるように
 //   GAME_VERSION は手で上げる。BUILD_ID はビルドのときに Makefile が git から入れる（コミット・その日時・ブランチ。手元の変更があれば +）
-//   リリースのときは SHOW_VERSION を 0 にする
-#define GAME_VERSION "0.9.0"
+//   リリースのときは SHOW_VERSION を 0 にする（それでも小さな版の表示 VersionLabel はいつも出す：遊んでいる人がどの版かわかるように）
+#define GAME_VERSION "0.10.0"
 #ifndef SHOW_VERSION
 #define SHOW_VERSION 0   // 試してもらう版は make CFLAGS="... -DSHOW_VERSION=1" で出せる
 #endif
@@ -1101,6 +1101,7 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
+const char *VersionLabel(void);   // 小さな版の表示「v0.10.0  80da68d 12/03」（版・コミット・ビルドした日）
 enum { PS_NONE, PS_BIGSERVE, PS_BASELINE, PS_COUNTER, PS_ALLROUND, PS_NET, PS_COUNT };   // プレースタイル
 const char *SeasonStyleName(int st);
 const char *SeasonNickname(int pi);   // 異名（なければ空）

@@ -70,6 +70,10 @@ SEASON (CAREER MODE)
   News: F saves the article as a newspaper front page / Awards: H highlights, F career card, X twice to retire
   Images are saved to Pictures\SweetSpot.
 
+VERSION
+  The version is shown at the top right of the title screen, e.g. "v0.10.0  80da68d 12/03" (version, build id, build date).
+  Please include it when you report a problem.
+
 REQUIREMENTS
   Windows 10 / 11 (64-bit), graphics with OpenGL 3.3, a mouse
 

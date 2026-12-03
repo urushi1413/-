@@ -1718,7 +1718,7 @@ int main(void)
                         static const char *EN[CPL_COUNT] = { "Skin", "Hair color", "Shirt", "Shorts", "Shoes" }, *JA[CPL_COUNT] = { "肌", "髪の色", "シャツ", "ショーツ", "靴" };
                         int k = items[i] - MI_CP_LOOK0; label = gLang == LANG_JA ? JA[k] : EN[k]; value = CustomLookName(k); } break;
                     case MI_TOUCH:    label = TR("Touch controls", "操作"); value = gTouchSwipe ? TR("SWIPE (one pad)", "払う（右半分で 1 つ）") : TR("BUTTONS", "ボタン"); break;
-                    case MI_SEASON:   label = TR("SEASON", "シーズン"); value = TR("21 events, ranking, 1 year", "21 大会・ランキング・1 年"); break;
+                    case MI_SEASON:   label = TR("SEASON", "シーズン"); value = DEMO_ONLY ? TR("21 events, ranking, first year", "21 大会・ランキング・1 年目まで") : TR("career: as many years as you like", "キャリア・何年でも"); break;
                     case MI_SEA_CONT: label = TR("CONTINUE THIS SAVE", "このセーブを続ける"); value = ""; break;
                     case MI_SEA_PLAYER: label = TR("Your player (this save)", "自分の選手（このセーブ）"); value = TR("spend season points", "シーズンで増えた点数を割り振る"); break;
                     case MI_SEA_SLOT: { static char inf[96]; int has = SeasonSlotInfo(SeasonGetSlot(), inf, sizeof(inf));
@@ -1836,6 +1836,9 @@ int main(void)
                 int vf = 18; while (vf > 12 && MeasureText(ver, vf) > W - 40) vf--;
                 DrawRectangle(W - MeasureText(ver, vf) - 24, 8, MeasureText(ver, vf) + 16, vf + 10, Fade(BLACK, 0.45f));
                 DrawText(ver, W - MeasureText(ver, vf) - 16, 13, vf, RAYWHITE);
+            } else if (titleMain) {   // 公開する版：右上に小さく（感想のスクショでどの版かわかるように）
+                const char *ver = VersionLabel();
+                DrawText(ver, W - MeasureText(ver, 14) - 14, 12, 14, Fade(RAYWHITE, 0.55f));
             }
             if (menuPage == 7 && n > 0) {   // ルール：選んでいる項目の説明（下の案内の上）
                 const char *rd = items[menuSel] == MI_RULE_NET

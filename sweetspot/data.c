@@ -365,3 +365,17 @@ void ApplyLook(SwingAnim *a, int persona)
 Color PersonaShirt(int persona) { if (persona == 0 && gOppLookSeed >= 0) return OppShirtFor(gOppLookSeed); return gAllWhite ? (Color){ 248, 248, 250, 255 } : PERSONAS[persona].shirt; }
 // 自分のシャツ：選手を使っていればその選手の色、自分の選手なら選んだ色（標準は白）
 Color YouShirt(void) { Color c; if (gYouPersona) return PersonaShirt(gYouPersona); if (gAllWhite) return (Color){ 248, 248, 250, 255 }; return (c = CustomLookColor(CPL_SHIRT)).a ? c : (Color){ 240, 240, 245, 255 }; }
+
+// 小さな版の表示：版の番号と、BUILD_ID のコミットと日付（時刻とブランチは省く）。git がないときは版の番号だけ
+const char *VersionLabel(void)
+{
+    static char b[64];
+    if (b[0]) return b;
+    const char *id = BUILD_ID;
+    char hash[16] = { 0 }, date[8] = { 0 };
+    if (strcmp(id, "unknown") && sscanf(id, "%15s %7s", hash, date) == 2) {
+        size_t hl = strlen(hash); if (hl > 0 && hash[hl - 1] == '+') hash[hl - 1] = 0;   // 手元の変更の印は出さない
+        snprintf(b, sizeof(b), "v%s  %s %s", GAME_VERSION, hash, date);
+    } else snprintf(b, sizeof(b), "v%s", GAME_VERSION);
+    return b;
+}
