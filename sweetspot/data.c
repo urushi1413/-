@@ -379,3 +379,40 @@ const char *VersionLabel(void)
     } else snprintf(b, sizeof(b), "v%s", GAME_VERSION);
     return b;
 }
+
+// 読み込み中の画面のヒント（起動・新しいシーズン）
+#define N_HINTS 12
+int LoadingHintCount(void) { return N_HINTS; }
+const char *LoadingHint(int i)
+{
+    static const char *EN[N_HINTS] = {
+        "Meet the ball in front of you at waist height - that's the sweet spot.",
+        "Topspin dips into the court. Slice stays low and skids.",
+        "Clay is slow with a high bounce. Grass is fast and low.",
+        "A lob beats a player rushing the net. A drop shot works when they're deep.",
+        "F1 changes the screen info, F2 the guides.",
+        "Season: rest weeks clear fatigue. Don't play every event.",
+        "Season: the draw screen shows the points you must defend from last year.",
+        "Season: taunt a rival in the press room and the next meeting becomes a grudge match.",
+        "Season: smashing a racket hurts your reputation - and sponsors notice.",
+        "Season: \"key points only\" lets you play just the break, set and match points.",
+        "Season: press F on a news article to save it as a front page image.",
+        "Season: retired greats - and your past careers - can be challenged in exhibitions.",
+    };
+    static const char *JA[N_HINTS] = {
+        "体の前、腰の高さで打つ。そこが芯（スイートスポット）",
+        "トップスピンはコートに沈む。スライスは低く滑る",
+        "クレーは遅く高く弾む。芝は速く低い",
+        "ネットに出てきた相手にはロブ。下がっている相手にはドロップ",
+        "F1 で画面の表示、F2 でガイドを切り替えられる",
+        "シーズン：休む週で疲れが取れる。全部の大会に出なくていい",
+        "シーズン：組み合わせ表に、去年から守るポイントが出る",
+        "シーズン：記者会見で挑発すると、次の対戦は因縁の対決に",
+        "シーズン：ラケットを叩き壊すと評判が下がる。スポンサーも見ている",
+        "シーズン：「見どころだけプレイ」でブレーク・セット・マッチポイントだけ打てる",
+        "シーズン：ニュースの記事で F を押すと、新聞の一面の画像で保存",
+        "シーズン：引退した名選手と過去のあなたに、エキシビションで挑める",
+    };
+    i = ((i % N_HINTS) + N_HINTS) % N_HINTS;
+    return gLang == LANG_JA ? JA[i] : EN[i];
+}

@@ -1,6 +1,7 @@
 // SWEET SPOT — 入力（キーボード＋マウス）を、プレイヤーの操作（PlayerInput）に直す
 // ゲームの本体は PlayerInput しか見ないので、ゲームパッドや通信相手の入力も同じ形にすれば差し替えられる
 // キーの割り当ては gKeys[]（設定の「キー設定」で変えられる。sweetspot_settings.txt に保存）
+#define PAD_NO_WRAP   // ここでは raylib の IsKeyPressed をそのまま使う
 #include "game.h"
 
 static const int DEFAULT_KEYS[ACT_COUNT] = {
@@ -149,8 +150,99 @@ void ReadKeyboardMouse(PlayerInput *in, bool mouseActive, bool skipMouseDelta, f
         in->source = lmb ? SRC_MOUSE_L : SRC_MOUSE_R;
     }
 
+    // ゲームパッド（Xbox の並び）：左スティック・十字キー＝移動、右スティック＝狙い、
+    //   A＝トップスピン（サーブはキック）、B＝スライス、Y＝フラット、LB を押しながら＝ロブ、RB を押しながら＝ドロップ、LT＝しゃがむ
+    //   打つボタンは、キーボードの J/K/L と同じ扱い（押して溜め、離して振る）
+    const int PAD = 0;
+    bool pad = IsGamepadAvailable(PAD);
+    if (pad) {
+        float lx = GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_LEFT_X), ly = GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_LEFT_Y);
+        Vector2 st = { fabsf(lx) > 0.18f ? lx : 0.0f, fabsf(ly) > 0.18f ? -ly : 0.0f };
+        if (IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_LEFT_FACE_LEFT))  st.x -= 1.0f;
+        if (IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) st.x += 1.0f;
+        if (IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_LEFT_FACE_UP))    st.y += 1.0f;
+        if (IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_LEFT_FACE_DOWN))  st.y -= 1.0f;
+        if (Vector2Length(st) > 0.0f) {
+            in->move = Vector2Add(in->move, st);
+            if (Vector2Length(in->move) > 1.0f) in->move = Vector2Normalize(in->move);
+        }
+        float rx = GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_RIGHT_X), ry = GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_RIGHT_Y);
+        if (fabsf(rx) > 0.15f) in->aim.x += rx * 6.0f * dt;
+        if (fabsf(ry) > 0.15f) in->aim.y -= ry * 6.0f * dt;
+        bool pLob = IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_LEFT_TRIGGER_1), pDrop = IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+        if (IsGamepadButtonDown(PAD, GAMEPAD_BUTTON_LEFT_TRIGGER_2) || GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_LEFT_TRIGGER) > 0.5f) in->crouch = true;
+        const int btn[SHOT_NORMAL_COUNT] = { GAMEPAD_BUTTON_RIGHT_FACE_UP, GAMEPAD_BUTTON_RIGHT_FACE_DOWN, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT };   // フラット Y / トップ A / スライス B
+        for (int s = 0; s < SHOT_NORMAL_COUNT; s++) {
+            if (!IsGamepadButtonPressed(PAD, btn[s])) continue;
+            in->shot = pDrop ? SHOT_DROP : (pLob ? s + SHOT_NORMAL_COUNT : s);
+            in->serve = keyServe[s];
+            in->source = keySrc[s];
+        }
+    }
+
     // 離された入力
     for (int s = SRC_KEY_L; s <= SRC_KEY_K; s++) in->released[s] = IsKeyReleased(KeyOfSource(s));
+    if (pad) {
+        in->released[SRC_KEY_L] |= IsGamepadButtonReleased(PAD, GAMEPAD_BUTTON_RIGHT_FACE_UP);
+        in->released[SRC_KEY_J] |= IsGamepadButtonReleased(PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in->released[SRC_KEY_K] |= IsGamepadButtonReleased(PAD, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+    }
     in->released[SRC_MOUSE_L] = IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
     in->released[SRC_MOUSE_R] = IsMouseButtonReleased(MOUSE_BUTTON_RIGHT);
 }
+
+// ---- ゲームパッドをキーとして（メニュー・ハブ・組み合わせ表など） ----
+#define PAD_VK 8
+static int  sVk[PAD_VK];      // このフレームに押されたとみなすキー
+static int  sVkN = 0;
+static bool sPadActive = false;
+static int  sStickDir = 0;    // メニューで倒している向き（1 上 2 下 3 左 4 右）
+static float sStickRep = 0.0f;
+static void Vk(int k) { if (sVkN < PAD_VK) sVk[sVkN++] = k; }
+void PadUpdate(bool inPlay)
+{
+    sVkN = 0;
+    const int PAD = 0;
+    if (!IsGamepadAvailable(PAD)) { sPadActive = false; return; }
+    if (GetGamepadButtonPressed() != GAMEPAD_BUTTON_UNKNOWN) sPadActive = true;
+    if (Vector2Length(GetMouseDelta()) > 2.0f) sPadActive = false;   // GetKeyPressed は使わない（キーの順番待ちから取り出してしまう）
+    if (inPlay) {   // 試合中：START＝一時停止（Esc）、BACK＝Enter（次へ・飛ばす）
+        if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_MIDDLE_RIGHT)) Vk(KEY_ESCAPE);
+        if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_MIDDLE_LEFT))  Vk(KEY_ENTER);
+        sStickDir = 0;
+        return;
+    }
+    // メニュー：十字キーと左スティック（倒し続けると 0.35 秒あとから 0.12 秒ごとに繰り返す）
+    float lx = GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_LEFT_X), ly = GetGamepadAxisMovement(PAD, GAMEPAD_AXIS_LEFT_Y);
+    int dir = ly < -0.6f ? 1 : ly > 0.6f ? 2 : lx < -0.6f ? 3 : lx > 0.6f ? 4 : 0;
+    int fire = 0;
+    if (dir != sStickDir) { sStickDir = dir; sStickRep = 0.35f; fire = dir; }
+    else if (dir) { sStickRep -= GetFrameTime(); if (sStickRep <= 0.0f) { sStickRep = 0.12f; fire = dir; } }
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_LEFT_FACE_UP))    fire = 1;
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_LEFT_FACE_DOWN))  fire = 2;
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_LEFT_FACE_LEFT))  fire = 3;
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) fire = 4;
+    if (fire == 1) { Vk(KEY_UP); Vk(KEY_W); }
+    if (fire == 2) { Vk(KEY_DOWN); Vk(KEY_S); }
+    if (fire == 3) { Vk(KEY_LEFT); Vk(KEY_A); }
+    if (fire == 4) { Vk(KEY_RIGHT); Vk(KEY_D); }
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) || IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_MIDDLE_RIGHT)) Vk(KEY_ENTER);
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) { Vk(KEY_ESCAPE); Vk(KEY_BACKSPACE); }
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_LEFT_TRIGGER_1))  Vk(KEY_Q);           // ハブの小さなタブ（前・次）
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) Vk(KEY_E);
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_LEFT_TRIGGER_2))  Vk(KEY_PAGE_UP);     // 一覧のページ
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_RIGHT_TRIGGER_2)) Vk(KEY_PAGE_DOWN);
+    if (IsGamepadButtonPressed(PAD, GAMEPAD_BUTTON_MIDDLE_LEFT))     Vk(KEY_TAB);         // BACK：組み合わせ表と表彰の切り替えなど
+}
+bool PadKeyPressed(int key)
+{
+    for (int i = 0; i < sVkN; i++) if (sVk[i] == key) return true;
+    return false;
+}
+bool GamepadPressedAny(void)
+{
+    if (!IsGamepadAvailable(0)) return false;
+    for (int b = GAMEPAD_BUTTON_RIGHT_FACE_UP; b <= GAMEPAD_BUTTON_MIDDLE_RIGHT; b++) if (IsGamepadButtonPressed(0, b)) return true;
+    return false;
+}
+bool PadActive(void) { return sPadActive; }

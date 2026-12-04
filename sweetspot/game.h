@@ -10,6 +10,16 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+// ゲームパッド（input.c）：メニューでは十字キー・スティック＝矢印と WASD、A＝Enter、B＝Esc。試合中は START＝Esc、BACK＝Enter
+//   どの画面もキーのまま書けるように、IsKeyPressed にゲームパッドを足す（マクロの中の IsKeyPressed は raylib のもの）
+void PadUpdate(bool inPlay);
+bool PadKeyPressed(int key);
+bool GamepadPressedAny(void);
+bool PadActive(void);   // 最後に触ったのがゲームパッド
+#ifndef PAD_NO_WRAP
+#define IsKeyPressed(k) (IsKeyPressed(k) || PadKeyPressed(k))
+#endif
 #include <string.h>
 #include <time.h>
 
@@ -58,6 +68,10 @@ extern UiState gUi;
 bool  UiFontsReady(void);
 bool  UiFontsLoaded(void);
 void  UiBegin(int W, int H, Color bg);
+void  UiScaleOnly(int W, int H);
+int   UiFontsLoadStep(void);
+void  UiFontsDisable(void);
+void  DrawLoadingScreen(int W, int H, float prog, const char *hint, const char *title);
 Rectangle UiR(float x, float y, float w, float h);
 Vector2 UiMouse(void);
 bool  UiOver(float x, float y, float w, float h);
@@ -1073,6 +1087,9 @@ void SeasonSetSub(int t, int sub);
 Rectangle SeasonMenuRowRect(int i, int n);                 // すべての設定（ハブの見た目）：項目の場所
 void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub);
 void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action);
+void HubRowScreen(Rectangle r, int i, const char *label, const char *value, bool sel, bool action, float bgA, bool big);
+void HubPanelScreen(Rectangle r, const char *title, const char *sub, bool center);
+void HubTitleLogo(int x, int y, int sizePx, const char *tag);
 int  SeasonRank(int pi);
 int  SeasonYou(void);
 int  SeasonTotal(int pi);
@@ -1101,10 +1118,19 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
+// gif.c：リプレイを GIF に
+bool GifBegin(const char *path, int w, int h);
+void GifFrame(Image img, int delayCs);
+bool GifEnd(void);
+bool GifRecording(void);
+void GifDownload(const char *path);
+int LoadingHintCount(void);
+const char *LoadingHint(int i);
 const char *VersionLabel(void);   // 小さな版の表示「v0.10.0  80da68d 12/03」（版・コミット・ビルドした日）
 enum { PS_NONE, PS_BIGSERVE, PS_BASELINE, PS_COUNTER, PS_ALLROUND, PS_NET, PS_COUNT };   // プレースタイル
 const char *SeasonStyleName(int st);
 const char *SeasonNickname(int pi);   // 異名（なければ空）
+void SeasonOppIntroDraw(const Tournament *t, float left, float tm);   // 相手の紹介（試合の前）
 // 偉人とのエキシビション（歴代記録のページから）
 extern int gExhibGreat;               // 選んだ偉人（gCareer.greats の番号、-1 = なし）
 bool SeasonExhibitionSetup(int *persona, int *lookSeed, char *name, int nameCap, float *boost, int *setsToWin, int *surface);
@@ -1219,6 +1245,8 @@ void StepBall(Ball *b, float dt);
 Ball MakeShot(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
 bool BodyShotHit(const Ball *a, const Ball *b, Vector3 feet, float r, float yLo, float yHi, Vector3 *at);   // 1 ステップ（a → b）の球が体に当たったか
 float BodyTop(int persona, float crouch);   // 体の円柱の上端（m）：身長。しゃがむと低い
+typedef struct { int frames, limbs, stretched, wristFold, twisted, legStretch; float maxStretch, maxTwist, maxLeg; int armHist[4]; } PoseStats;   // 確かめる用：体の破綻の数
+extern PoseStats gPoseStats;
 Vector3 LungeRootWorld(Vector3 pos, bool facingNegZ, const SwingAnim *a);   // 伸びきったときの腰の位置（ネットタッチの判定）
 float PredictLandingDist(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
 float PredictNetClearance(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);

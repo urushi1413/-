@@ -1621,7 +1621,7 @@ int SeasonSlotInfo(int slot, char *info, int n)
     fclose(f);
     if (ver < 2 || !got) { snprintf(info, n, "%s", TR("old save (cannot continue)", "古いセーブ（続けられない）")); return 0; }
     if (fin) snprintf(info, n, TR("%s - %d season complete, #%d", "%s・%d 年のシーズン終了・%d 位"), women ? TR("Women", "女子") : TR("Men", "男子"), 2027 + yr, rk);
-    else snprintf(info, n, TR("%s - %d, week %d, #%d, %d pts, %d titles", "%s・%d 年 %d 週目・%d 位・%d ポイント・優勝 %d"), women ? TR("Women", "女子") : TR("Men", "男子"), 2027 + yr, wk + 1, rk, pts, ti);
+    else snprintf(info, n, TR("%s - %d, week %d, #%d, %d pts, titles %d", "%s・%d 年 %d 週目・%d 位・%d ポイント・優勝 %d"), women ? TR("Women", "女子") : TR("Men", "男子"), 2027 + yr, wk + 1, rk, pts, ti);
     return 1;
 }
 bool SeasonSaveExists(void) { char tmp[96]; return SeasonSlotInfo(sSlot, tmp, sizeof(tmp)) == 1; }
@@ -1690,6 +1690,13 @@ static void PlaceMonth(int ev, char *place, int np, char *month, int nm)
     for (; *m && k < nm - 1; m++) if (!(gLang == LANG_JA && *m == ' ')) month[k++] = *m;   // 日本語は「3 月」→「3月」
     month[k] = 0;
     char *dot = strstr(month, "・"); if (dot) *dot = 0;   // 「11月・室内」→ 月だけ
+}
+// 順位の後ろの字：英語は 1st 2nd 3rd 4th（11〜13 は th）、日本語は「位」
+static const char *OrdSuffix(int n)
+{
+    if (gLang == LANG_JA) return "位";
+    int t = n % 100, o = n % 10;
+    return (t >= 11 && t <= 13) ? "th" : o == 1 ? "st" : o == 2 ? "nd" : o == 3 ? "rd" : "th";
 }
 static const char *Thousands(int v)
 {
@@ -1817,7 +1824,7 @@ static int HubLeft(int me, int myRank, int ev)
     UiTextR(UF_JP400, TextFormat(TR("age %d  ・  %s", "%d 歳 ・ %s"), gSeason.youAge, SeasonNationName(gSeason.nation)), 367, 150, 13, gSeason.youAge > 30 ? C_GOLD : C_MUTED, 0);
     const char *rk = TextFormat("%d", myRank);
     UiTextLH(UF_BC700, rk, 85, 173, 136, 136, WHITE, 0);
-    UiText(UF_BC500, TR("th", "位"), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
+    UiText(UF_BC500, OrdSuffix(myRank), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
     UiText(UF_BC600, TextFormat("%s PTS", Thousands(SeasonTotal(me))), 85, 313, 28, C_LIME, 0);
     UiRect(85, 374.6f, 282, 1, C_CARDB);
     UiText(UF_JP400, TR("Titles this season", "今季の優勝"), 85, 404, 13, C_MUTED, 0);
@@ -2900,6 +2907,35 @@ static int WeekItems(int w, NewsItem *out, int max)
     return n;
 }
 // 一覧（新しい順）：いちばん上に次の大会の展望
+// 記事が「その週のいつ」の出来事か（大きいほど後）。大会の前 → 1 試合ずつ（記者会見は試合の直後）→ 大会の結果 → 順位・話題
+static int ItemTime(const NewsItem *it)
+{
+    int k = it->kind, m = it->m >= 0 && it->m < 8 ? it->m : 0;
+    if (IS_PRE(k)) return 950;                         // 次の試合の直前予想（いちばん新しい）
+    switch (k) {
+        case NK_EVENT_LIVE: return 940;
+        case NK_NEWYEAR: case NK_ROOKIE: case NK_RETIRE: case NK_DESTINY_INTRO: return -10;   // 年の初め（その年のいちばん古い記事）
+        case NK_PREVIEW: case NK_HOME_PREVIEW: return 5;
+        case NK_INJURY: return 3;                       // ほかの選手の欠場（大会の前）
+        case NK_YOU_DEAL: case NK_YOU_TEAM: return 2;   // 契約・チーム（大会の前に決める）
+        case NK_YOU_RETURN: return 8;
+        case NK_YOU_MWIN: case NK_YOU_MLOSS: case NK_YOU_GIANT: case NK_YOU_MARATHON: case NK_YOU_REVENGE: case NK_YOU_COMEBACK: case NK_YOU_ROUT:
+        case NK_YOU_UPSETLOSS: case NK_YOU_NEMESIS: case NK_YOU_MPSAVED: case NK_YOU_MPMISSED: case NK_YOU_BLOWN: case NK_YOU_ROUTED: case NK_YOU_RALLY:
+        case NK_YOU_BPWASTED: case NK_YOU_BPSAVED: case NK_YOU_BAGEL: case NK_YOU_BAGELED: case NK_YOU_MPSAVEDMANY: case NK_YOU_MPMISSEDMANY:
+            return 100 + 10 * m;                        // 試合の順
+        case NK_PRESS_HUMBLE: case NK_PRESS_CONFIDENT: case NK_PRESS_TAUNT: case NK_PRESS_PRAISE: case NK_PRESS_COMPLAIN: case NK_PRESS_SHORT:
+            return 105 + 10 * m;                        // その試合の直後
+        case NK_YOU_SMASH: case NK_YOU_SWAT: case NK_YOU_BOO: case NK_YOU_WALKOFF: return 190;   // 大会の中の態度
+        case NK_YOU_TITLE: case NK_YOU_TITLE_LOW: case NK_YOU_TITLE_TOP: case NK_YOU_RESULT: case NK_YOU_RESULT_LOW: case NK_YOU_RESULT_TOP: case NK_YOU_QUAL: case NK_YOU_INJURY:
+        case NK_CHAMP: case NK_AI_RIVALRY: case NK_AI_FIRSTTITLE: case NK_RIVAL_WIN: case NK_RIVAL_LOSS: case NK_UPSET: case NK_GIANT: case NK_QRUN:
+        case NK_DESTINY_TITLE: case NK_HOME_GOOD: case NK_HOME_BAD: case NK_YOU_COMEBACKTITLE: case NK_RECORD_CHASE: case NK_RECORD_BROKEN:
+            return 1000;                                // 大会の結果
+        case NK_YOU_RANK: case NK_YOU_MILESTONE: case NK_DESTINY_RANK: case NK_DESTINY_PASS: case NK_AI_NICKNAME: case NK_YOU_WSTREAK: case NK_YOU_FIRSTWIN: case NK_YOU_SLUMP:
+        case NK_YOU_REPBAD: case NK_YOU_REPGOOD: case NK_YOU_DEALEND: case NK_YOU_BROKE:
+            return 1100;                                // 週の終わり：順位・評判・お金
+        default: return 60;                             // 話題（意見・不祥事・コーチ・用具・好調）：週の途中の出来事として、大会の前の記事と試合の間に
+    }
+}
 static int BuildNews(int ev, NewsItem *out, int max)
 {
     int n = 0;
@@ -2961,6 +2997,13 @@ static int BuildNews(int ev, NewsItem *out, int max)
         for (int i = 0; i < gSeason.nLeft && i < 3; i++) { PUSHY(NK_RETIRE, -1, i); if (gSeason.leftTitles[i] == 0) out[n - 1].tpl = 0; }   // 優勝のない選手は「昨季の優勝は 0 回」と書かない
         PUSHY(NK_NEWYEAR, SeasonYou(), gSeason.rankStart);
         #undef PUSHY
+    }
+    {   // 時系列に並べる（種類ごとにまとめない）：新しい週が上、同じ週の中も起きた順の新しいものが上
+        for (int i = 1; i < n; i++) {   // 安定な挿入ソート（同じ時刻なら作った順のまま）
+            NewsItem x = out[i]; int kx = ItemTime(&x), j = i - 1;
+            while (j >= 0 && (out[j].week < x.week || (out[j].week == x.week && ItemTime(&out[j]) < kx))) { out[j + 1] = out[j]; j--; }
+            out[j + 1] = x;
+        }
     }
     return n;
 }
@@ -3728,7 +3771,7 @@ static void DrawProfile(int pi)
     const char *rs = TextFormat("%d", rk);
     UiTextLH(UF_BC700, rs, cx, top - 6, 64, 64, rk <= 8 ? C_LIME : WHITE, 0);
     float nx = cx + UiTextW(UF_BC700, rs, 64, 0) + 10;
-    UiText(UF_BC500, TR("th", "位"), nx, top + 30, 20, C_MUTED, 0);
+    UiText(UF_BC500, OrdSuffix(rk), nx, top + 30, 20, C_MUTED, 0);
     nx += 44;
     const char *nm = SeasonPlayerName(pi);
     UiText(UF_BC700, nm, nx, top - 2, UiFitPx(UF_BC700, nm, 40, w - (nx - x) - 180, 20, 1), isMe ? C_LIME : WHITE, 1);
@@ -3736,7 +3779,7 @@ static void DrawProfile(int pi)
     char sub[200]; int k = 0;
     if (!isMe) k += snprintf(sub + k, sizeof(sub) - k, TR("Age %d", "%d 歳"), p->age);
     k += snprintf(sub + k, sizeof(sub) - k, TR("%s%s pts", "%s%s ポイント"), k ? "  ・  " : "", Thousands(SeasonTotal(pi)));
-    if (p->cT > 0) k += snprintf(sub + k, sizeof(sub) - k, TR("  ・  career %d titles (%d GS)", " ・ 通算 %d 勝（GS %d）"), p->cT, p->cS);
+    if (p->cT > 0) k += snprintf(sub + k, sizeof(sub) - k, TR("  ・  career titles %d (%d GS)", " ・ 通算 %d 勝（GS %d）"), p->cT, p->cS);
     if (p->persona > 0) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  star player", " ・ スター選手"));
     if (rookie) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  rookie", " ・ 今年の新人"));
     if (pi == gSeason.rival) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  your destined rival", " ・ 同期のライバル"));
@@ -3839,7 +3882,7 @@ static void TabRanking(int me, int myRank, int ev)
     UiText(UF_JP500, TR("World ranking", "世界ランキング"), 85, 149, 14, C_MUTED, 0);
     const char *rk = TextFormat("%d", myRank);
     UiTextLH(UF_BC700, rk, 85, 173, 136, 136, WHITE, 0);
-    UiText(UF_BC500, TR("th", "位"), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
+    UiText(UF_BC500, OrdSuffix(myRank), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
     UiText(UF_BC600, TextFormat("%s PTS", Thousands(SeasonTotal(me))), 85, 313, 28, C_LIME, 0);
     UiRect(85, 374.6f, 282, 1, C_CARDB);
     int up = myRank > 1 ? SeasonTotal(ord[myRank - 2]) - SeasonTotal(me) + 1 : 0;
@@ -4084,7 +4127,7 @@ static void TabCondition(void)
     UiText(UF_JP500, TR("How fatigue works", "疲れのしくみ"), cx, cy, 14, C_MUTED, 0); cy += 20.3f + 12;
     const char *rules[4] = {
         TR("Resting a week: fatigue -45", "休んだ週：疲れ -45"),
-        TR("Playing a week: -18, plus 15-35 for each match", "出た週：-18、試合ごとに 15〜35 たまる"),
+        TR("Playing a week: -18, then +15-35 for each match played", "出た週：-18、試合ごとに 15〜35 たまる"),
         TR("Above 60: you can get injured during a match", "60 を超えると、試合中にけがをすることがある"),
         TR("Injured: retire and miss the next 2 events", "けが：棄権して、次の 2 大会は休み"),
     };
@@ -4322,7 +4365,7 @@ static int TabAwards(void)
         UiText(UF_JP500, TR("Your year", "あなたの 1 年"), cx, y, 14, C_MUTED, 0);
         const char *rs = TextFormat("%d", rk);
         UiTextLH(UF_BC700, rs, cx, y + 20, 110, 110, rk == 1 ? C_GOLD : WHITE, 0);
-        UiText(UF_BC500, TR("th", "位"), cx + UiTextW(UF_BC700, rs, 110, 0) + 8, y + 92, 28, C_MUTED, 0);
+        UiText(UF_BC500, OrdSuffix(rk), cx + UiTextW(UF_BC700, rs, 110, 0) + 8, y + 92, 28, C_MUTED, 0);
         UiText(UF_JP400, TextFormat(TR("started at #%d  ・  best #%d", "始めは %d 位 ・ 最高 %d 位"), gSeason.rankStart, gSeason.bestRank > 0 ? gSeason.bestRank : rk), cx, y + 140, 14, C_MUTED, 0);
         y += 176; UiRect(cx, y, cw, 1, C_CARDB); y += 16;
         int pz = 0; for (int e = 0; e < SEASON_EVENTS; e++) pz += gSeason.prize[e];
@@ -4384,7 +4427,7 @@ static int TabAwards(void)
         const char *T[4] = { TR("Year-end No.1", "年間 1 位"), TR("Most titles", "最多優勝"), TR("Upset of the year", "今季最大の番狂わせ"), TR("Your best win", "あなたのベストウィン") };
         char V[4][96], S[4][96];
         snprintf(V[0], 96, "%s", SeasonPlayerName(ord[0])); snprintf(S[0], 96, TR("%s pts", "%s ポイント"), Thousands(SeasonTotal(ord[0])));
-        snprintf(V[1], 96, "%s", most >= 0 ? SeasonPlayerName(most) : "-"); snprintf(S[1], 96, TR("%d titles", "%d 回優勝"), mostN);
+        snprintf(V[1], 96, "%s", most >= 0 ? SeasonPlayerName(most) : "-"); snprintf(S[1], 96, TR("titles: %d", "%d 回優勝"), mostN);
         if (gw >= 0) { snprintf(V[2], 96, "%s", SeasonPlayerName(gw)); snprintf(S[2], 96, TR("#%d beat #%d %s at %s", "%d 位が %d 位の%sに勝利（%s）"), gSeason.giantWr[ge], gSeason.giantLr[ge], SeasonPlayerName(gl), ShortName(EV[ge].name)); }
         else { snprintf(V[2], 96, "-"); S[2][0] = 0; }
         if (bw >= 0) { snprintf(V[3], 96, "%s", SeasonPlayerName(bw)); snprintf(S[3], 96, TR("world #%d, at %s", "世界 %d 位に勝利（%s）"), bwR, ShortName(EV[bwE].name)); }
@@ -4460,7 +4503,7 @@ static void TabHall(void)
     y += 30;
     for (int i = gSeason.nYears - 1, k = 0; i >= 0 && k < 5; i--, k++) {
         UiText(UF_BC600, TextFormat("%d", 2027 + i), cx, y, 17, C_MUTED, 0);
-        UiText(UF_JP400, TextFormat(TR("#%d  ・  %d titles  ・  %d-%d  ・  %s", "%d 位 ・ 優勝 %d ・ %d 勝 %d 敗 ・ %s"), gSeason.yRank[i], gSeason.yTitles[i], gSeason.yWins[i], gSeason.yLosses[i], Money(gSeason.yPrize[i])), cx + 60, y + 1, 14, C_TEXT, 0);
+        UiText(UF_JP400, TextFormat(TR("#%d  ・  titles %d  ・  %d-%d  ・  %s", "%d 位 ・ 優勝 %d ・ %d 勝 %d 敗 ・ %s"), gSeason.yRank[i], gSeason.yTitles[i], gSeason.yWins[i], gSeason.yLosses[i], Money(gSeason.yPrize[i])), cx + 60, y + 1, 14, C_TEXT, 0);
         y += 26;
     }
     if (gSeason.nYears == 0) { UiText(UF_JP400, TR("Finish a season to see it here.", "シーズンを終えるとここに残る"), cx, y, 13, C_DIM, 0); y += 26; }
@@ -4471,7 +4514,7 @@ static void TabHall(void)
         const char *nm = gCareer.hof[i].name;
         UiText(UF_BC600, TextFormat("%d", gCareer.hof[i].year), cx, y, 16, C_MUTED, 0);
         UiText(UF_JP500, nm, cx + 60, y, UiFitPx(UF_JP500, nm, 14, 150, 10, 0), C_TEXT, 0);
-        UiText(UF_JP400, TextFormat(TR("%s  #%d  ・  %d titles (%d GS)  ・  %d-%d", "%s %d 位 ・ 優勝 %d（GS %d）・ %d-%d"), gCareer.hof[i].women ? TR("W", "女子") : TR("M", "男子"), gCareer.hof[i].rank, gCareer.hof[i].titles, gCareer.hof[i].slams, gCareer.hof[i].wins, gCareer.hof[i].losses),
+        UiText(UF_JP400, TextFormat(TR("%s  #%d  ・  titles %d (%d GS)  ・  %d-%d", "%s %d 位 ・ 優勝 %d（GS %d）・ %d-%d"), gCareer.hof[i].women ? TR("W", "女子") : TR("M", "男子"), gCareer.hof[i].rank, gCareer.hof[i].titles, gCareer.hof[i].slams, gCareer.hof[i].wins, gCareer.hof[i].losses),
                cx + 220, y + 1, 13, gCareer.hof[i].rank == 1 ? C_GOLD : C_MUTED, 0);
         y += 26;
     }
@@ -4535,7 +4578,7 @@ static int TabRecords(void)
         UiCard(mx, my, mw, mh, 18, C_CARD, 2, UiHex(0xC4A8FF));
         UiText(UF_JP700, TR("EXHIBITION", "エキシビション"), mx + 44, my + 36, 15, UiHex(0xC4A8FF), 2);
         UiText(UF_BC700, g->name, mx + 44, my + 64, UiFitPx(UF_BC700, g->name, 48, mw - 88, 24, 1), WHITE, 1);
-        UiText(UF_JP400, TextFormat(TR("%s  ・  %d titles  ・  %d Grand Slams  ・  %d weeks at No.1", "%s ・ 優勝 %d ・ グランドスラム %d ・ 1 位の週 %d"), g->you ? TR("you, from another career", "別のキャリアのあなた") : g->id == gSeason.careerId ? TR("retired in this save", "このセーブで引退した名選手") : TR("a great from another era", "別の時代の偉人"), g->titles, g->slams, g->w1), mx + 44, my + 132, 16, C_MUTED, 0);
+        UiText(UF_JP400, TextFormat(TR("%s  ・  titles %d  ・  Grand Slams %d  ・  weeks at No.1: %d", "%s ・ 優勝 %d ・ グランドスラム %d ・ 1 位の週 %d"), g->you ? TR("you, from another career", "別のキャリアのあなた") : g->id == gSeason.careerId ? TR("retired in this save", "このセーブで引退した名選手") : TR("a great from another era", "別の時代の偉人"), g->titles, g->slams, g->w1), mx + 44, my + 132, 16, C_MUTED, 0);
         UiText(UF_JP500, TextFormat(TR("Exhibition record: you %d-%d", "エキシビションの通算：%d 勝 %d 敗"), g->exW, g->exL), mx + 44, my + 196, 18, C_TEXT, 0);
         UiText(UF_JP400, TR("A one-off match outside the season: no points, no fatigue. Greats play like a Grand Slam finalist.", "シーズンの外の特別試合：ポイントも疲れもない。偉人はグランドスラムの決勝の相手くらい強い"), mx + 44, my + 236, UiFitPx(UF_JP400, TR("A one-off match outside the season: no points, no fatigue. Greats play like a Grand Slam finalist.", "シーズンの外の特別試合：ポイントも疲れもない。偉人はグランドスラムの決勝の相手くらい強い"), 14, mw - 88, 10, 0), C_DIM, 0);
         float bx = mx + 44, by = my + mh - 44 - 56, bw = 420;
@@ -4953,25 +4996,63 @@ void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub)
     const char *K[3] = { "W / S", "A / D", "ENTER" }, *L[3] = { TR("Select", "選ぶ"), TR("Change", "変える"), TR("Open / change", "開く・変える") };
     HubFooter(K, L, 3, "ESC", TR("Back to home", "ホームに戻る"));
 }
+// ハブの見た目の 1 行（HTML の座標）。bgA：選んでいない行の地の濃さ（タイトルの上は少し透かす）
+static void HubRowAt(float x, float y, float cw, float h, int animId, const char *label, const char *value, bool sel, bool action, float px, float bgA, bool big)
+{
+    float e = UiAnim(animId, sel);
+    UiPushScale(x + cw / 2, y + h / 2, 1.0f + 0.012f * e);
+    Color bg = UiLift(UiHex(0x0E1726), 0.05f * e); bg.a = (unsigned char)(255 * fminf(1.0f, bgA + (1.0f - bgA) * e));
+    UiRound(x, y, cw, h, 10, bg);
+    if (e > 0.01f) UiRound(x, y + h * 0.2f, 3, h * 0.6f, 1.5f, Fade(C_LIME, e));
+    float ap = px + 1;
+    UiFontId lf = big ? UF_JP700 : UF_JP400;   // タイトルの項目は太く大きく
+    float lp = big ? px * 1.25f : px;
+    UiText(lf, label, x + 20, y + (h - UiTextH(lf, lp)) / 2, UiFitPx(lf, label, lp, cw * 0.48f, 11, 0), UiLift(big ? WHITE : C_TEXT, 0.4f * e), 0);
+    float right = x + cw - 20;
+    Color arr = UiLift(C_DIM, 0.5f * e);
+    if (value && value[0]) {
+        float vp = UiFitPx(UF_JP700, value, px, cw * 0.46f, 10, 0);
+        if (!action) { UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, ap)) / 2, ap, arr, 0); right -= UiTextW(UF_BC600, ">", ap, 0) + 10; }
+        UiTextR(UF_JP700, value, right, y + (h - UiTextH(UF_JP700, vp)) / 2, vp, UiLift(sel ? C_LIME : C_TEXT, 0.3f * e), 0);
+        right -= UiTextW(UF_JP700, value, vp, 0) + 10;
+        if (!action) UiTextR(UF_BC600, "<", right, y + (h - UiTextH(UF_BC600, ap)) / 2, ap, arr, 0);
+    } else UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, ap)) / 2, ap, arr, 0);   // 開く項目
+    UiPopScale();
+}
 void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action)
 {
     int per = MenuRowsPerCol(n), col = i / per, row = i % per;
     float cw = (1488.0f - 2 - 56 - 24) / 2.0f, x = 56 + 1 + 28 + col * (cw + 24), y = MENU_TOP + row * MENU_ROW_H, h = MENU_ROW_H - 8;
-    float e = UiAnim(50 + (i % 46), sel);
-    UiPushScale(x + cw / 2, y + h / 2, 1.0f + 0.012f * e);
-    UiRound(x, y, cw, h, 10, UiLift(UiHex(0x0E1726), 0.05f * e));
-    if (e > 0.01f) UiRound(x, y + 8, 3, h - 16, 1.5f, Fade(C_LIME, e));
-    UiText(UF_JP400, label, x + 20, y + (h - UiTextH(UF_JP400, 15)) / 2, UiFitPx(UF_JP400, label, 15, cw * 0.48f, 11, 0), UiLift(C_TEXT, 0.4f * e), 0);
-    float right = x + cw - 20;
-    Color arr = UiLift(C_DIM, 0.5f * e);
-    if (value && value[0]) {
-        float vp = UiFitPx(UF_JP700, value, 15, cw * 0.46f, 10, 0);
-        if (!action) { UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0); right -= UiTextW(UF_BC600, ">", 16, 0) + 10; }
-        UiTextR(UF_JP700, value, right, y + (h - UiTextH(UF_JP700, vp)) / 2, vp, UiLift(C_TEXT, 0.3f * e), 0);
-        right -= UiTextW(UF_JP700, value, vp, 0) + 10;
-        if (!action) UiTextR(UF_BC600, "<", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);
-    } else UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);   // 開く項目
-    UiPopScale();
+    HubRowAt(x, y, cw, h, 50 + (i % 46), label, value, sel, action, 15, 1.0f, false);
+}
+// 前からのメニュー（タイトル・設定・一時停止など）：画面のピクセルの四角に、ハブと同じ見た目の行・枠を描く（先に UiScaleOnly）
+void HubRowScreen(Rectangle r, int i, const char *label, const char *value, bool sel, bool action, float bgA, bool big)
+{
+    float x = (r.x - gUi.ox) / gUi.s, y = (r.y - gUi.oy) / gUi.s, w = r.width / gUi.s, h = r.height / gUi.s;
+    HubRowAt(x, y, w, h, 200 + (i % 40), label, value, sel, action, Clamp(h * 0.36f, 13.0f, 22.0f), bgA, big);
+}
+void HubPanelScreen(Rectangle r, const char *title, const char *sub, bool center)
+{
+    float x = (r.x - gUi.ox) / gUi.s, y = (r.y - gUi.oy) / gUi.s, w = r.width / gUi.s, h = r.height / gUi.s;
+    UiCard(x, y, w, h, 16, Fade(C_CARD, 0.96f), 1, C_CARDB);
+    if (title && title[0]) {
+        float tp = UiFitPx(UF_JP700, title, 30, w - 60, 16, 0);
+        if (center) UiTextC(UF_JP700, title, x + w / 2, y + 26, tp, WHITE, 0); else UiText(UF_JP700, title, x + 30, y + 26, tp, WHITE, 0);
+    }
+    if (sub && sub[0]) {
+        float sp = UiFitPx(UF_JP400, sub, 14, w - 60, 10, 0);
+        if (center) UiTextC(UF_JP400, sub, x + w / 2, y + 74, sp, C_MUTED, 0); else UiText(UF_JP400, sub, x + 30, y + 74, sp, C_MUTED, 0);
+    }
+}
+// タイトルのロゴ（画面のピクセルで左上）
+void HubTitleLogo(int x, int y, int sizePx, const char *tag)
+{
+    float dx = (x - gUi.ox) / gUi.s, dy = (y - gUi.oy) / gUi.s, p = sizePx / gUi.s;
+    UiText(UF_BC700, "SWEET SPOT", dx + 4, dy + 5, p, Fade(BLACK, 0.45f), 3);
+    UiText(UF_BC700, "SWEET SPOT", dx, dy, p, C_GOLD, 3);
+    float lw = UiTextW(UF_BC700, "SWEET SPOT", p, 3);
+    UiRound(dx + 2, dy + p * 1.12f, lw * 0.22f, 4, 2, C_LIME);
+    if (tag && tag[0]) UiText(UF_JP500, tag, dx + 2, dy + p * 1.12f + 16, p * 0.2f, C_TEXT, 0);
 }
 
 // 見どころだけプレイ：自動で進めるポイントでの自分の上乗せ（予想勝率・作戦・地元・準備・疲れから。-0.1〜0.1）
@@ -4984,3 +5065,65 @@ float SeasonPointEdge(const Tournament *t)
     return Clamp(e, -0.06f, 0.06f);
 }
 void SeasonRequestCard(int kind) { sCardReq = kind; }   // 画像に保存（0 新聞の一面 1 キャリアカード）。次の画面の前に作る
+
+// ======================= 相手の紹介（シーズンの試合の前、約 3 秒） =======================
+//   main.c が 2 人の 3D（DrawShowcase）を描いてから呼ぶ。youScr・oppScr：2 人の頭の上（画面のピクセル）。left：残りの割合（1 → 0）
+static void IntroSide(float x, float y, float w, int pi, bool right, float a)
+{
+    bool me = pi == SeasonYou();
+    const SeasonPlayer *p = &gSeason.pl[pi];
+    UiCard(x, y, w, 170, 16, Fade(C_CARD, 0.92f * a), 1, Fade(C_CARDB, a));
+    float tx = right ? x + w - 28 : x + 28;
+    #define ITXT(f, s, yy, px, c) do { if (right) UiTextR(f, s, tx, yy, px, Fade(c, a), 0); else UiText(f, s, tx, yy, px, Fade(c, a), 0); } while (0)
+    const char *nick = SeasonNickname(pi);
+    if (nick[0]) ITXT(UF_JP700, TextFormat(TR("\"%s\"", "「%s」"), nick), y + 18, 15, UiHex(0xC4A8FF));
+    else ITXT(UF_JP700, me ? TR("YOU", "あなた") : TR("OPPONENT", "相手"), y + 18, 15, me ? C_LIME : C_MUTED);
+    const char *nm = SeasonPlayerName(pi);
+    ITXT(UF_BC700, nm, y + 40, UiFitPx(UF_BC700, nm, 44, w - 56, 22, 0), me ? C_LIME : WHITE);
+    char l1[96];
+    int rk = SeasonRank(pi);
+    if (me) snprintf(l1, sizeof(l1), TR("World #%d  -  age %d  -  %s", "世界 %d 位 ・ %d 歳 ・ %s"), rk, gSeason.youAge, SeasonNationName(gSeason.nation));
+    else if (p->style) snprintf(l1, sizeof(l1), TR("World #%d  -  age %d  -  %s", "世界 %d 位 ・ %d 歳 ・ %s"), rk, p->age, SeasonStyleName(p->style));
+    else snprintf(l1, sizeof(l1), TR("World #%d  -  age %d", "世界 %d 位 ・ %d 歳"), rk, p->age);
+    ITXT(UF_JP500, l1, y + 100, 16, C_TEXT);
+    char l2[96];
+    if (p->cT > 0) snprintf(l2, sizeof(l2), TR("Career titles %d (Grand Slams %d)", "通算優勝 %d（グランドスラム %d）"), p->cT, p->cS);
+    else snprintf(l2, sizeof(l2), "%s", TR("No titles yet", "優勝はまだない"));
+    ITXT(UF_JP400, l2, y + 130, 14, C_MUTED);
+    #undef ITXT
+}
+void SeasonOppIntroDraw(const Tournament *t, float left, float tm)
+{
+    int opp = TourOpponentPool(t), me = SeasonYou();
+    if (opp < 0 || opp >= gSeason.n) return;
+    float a = fminf(1.0f, (1.0f - left) * 6.0f);   // 最初の 0.5 秒で出る
+    UiScaleOnly(GetScreenWidth(), GetScreenHeight());
+    UiRect(0, 0, 1600, 130, Fade(BLACK, 0.55f * a));
+    UiRect(0, 600, 1600, 300, Fade(BLACK, 0.45f * a));
+    // 上：大会と回戦
+    const char *ev = SeasonEventName(t->event), *rd = TourRoundNameT(t, t->qualOpp >= 0 ? -1 : t->round);
+    UiTextC(UF_JP500, ev, 800, 26, 18, Fade(C_MUTED, a), 0);
+    UiTextC(UF_BC700, rd, 800, 52, 40, Fade(WHITE, a), 2);
+    // 2 人の札
+    float slide = (1.0f - a) * 80.0f;
+    IntroSide(60 - slide, 640, 560, me, false, a);
+    IntroSide(980 + slide, 640, 560, opp, true, a);
+    // 真ん中：VS と対戦成績・予想勝率・因縁
+    float pulse = 1.0f + 0.04f * sinf(tm * 6.0f);
+    UiPushScale(800, 690, pulse);
+    UiTextC(UF_BC700, "VS", 800, 640, 72, Fade(C_GOLD, a), 2);
+    UiPopScale();
+    const char *h2h = SeasonH2HText(opp);
+    UiTextC(UF_JP500, h2h[0] ? h2h : TR("First meeting", "初対戦"), 800, 740, 16, Fade(C_TEXT, a), 0);
+    UiTextC(UF_JP500, TextFormat(TR("Win chance %d%%", "予想勝率 %d%%"), SeasonPredPct(opp)), 800, 766, 15, Fade(C_LIME, a), 0);
+    const char *rv = SeasonRivalText(opp);
+    if (rv[0]) {
+        float rp = UiFitPx(UF_JP700, rv, 16, 1000, 11, 0), rw = UiTextW(UF_JP700, rv, rp, 0) + 40;
+        UiRound(800 - rw / 2, 150, rw, 36, 18, Fade(C_WARN, 0.9f * a));
+        UiTextC(UF_JP700, rv, 800, 150 + (36 - UiTextH(UF_JP700, rp)) / 2, rp, Fade(C_BG, a), 0);
+    }
+    // 下：残り時間と案内
+    UiRound(700, 826, 200, 4, 2, Fade(C_CARDB, a));
+    UiRound(700, 826, 200 * Clamp(left, 0.0f, 1.0f), 4, 2, Fade(C_LIME, a));
+    UiTextC(UF_JP400, TR("Enter / click: start now", "Enter / クリック：すぐ始める"), 800, 840, 13, Fade(C_DIM, a), 0);
+}

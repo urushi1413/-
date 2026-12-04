@@ -1482,10 +1482,26 @@ Vector3 TwoBone(Vector3 root, Vector3 end, float l1, float l2, Vector3 hint)
 //   手が肩に近すぎる（曲がりが上限を超える）ときは、手を肩から離す（*hand を直す）。
 //   pole が肩と手を結ぶ線とほぼ同じ向きのときは、alt（体の外側）を混ぜて向きを決める
 #define ELBOW_MAX_FLEX 150.0f
+// 届かないとき、骨を伸ばしてよいのはここまで（それ以上は手・足の方を寄せる）。前は際限なく伸ばしていて、
+//   試合の 15% ほどのフレームで腕が 1.1〜1.5 倍に伸びていた（ゴムのような腕）。腕は少しだけ許す（ラケットの位置がずれすぎないように）
+#define ARM_MAX_STRETCH 1.10f
+#define LEG_MAX_STRETCH 1.05f
+PoseStats gPoseStats;
+static float sArmMaxK = ARM_MAX_STRETCH;   // この腕で許す伸び（ラケットを持たない腕は伸ばさない）
 static Vector3 ElbowIK(Vector3 s, Vector3 *hand, float l1, float l2, Vector3 pole, Vector3 alt)
 {
     Vector3 d = Vector3Subtract(*hand, s);
     float L = Vector3Length(d);
+    gPoseStats.limbs++;
+    float maxK = l1 > 0.4f ? LEG_MAX_STRETCH : sArmMaxK;
+    if (L > (l1 + l2) * maxK) {
+        float k = L / (l1 + l2);
+        gPoseStats.stretched++; if (k > gPoseStats.maxStretch) gPoseStats.maxStretch = k;
+        if (l1 <= 0.4f) gPoseStats.armHist[k < 1.1f ? 0 : k < 1.2f ? 1 : k < 1.3f ? 2 : 3]++;
+        if (l1 > 0.4f) { gPoseStats.legStretch++; if (k > gPoseStats.maxLeg) gPoseStats.maxLeg = k; }
+        *hand = Vector3Add(s, Vector3Scale(d, (l1 + l2) * maxK / L));
+        d = Vector3Subtract(*hand, s); L = Vector3Length(d);
+    }
     float inner = (180.0f - ELBOW_MAX_FLEX) * DEG2RAD;   // 腕の内側の角度の下限
     float dmin = sqrtf(l1 * l1 + l2 * l2 - 2.0f * l1 * l2 * cosf(inner));
     Vector3 u = L > 1e-4f ? Vector3Scale(d, 1.0f / L) : (Vector3){ 0, -1, 0 };
@@ -1880,6 +1896,10 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
     }
 
     // ---- 胴：腰（ショーツ）→ ウエスト → 胸。胸は横に広く、肩の線はひねりに合わせて回る ----
+    {   // 確かめる用：肩と腰のねじれ
+        float tw = fabsf(atan2f(sinf(yaw - hipYaw), cosf(yaw - hipYaw))) * RAD2DEG;
+        gPoseStats.frames++; if (tw > gPoseStats.maxTwist) gPoseStats.maxTwist = tw; if (tw > 75.0f) gPoseStats.twisted++;
+    }
     float cy = cosf(yaw), sy = sinf(yaw), hcy = cosf(hipYaw), hsy = sinf(hipYaw);
     Vector3 pelvis = { leanV.x * 0.3f, hipY + 0.02f, leanV.z * 0.3f };
     Vector3 waist  = { leanV.x * 0.55f, hipY + 0.20f, leanV.z * 0.55f };
@@ -2335,12 +2355,15 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
         float out = arm == 0 ? 1.0f : -1.0f;
         Vector3 pole = Vector3Add(Vector3Add(Vector3Scale(shR, 0.30f * out), (Vector3){ 0.0f, -1.0f, 0.0f }), Vector3Scale(shF, -0.80f));
         Vector3 alt = Vector3Add(Vector3Scale(shR, out), Vector3Scale(shF, -0.5f));
+        sArmMaxK = arm == 0 ? ARM_MAX_STRETCH : 1.0f;
         Vector3 el = ElbowIK(s0, &hd, 0.31f, 0.30f, pole, alt);
         if (arm == 0) hand = hd; else otherHand = hd;   // 曲がりの上限で手を離した分（ラケットも手について行く）
         Vector3 sleeve = Vector3Lerp(s0, el, 0.45f);
         if (useM) {   // モデル：腕の関節。手の先は、前腕の向きとラケットの向きの間（打つ方の手）
             Vector3 fa = Vector3Normalize(Vector3Subtract(hd, el));
-            Vector3 hdir = arm == 0 ? Vector3Normalize(Vector3Add(fa, Vector3Normalize(rdir))) : fa;
+            Vector3 hsum = Vector3Add(fa, Vector3Normalize(rdir));
+            Vector3 hdir = arm == 0 && Vector3Length(hsum) > 0.6f ? Vector3Normalize(hsum) : fa;   // 手首：ラケットが前腕と逆を向くほど折れるときは、前腕の向きのまま（手首が裏返って見えていた）
+            if (arm == 0 && Vector3Length(hsum) <= 0.6f) gPoseStats.wristFold++;
             bp.j[arm == 0 ? BJ_SH_R : BJ_SH_L] = s0; bp.j[arm == 0 ? BJ_EL_R : BJ_EL_L] = el; bp.j[arm == 0 ? BJ_HD_R : BJ_HD_L] = hd;
             bp.j[arm == 0 ? BJ_TIP_R : BJ_TIP_L] = Vector3Add(hd, Vector3Scale(hdir, 0.09f));
             bp.ref[arm == 0 ? BREF_ARM_R : BREF_ARM_L] = Vector3Negate(Vector3Normalize(pole));   // 腕の骨のねじれ：肘が曲がる側（前腕が来る側）

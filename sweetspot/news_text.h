@@ -106,7 +106,7 @@ static const NewsTpl NT_YOU_ROUT[] = {
       "{YOU} needed little time to see off {B}: {SCORE}.\nThe serve was untouchable, and the forehand did the rest.",
       "{YOU}は短い時間で{B}を退けた。スコアは{SCORE}。\nサーブはほとんど破られず、フォアハンドが試合を決めた。" },
     { "Perfect day at the office for {YOU}", "非の打ちどころなし、{YOU}が{MR}を快勝",
-      "Clean, quick, clinical. {YOU} beat {B} {SCORE} and saves energy for the next round at {EV}.",
+      "Clean, quick, clinical. {YOU} beat {B} {SCORE} and saved energy for the next round at {EV}.",
       "速く、正確で、無駄がない。{YOU}が{B}を{SCORE}で破り、{EV}の次の試合に体力を残した。" },
 };
 static const NewsTpl NT_YOU_UPSETLOSS[] = {
@@ -114,7 +114,7 @@ static const NewsTpl NT_YOU_UPSETLOSS[] = {
       "{YOU} (#{MYR}) was the big favourite, but {B} won {SCORE} in the {MR} of {EV}.\n\"I could not find my rhythm,\" {YOU} said quietly. \"Credit to {B}.\"",
       "{MYR}位の{YOU}が本命だったが、{EV}の{MR}は{B}が{SCORE}で制した。\n「リズムをつかめなかった。{B}をたたえたい」と{YOU}は静かに話した。" },
     { "A painful loss for {YOU} at {EV}", "{YOU}に痛い黒星、格下の{B}に",
-      "World #{OPR} {B} played the match of the season to beat {YOU} {SCORE}.\nFor {YOU}, the points defended this week will be missed.",
+      "World #{OPR} {B} played the match of the season to beat {YOU} {SCORE}.\nFor {YOU}, an early exit that will cost ranking points.",
       "世界{OPR}位の{B}が今季最高の試合を見せ、{YOU}を{SCORE}で破った。\n{YOU}にとっては、取れるはずのポイントを落とす痛い敗戦となった。" },
     { "{B} the hero as {YOU} falls in {CITY}", "波乱の主役は{B}、{YOU}が{MR}で姿を消す",
       "Nobody gave {B} much of a chance. {SCORE} later, {B} is celebrating and {YOU} is packing.\n\"I will watch it once and then forget it,\" {YOU} said.",
