@@ -1118,6 +1118,12 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
+// gif.c：リプレイを GIF に
+bool GifBegin(const char *path, int w, int h);
+void GifFrame(Image img, int delayCs);
+bool GifEnd(void);
+bool GifRecording(void);
+void GifDownload(const char *path);
 int LoadingHintCount(void);
 const char *LoadingHint(int i);
 const char *VersionLabel(void);   // 小さな版の表示「v0.10.0  80da68d 12/03」（版・コミット・ビルドした日）

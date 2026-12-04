@@ -1,6 +1,7 @@
 // SWEET SPOT — 打点と球種がちゃんと結果に効く、球足の速いリアル系テニス
 // ゲームの流れ（メニュー・入力・試合の進行・画面）
 #include "game.h"
+#include <time.h>
 #include <ctype.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>   // ブラウザ版：窓の大きさ、マウスの固定
@@ -1946,7 +1947,24 @@ int main(void)
             }
             rp.t += frameDt * (rp.mode == 0 ? 0.5f : 0.7f);
             while (rp.idx < n - 1 && rp.acc + fr[rp.idx].dt <= rp.t) { rp.acc += fr[rp.idx].dt; rp.idx++; }
+            // G（パッドは Y）：このリプレイを GIF に保存（初めから流し直して、1 秒に 12 コマ、横 480。最長 15 秒）
+            static float gifAcc = 0.0f; static int gifN = 0; static char gifPath[700];
+            if ((IsKeyPressed(KEY_G) || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_UP))) && !GifRecording() && n > 1) {
+                time_t now = time(NULL); struct tm *lt = localtime(&now);
+                char nm[80]; strftime(nm, sizeof(nm), "sweetspot_replay_%Y%m%d_%H%M%S.gif", lt);
+                const char *dir = PhotoDir();
+                if (dir) snprintf(gifPath, sizeof(gifPath), "%s/%s", dir, nm); else snprintf(gifPath, sizeof(gifPath), "%s", nm);
+                int gw = 480, gh = (480 * GetScreenHeight() / GetScreenWidth()) & ~1;
+                if (GifBegin(gifPath, gw, gh)) { rp.idx = 0; rp.t = rp.acc = 0.0f; rp.first = true; gifAcc = 1.0f; gifN = 0; }
+            }
+            bool gifStop = false;
+            #define GIF_FINISH() do { bool ok_ = GifEnd(); \
+                snprintf(toast, sizeof(toast), ok_ ? TR("GIF saved: %s", "GIF を保存：%s") : TR("Could not save the GIF", "GIF を保存できなかった"), gifPath); toastT = 5.0f; \
+                if (ok_) GifDownload(gifPath); } while (0)
             bool skip = IsKeyPressed(KEY_ENTER) || ActPressed(ACT_REPLAY) || IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+            if (GifRecording()) { skip = IsKeyPressed(KEY_ESCAPE); if (gifN >= 180) gifStop = true; }   // 書いている間は Esc だけ（途中までで保存）
+            if (gifStop) GIF_FINISH();
+            if (GifRecording() && (rp.idx >= n - 1 || skip)) { GIF_FINISH(); skip = false; rp.idx = n - 1; }
             if (rp.idx >= n - 1 || skip) {
                 if (((rp.mode == 1 && rp.clip + 1 < HighlightCount()) || (rp.mode == 2 && rp.clip + 1 < ReelCount())) && !IsKeyPressed(KEY_ESCAPE)) {   // 次のハイライトへ
                     rp.clip++; rp.idx = 0; rp.t = 0.0f; rp.acc = 0.0f; rp.first = true;
@@ -1977,9 +1995,27 @@ int main(void)
                 int cw = MeasureText(cap, 30);
                 DrawRectangle(W / 2 - cw / 2 - 20, H - 120, cw + 40, 50, Fade(BLACK, 0.65f));
                 DrawText(cap, W / 2 - cw / 2, H - 110, 30, RAYWHITE);
+                bool recNow = false;
+                if (GifRecording()) {   // GIF：ロゴを入れて、このフレームを取り込む（下の案内と REC の印は入れない）
+                    DrawText("SWEET SPOT", W - MeasureText("SWEET SPOT", 26) - 24, 24, 26, (Color){ 232, 194, 74, 230 });
+                    gifAcc += GetFrameTime();
+                    if (gifAcc >= 1.0f / 12.0f) {
+                        gifAcc = fminf(gifAcc - 1.0f / 12.0f, 1.0f / 12.0f);
+                        rlDrawRenderBatchActive();
+                        Image im = LoadImageFromScreen();
+                        GifFrame(im, 8);
+                        UnloadImage(im);
+                        gifN++;
+                    }
+                    recNow = true;
+                }
                 const char *vn[REPLAY_VIEWS] = { TR("SIDE (TV)", "横から（中継）"), TR("BEHIND PLAYER", "プレイヤーの後ろから"), TR("FOLLOW BALL", "ボールを追う"), TR("BEHIND OPPONENT", "相手の後ろから") };
                 const char *hint = rp.mode >= 1 ? TextFormat(TR("Enter: next   Esc: stop   C: camera (%s)", "Enter：次   Esc：やめる   C：カメラ（%s）"), vn[rp.view])
                                                 : TextFormat(TR("Enter / R: back   C: camera (%s)", "Enter / R：戻る   C：カメラ（%s）"), vn[rp.view]);
+                if (recNow) {
+                    hint = TextFormat(TR("Saving GIF...  %d frames   Esc: stop and save", "GIF を作っています…  %d コマ   Esc：ここまでで保存"), gifN);
+                    DrawCircle(W / 2 - MeasureText(hint, 18) / 2 - 16, H - 41, 7, (Color){ 230, 40, 40, 255 });
+                } else hint = TextFormat("%s   %s", hint, TR("G: save GIF", "G：GIF で保存"));
                 DrawText(hint, W / 2 - MeasureText(hint, 18) / 2, H - 50, 18, LIGHTGRAY);
                 EndDrawing();
             }
