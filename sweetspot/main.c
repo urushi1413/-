@@ -866,6 +866,7 @@ int main(void)
     bool  changePending = false, changeSit = false, changeActive = false, changeFlipped = false;
     float changeT = 0.0f, changeDur = 0.0f;
     Vector3 coFromP = { 0 }, coFromA = { 0 };
+    bool  autoRpWant = false;          // 勝った試合のマッチポイントを自動で見せる（1 回）
     bool  autopilot = false;           // B：自分側も AI が操作する（観戦モード）
     Opponent bot = { 0 };              // 自分側を操作する AI（座標は 180° 回した世界）
 
@@ -2100,6 +2101,7 @@ int main(void)
             }
         }
         if (restart) {
+            autoRpWant = false;
             seasonPts = 0; flowTrail = flowLead = flowMyMP = flowOppMP = 0; bpMy = bpMyWon = bpOpp = bpOppWon = 0; bpLast = -1;
             gCourtEvent = (tour.active && tour.event >= 0 && mode == MODE_MATCH) ? tour.event : -1;   // 大会ごとのコートの色・街の名前
             if (gCourtEvent >= 0) {   // 因縁の対決：試合の始めに知らせて、観客も盛り上がる。観客の入りは大会・ラウンド・選手の人気で
@@ -3607,6 +3609,7 @@ int main(void)
                     else if (rallyHits >= 10)   snprintf(hlCap, sizeof(hlCap), TL("%s%d-SHOT RALLY  -  point %s", "%s%d 本のラリー  -  %s のポイント"), big, rallyHits, who);
                     else                        snprintf(hlCap, sizeof(hlCap), TL("%sPOINT %s", "%s%s のポイント"), big, who);
                     if (score.over) snprintf(hlCap, sizeof(hlCap), TL("MATCH POINT  -  %s WINS", "マッチポイント  -  %s の勝ち"), who);
+                    if (score.over) autoRpWant = winner == 0 && !botControls && tut < 0;   // 勝った：最後のポイントを 1 回だけ自動でスローで見せる
                     hlScore = 0.5f * rallyHits + (endKind == 2 ? 3.0f : 0.0f) + (endKind == 1 ? 2.0f : 0.0f) + 4.0f * gPointImportance
                             + (ai.anim.celebT > 0.0f ? 1.5f : 0.0f) + (ai.anim.smashT > 0.0f ? 6.0f : 0.0f) + (score.over ? 8.0f : 0.0f)
                             + RandRange(0.0f, 0.5f);
@@ -3614,6 +3617,14 @@ int main(void)
                 }
             }
         } else if (mode == MODE_MATCH && (phase == PH_BETWEEN || phase == PH_POINT_OVER)) {
+            // 勝った試合：マッチポイントを自動でもう一度（1 回だけ。Enter・クリックで飛ばす）
+            if (autoRpWant && score.over && !rp.on && phaseTimer <= 1.2f) {
+                autoRpWant = false;
+                if (RecPrepareLast(pointStart) > 20) {
+                    rp.on = true; rp.mode = 0; rp.idx = 0; rp.t = rp.acc = 0.0f; rp.first = true;
+                    snprintf(toast, sizeof(toast), "%s", TR("MATCH POINT REPLAY  -  Enter: skip", "マッチポイントをもう一度  -  Enter：飛ばす")); toastT = 2.5f;
+                }
+            }
             // R：今のポイントをスローで見直す。試合が終わったら、ハイライトを続けて見る
             if (ActPressed(ACT_REPLAY)) {
                 if (score.over && phaseTimer <= 0.0f) {
