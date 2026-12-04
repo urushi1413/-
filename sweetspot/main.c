@@ -2279,7 +2279,7 @@ int main(void)
                 float edge = SeasonPointEdge(&tour);
                 int skipped = QuickSimToKeyPoint(&score, edge, &flowTrail, &flowLead);
                 seasonPts += skipped;
-                if (skipped > 0) { snprintf(toast, sizeof(toast), TR("Key point - %d points played automatically", "見どころへ（%d ポイントを自動で進めた）"), skipped); toastT = 2.2f; }
+                if (skipped > 0) { snprintf(toast, sizeof(toast), TR("Key point - %d point(s) played automatically", "見どころへ（%d ポイントを自動で進めた）"), skipped); toastT = 2.2f; }
                 server = CurrentServer(&score);
             }
             mlPoint++; mlShot = 0; mlBefore = score; youMinDist = 99.0f;
@@ -4780,7 +4780,7 @@ int main(void)
                     const char *close;
                     int ls = score.nSetsDone > 0 ? score.nSetsDone - 1 : 0, a = score.setScore[ls][0], b = score.setScore[ls][1];
                     int G = score.setGames > 0 ? score.setGames : 6, hi = a > b ? a : b, lo = a > b ? b : a;
-                    if (score.tbOnly && b - a <= 2) close = TextFormat(TR("So close! Just %d points away.", "惜しい！ あと %d ポイントだった"), b - a);
+                    if (score.tbOnly && b - a <= 2) close = TextFormat(TR("So close! Just %d point(s) away.", "惜しい！ あと %d ポイントだった"), b - a);
                     else if (!score.tbOnly && (hi - lo <= 1 || (hi == G + 1 && lo >= G - 1))) close = TextFormat(TR("Last set %d-%d. So close!", "最後のセットは %d-%d。あと少し！"), a, b);
                     else close = TextFormat(TR("Points won: %d - %d", "取ったポイント %d 対 %d"), ms[0].points, ms[1].points);
                     snprintf(subBuf, sizeof(subBuf), "%s%s%s", close, nTips > 0 ? "   " : "", nTips > 0 ? tips[0] : "");

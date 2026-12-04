@@ -63,10 +63,10 @@ static const NewsTpl NT_YOU_DEALEND[] = {
 };
 static const NewsTpl NT_YOU_TEAM[] = {
     { "{YOU} adds {COACH} to the team", "{YOU}、{COACH}をチームに迎える",
-      "{YOU} has hired a {COACH} ahead of {NEXT}.\n\"I want to get better every week, and I can't do it alone,\" {YOU} explained. The first sessions focused on the serve and on the return.",
+      "{YOU} has hired a new {COACH} ahead of {NEXT}.\n\"I want to get better every week, and I can't do it alone,\" {YOU} explained. The first sessions focused on the serve and on the return.",
       "{YOU}が{NEXT}を前に{COACH}を雇った。\n「毎週うまくなりたい。一人ではできない」と{YOU}。最初の練習ではサーブとリターンを重点的に見直した。" },
     { "{YOU} builds a team", "{YOU}、チームを強化",
-      "There are new faces in {YOU}'s box. The team now includes a {COACH}, and the plan is clear: more practice, smarter scheduling.\n\"It's an investment,\" {YOU} said. \"I hope it pays off.\"",
+      "There are new faces in {YOU}'s box. The team now includes a new {COACH}, and the plan is clear: more practice, smarter scheduling.\n\"It's an investment,\" {YOU} said. \"I hope it pays off.\"",
       "{YOU}の席に新しい顔ぶれが加わった。{COACH}を迎え、練習を増やし、大会の選び方も見直すという。\n「これは投資。実を結んでほしい」と{YOU}は話した。" },
 };
 static const NewsTpl NT_YOU_BROKE[] = {
@@ -262,12 +262,12 @@ static const NewsTpl NT_AI_FIRSTTITLE[] = {
 };
 static const NewsTpl NT_AI_NICKNAME[] = {
     { "\"{NICK}\": {A} earns a name", "「{NICK}」{A}に異名",
-      "With a {N}th title, {A} has become one of the faces of the tour. Fans have started calling the {STYLE} \"{NICK}\".\n\"I like it,\" {A} laughed. \"Just don't ask me to live up to it every week.\"",
+      "With title number {N}, {A} has become one of the faces of the tour. Fans have started calling the {STYLE} \"{NICK}\".\n\"I like it,\" {A} laughed. \"Just don't ask me to live up to it every week.\"",
       "{N}度目の優勝で、{A}はツアーの顔の一人になった。ファンはこの{STYLE}を「{NICK}」と呼び始めている。\n「気に入っている。でも毎週それにふさわしいプレーを求めないでほしい」と{A}は笑った。" },
 };
 static const NewsTpl NT_AI_RIVALRY[] = {
     { "{A} and {B} meet in another final", "またもこの 2 人、{A}と{B}が決勝で{FPM}度目の対決",
-      "It is becoming the rivalry of the tour: {A} and {B} met in a final for the {FPM}th time, and {A} won {SCORE}.\nIn finals, {A} now leads {FPH}. Fans are already looking forward to the next one.",
+      "It is becoming the rivalry of the tour: {A} and {B} met in a final again - final number {FPM} between them - and {A} won {SCORE}.\nTheir record in finals: {FPH}. Fans are already looking forward to the next one.",
       "ツアーを代表するライバル関係になりつつある。{A}と{B}が決勝で{FPM}度目の対戦を迎え、{A}が{SCORE}で勝った。\n決勝での対戦成績は{FPH}。ファンはもう次の対決を待ちわびている。" },
     { "{A} vs {B}: the final everyone expected", "{A}対{B}、誰もが予想した決勝",
       "Once again the two best players of the week met for the title. {A} beat {B} {SCORE}.\nTheir record in finals: {FPH}.",

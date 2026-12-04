@@ -1621,7 +1621,7 @@ int SeasonSlotInfo(int slot, char *info, int n)
     fclose(f);
     if (ver < 2 || !got) { snprintf(info, n, "%s", TR("old save (cannot continue)", "古いセーブ（続けられない）")); return 0; }
     if (fin) snprintf(info, n, TR("%s - %d season complete, #%d", "%s・%d 年のシーズン終了・%d 位"), women ? TR("Women", "女子") : TR("Men", "男子"), 2027 + yr, rk);
-    else snprintf(info, n, TR("%s - %d, week %d, #%d, %d pts, %d titles", "%s・%d 年 %d 週目・%d 位・%d ポイント・優勝 %d"), women ? TR("Women", "女子") : TR("Men", "男子"), 2027 + yr, wk + 1, rk, pts, ti);
+    else snprintf(info, n, TR("%s - %d, week %d, #%d, %d pts, titles %d", "%s・%d 年 %d 週目・%d 位・%d ポイント・優勝 %d"), women ? TR("Women", "女子") : TR("Men", "男子"), 2027 + yr, wk + 1, rk, pts, ti);
     return 1;
 }
 bool SeasonSaveExists(void) { char tmp[96]; return SeasonSlotInfo(sSlot, tmp, sizeof(tmp)) == 1; }
@@ -3779,7 +3779,7 @@ static void DrawProfile(int pi)
     char sub[200]; int k = 0;
     if (!isMe) k += snprintf(sub + k, sizeof(sub) - k, TR("Age %d", "%d 歳"), p->age);
     k += snprintf(sub + k, sizeof(sub) - k, TR("%s%s pts", "%s%s ポイント"), k ? "  ・  " : "", Thousands(SeasonTotal(pi)));
-    if (p->cT > 0) k += snprintf(sub + k, sizeof(sub) - k, TR("  ・  career %d titles (%d GS)", " ・ 通算 %d 勝（GS %d）"), p->cT, p->cS);
+    if (p->cT > 0) k += snprintf(sub + k, sizeof(sub) - k, TR("  ・  career titles %d (%d GS)", " ・ 通算 %d 勝（GS %d）"), p->cT, p->cS);
     if (p->persona > 0) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  star player", " ・ スター選手"));
     if (rookie) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  rookie", " ・ 今年の新人"));
     if (pi == gSeason.rival) k += snprintf(sub + k, sizeof(sub) - k, "%s", TR("  ・  your destined rival", " ・ 同期のライバル"));
@@ -4427,7 +4427,7 @@ static int TabAwards(void)
         const char *T[4] = { TR("Year-end No.1", "年間 1 位"), TR("Most titles", "最多優勝"), TR("Upset of the year", "今季最大の番狂わせ"), TR("Your best win", "あなたのベストウィン") };
         char V[4][96], S[4][96];
         snprintf(V[0], 96, "%s", SeasonPlayerName(ord[0])); snprintf(S[0], 96, TR("%s pts", "%s ポイント"), Thousands(SeasonTotal(ord[0])));
-        snprintf(V[1], 96, "%s", most >= 0 ? SeasonPlayerName(most) : "-"); snprintf(S[1], 96, TR("%d titles", "%d 回優勝"), mostN);
+        snprintf(V[1], 96, "%s", most >= 0 ? SeasonPlayerName(most) : "-"); snprintf(S[1], 96, TR("titles: %d", "%d 回優勝"), mostN);
         if (gw >= 0) { snprintf(V[2], 96, "%s", SeasonPlayerName(gw)); snprintf(S[2], 96, TR("#%d beat #%d %s at %s", "%d 位が %d 位の%sに勝利（%s）"), gSeason.giantWr[ge], gSeason.giantLr[ge], SeasonPlayerName(gl), ShortName(EV[ge].name)); }
         else { snprintf(V[2], 96, "-"); S[2][0] = 0; }
         if (bw >= 0) { snprintf(V[3], 96, "%s", SeasonPlayerName(bw)); snprintf(S[3], 96, TR("world #%d, at %s", "世界 %d 位に勝利（%s）"), bwR, ShortName(EV[bwE].name)); }
@@ -4503,7 +4503,7 @@ static void TabHall(void)
     y += 30;
     for (int i = gSeason.nYears - 1, k = 0; i >= 0 && k < 5; i--, k++) {
         UiText(UF_BC600, TextFormat("%d", 2027 + i), cx, y, 17, C_MUTED, 0);
-        UiText(UF_JP400, TextFormat(TR("#%d  ・  %d titles  ・  %d-%d  ・  %s", "%d 位 ・ 優勝 %d ・ %d 勝 %d 敗 ・ %s"), gSeason.yRank[i], gSeason.yTitles[i], gSeason.yWins[i], gSeason.yLosses[i], Money(gSeason.yPrize[i])), cx + 60, y + 1, 14, C_TEXT, 0);
+        UiText(UF_JP400, TextFormat(TR("#%d  ・  titles %d  ・  %d-%d  ・  %s", "%d 位 ・ 優勝 %d ・ %d 勝 %d 敗 ・ %s"), gSeason.yRank[i], gSeason.yTitles[i], gSeason.yWins[i], gSeason.yLosses[i], Money(gSeason.yPrize[i])), cx + 60, y + 1, 14, C_TEXT, 0);
         y += 26;
     }
     if (gSeason.nYears == 0) { UiText(UF_JP400, TR("Finish a season to see it here.", "シーズンを終えるとここに残る"), cx, y, 13, C_DIM, 0); y += 26; }
@@ -4514,7 +4514,7 @@ static void TabHall(void)
         const char *nm = gCareer.hof[i].name;
         UiText(UF_BC600, TextFormat("%d", gCareer.hof[i].year), cx, y, 16, C_MUTED, 0);
         UiText(UF_JP500, nm, cx + 60, y, UiFitPx(UF_JP500, nm, 14, 150, 10, 0), C_TEXT, 0);
-        UiText(UF_JP400, TextFormat(TR("%s  #%d  ・  %d titles (%d GS)  ・  %d-%d", "%s %d 位 ・ 優勝 %d（GS %d）・ %d-%d"), gCareer.hof[i].women ? TR("W", "女子") : TR("M", "男子"), gCareer.hof[i].rank, gCareer.hof[i].titles, gCareer.hof[i].slams, gCareer.hof[i].wins, gCareer.hof[i].losses),
+        UiText(UF_JP400, TextFormat(TR("%s  #%d  ・  titles %d (%d GS)  ・  %d-%d", "%s %d 位 ・ 優勝 %d（GS %d）・ %d-%d"), gCareer.hof[i].women ? TR("W", "女子") : TR("M", "男子"), gCareer.hof[i].rank, gCareer.hof[i].titles, gCareer.hof[i].slams, gCareer.hof[i].wins, gCareer.hof[i].losses),
                cx + 220, y + 1, 13, gCareer.hof[i].rank == 1 ? C_GOLD : C_MUTED, 0);
         y += 26;
     }
@@ -4578,7 +4578,7 @@ static int TabRecords(void)
         UiCard(mx, my, mw, mh, 18, C_CARD, 2, UiHex(0xC4A8FF));
         UiText(UF_JP700, TR("EXHIBITION", "エキシビション"), mx + 44, my + 36, 15, UiHex(0xC4A8FF), 2);
         UiText(UF_BC700, g->name, mx + 44, my + 64, UiFitPx(UF_BC700, g->name, 48, mw - 88, 24, 1), WHITE, 1);
-        UiText(UF_JP400, TextFormat(TR("%s  ・  %d titles  ・  %d Grand Slams  ・  %d weeks at No.1", "%s ・ 優勝 %d ・ グランドスラム %d ・ 1 位の週 %d"), g->you ? TR("you, from another career", "別のキャリアのあなた") : g->id == gSeason.careerId ? TR("retired in this save", "このセーブで引退した名選手") : TR("a great from another era", "別の時代の偉人"), g->titles, g->slams, g->w1), mx + 44, my + 132, 16, C_MUTED, 0);
+        UiText(UF_JP400, TextFormat(TR("%s  ・  titles %d  ・  Grand Slams %d  ・  weeks at No.1: %d", "%s ・ 優勝 %d ・ グランドスラム %d ・ 1 位の週 %d"), g->you ? TR("you, from another career", "別のキャリアのあなた") : g->id == gSeason.careerId ? TR("retired in this save", "このセーブで引退した名選手") : TR("a great from another era", "別の時代の偉人"), g->titles, g->slams, g->w1), mx + 44, my + 132, 16, C_MUTED, 0);
         UiText(UF_JP500, TextFormat(TR("Exhibition record: you %d-%d", "エキシビションの通算：%d 勝 %d 敗"), g->exW, g->exL), mx + 44, my + 196, 18, C_TEXT, 0);
         UiText(UF_JP400, TR("A one-off match outside the season: no points, no fatigue. Greats play like a Grand Slam finalist.", "シーズンの外の特別試合：ポイントも疲れもない。偉人はグランドスラムの決勝の相手くらい強い"), mx + 44, my + 236, UiFitPx(UF_JP400, TR("A one-off match outside the season: no points, no fatigue. Greats play like a Grand Slam finalist.", "シーズンの外の特別試合：ポイントも疲れもない。偉人はグランドスラムの決勝の相手くらい強い"), 14, mw - 88, 10, 0), C_DIM, 0);
         float bx = mx + 44, by = my + mh - 44 - 56, bw = 420;
