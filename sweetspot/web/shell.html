@@ -55,7 +55,7 @@
         statusEl.textContent = (ja ? '読み込み中… ' : 'Loading… ') + Math.round(p * 100) + '%  (' + (parseFloat(m[2]) / 1048576).toFixed(0) + ' MB)';
       } else statusEl.textContent = ja ? '準備中…' : 'Starting…';
     },
-    monitorRunDependencies: function (left) { if (!left) doneLoading(); },
+    onRuntimeInitialized: function () { doneLoading(); },   // データを読み終えてゲームが動き出すとき（monitorRunDependencies の 0 は、データの読み込みが始まる前にも来る）
     print: function (t) { console.log(t); },
     printErr: function (t) { console.warn(t); }
   };
