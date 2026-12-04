@@ -10,6 +10,16 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+// ゲームパッド（input.c）：メニューでは十字キー・スティック＝矢印と WASD、A＝Enter、B＝Esc。試合中は START＝Esc、BACK＝Enter
+//   どの画面もキーのまま書けるように、IsKeyPressed にゲームパッドを足す（マクロの中の IsKeyPressed は raylib のもの）
+void PadUpdate(bool inPlay);
+bool PadKeyPressed(int key);
+bool GamepadPressedAny(void);
+bool PadActive(void);   // 最後に触ったのがゲームパッド
+#ifndef PAD_NO_WRAP
+#define IsKeyPressed(k) (IsKeyPressed(k) || PadKeyPressed(k))
+#endif
 #include <string.h>
 #include <time.h>
 
@@ -1114,6 +1124,7 @@ const char *VersionLabel(void);   // 小さな版の表示「v0.10.0  80da68d 12
 enum { PS_NONE, PS_BIGSERVE, PS_BASELINE, PS_COUNTER, PS_ALLROUND, PS_NET, PS_COUNT };   // プレースタイル
 const char *SeasonStyleName(int st);
 const char *SeasonNickname(int pi);   // 異名（なければ空）
+void SeasonOppIntroDraw(const Tournament *t, float left, float tm);   // 相手の紹介（試合の前）
 // 偉人とのエキシビション（歴代記録のページから）
 extern int gExhibGreat;               // 選んだ偉人（gCareer.greats の番号、-1 = なし）
 bool SeasonExhibitionSetup(int *persona, int *lookSeed, char *name, int nameCap, float *boost, int *setsToWin, int *surface);

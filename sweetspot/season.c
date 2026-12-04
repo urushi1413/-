@@ -5058,3 +5058,65 @@ float SeasonPointEdge(const Tournament *t)
     return Clamp(e, -0.06f, 0.06f);
 }
 void SeasonRequestCard(int kind) { sCardReq = kind; }   // 画像に保存（0 新聞の一面 1 キャリアカード）。次の画面の前に作る
+
+// ======================= 相手の紹介（シーズンの試合の前、約 3 秒） =======================
+//   main.c が 2 人の 3D（DrawShowcase）を描いてから呼ぶ。youScr・oppScr：2 人の頭の上（画面のピクセル）。left：残りの割合（1 → 0）
+static void IntroSide(float x, float y, float w, int pi, bool right, float a)
+{
+    bool me = pi == SeasonYou();
+    const SeasonPlayer *p = &gSeason.pl[pi];
+    UiCard(x, y, w, 170, 16, Fade(C_CARD, 0.92f * a), 1, Fade(C_CARDB, a));
+    float tx = right ? x + w - 28 : x + 28;
+    #define ITXT(f, s, yy, px, c) do { if (right) UiTextR(f, s, tx, yy, px, Fade(c, a), 0); else UiText(f, s, tx, yy, px, Fade(c, a), 0); } while (0)
+    const char *nick = SeasonNickname(pi);
+    if (nick[0]) ITXT(UF_JP700, TextFormat(TR("\"%s\"", "「%s」"), nick), y + 18, 15, UiHex(0xC4A8FF));
+    else ITXT(UF_JP700, me ? TR("YOU", "あなた") : TR("OPPONENT", "相手"), y + 18, 15, me ? C_LIME : C_MUTED);
+    const char *nm = SeasonPlayerName(pi);
+    ITXT(UF_BC700, nm, y + 40, UiFitPx(UF_BC700, nm, 44, w - 56, 22, 0), me ? C_LIME : WHITE);
+    char l1[96];
+    int rk = SeasonRank(pi);
+    if (me) snprintf(l1, sizeof(l1), TR("World #%d  -  age %d  -  %s", "世界 %d 位 ・ %d 歳 ・ %s"), rk, gSeason.youAge, SeasonNationName(gSeason.nation));
+    else if (p->style) snprintf(l1, sizeof(l1), TR("World #%d  -  age %d  -  %s", "世界 %d 位 ・ %d 歳 ・ %s"), rk, p->age, SeasonStyleName(p->style));
+    else snprintf(l1, sizeof(l1), TR("World #%d  -  age %d", "世界 %d 位 ・ %d 歳"), rk, p->age);
+    ITXT(UF_JP500, l1, y + 100, 16, C_TEXT);
+    char l2[96];
+    if (p->cT > 0) snprintf(l2, sizeof(l2), TR("Career titles %d (Grand Slams %d)", "通算優勝 %d（グランドスラム %d）"), p->cT, p->cS);
+    else snprintf(l2, sizeof(l2), "%s", TR("No titles yet", "優勝はまだない"));
+    ITXT(UF_JP400, l2, y + 130, 14, C_MUTED);
+    #undef ITXT
+}
+void SeasonOppIntroDraw(const Tournament *t, float left, float tm)
+{
+    int opp = TourOpponentPool(t), me = SeasonYou();
+    if (opp < 0 || opp >= gSeason.n) return;
+    float a = fminf(1.0f, (1.0f - left) * 6.0f);   // 最初の 0.5 秒で出る
+    UiScaleOnly(GetScreenWidth(), GetScreenHeight());
+    UiRect(0, 0, 1600, 130, Fade(BLACK, 0.55f * a));
+    UiRect(0, 600, 1600, 300, Fade(BLACK, 0.45f * a));
+    // 上：大会と回戦
+    const char *ev = SeasonEventName(t->event), *rd = TourRoundNameT(t, t->qualOpp >= 0 ? -1 : t->round);
+    UiTextC(UF_JP500, ev, 800, 26, 18, Fade(C_MUTED, a), 0);
+    UiTextC(UF_BC700, rd, 800, 52, 40, Fade(WHITE, a), 2);
+    // 2 人の札
+    float slide = (1.0f - a) * 80.0f;
+    IntroSide(60 - slide, 640, 560, me, false, a);
+    IntroSide(980 + slide, 640, 560, opp, true, a);
+    // 真ん中：VS と対戦成績・予想勝率・因縁
+    float pulse = 1.0f + 0.04f * sinf(tm * 6.0f);
+    UiPushScale(800, 690, pulse);
+    UiTextC(UF_BC700, "VS", 800, 640, 72, Fade(C_GOLD, a), 2);
+    UiPopScale();
+    const char *h2h = SeasonH2HText(opp);
+    UiTextC(UF_JP500, h2h[0] ? h2h : TR("First meeting", "初対戦"), 800, 740, 16, Fade(C_TEXT, a), 0);
+    UiTextC(UF_JP500, TextFormat(TR("Win chance %d%%", "予想勝率 %d%%"), SeasonPredPct(opp)), 800, 766, 15, Fade(C_LIME, a), 0);
+    const char *rv = SeasonRivalText(opp);
+    if (rv[0]) {
+        float rp = UiFitPx(UF_JP700, rv, 16, 1000, 11, 0), rw = UiTextW(UF_JP700, rv, rp, 0) + 40;
+        UiRound(800 - rw / 2, 150, rw, 36, 18, Fade(C_WARN, 0.9f * a));
+        UiTextC(UF_JP700, rv, 800, 150 + (36 - UiTextH(UF_JP700, rp)) / 2, rp, Fade(C_BG, a), 0);
+    }
+    // 下：残り時間と案内
+    UiRound(700, 826, 200, 4, 2, Fade(C_CARDB, a));
+    UiRound(700, 826, 200 * Clamp(left, 0.0f, 1.0f), 4, 2, Fade(C_LIME, a));
+    UiTextC(UF_JP400, TR("Enter / click: start now", "Enter / クリック：すぐ始める"), 800, 840, 13, Fade(C_DIM, a), 0);
+}

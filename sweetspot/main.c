@@ -991,6 +991,7 @@ int main(void)
             }
         }
 #endif
+        PadUpdate(app == APP_PLAY);   // ゲームパッド：メニューでは矢印・Enter・Esc として
         if (MOBILE_ONLY) UiFontsDisable();
         if (!UiFontsLoaded()) {   // 起動：メニューの字（SDF）を 1 つずつ読む。その間、ヒントと進み具合を出す
             static int bootHint = -1, bootDone = 0;
@@ -1112,10 +1113,29 @@ int main(void)
                 app = APP_SEASON;
                 continue;
             }
-            bool goKey = IsKeyPressed(KEY_ENTER) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !backHover) || (autopilot && IsKeyPressed(KEY_SPACE));   // 戻るボタンのクリックは「次へ」にしない
-            if (bracketWait > 0.0f) { bracketWait -= GetFrameTime(); goKey = false; }
+            // 相手の紹介（シーズンの試合の前、約 3 秒。Enter・クリックで飛ばす）：2 人を 3D で並べ、名前・順位・対戦成績
+            static float oppIntroT = 0.0f;
+            bool introGo = false;
+            if (oppIntroT > 0.0f) {
+                const float INTRO_LEN = 3.2f;
+                oppIntroT -= GetFrameTime();
+                bool skip = INTRO_LEN - oppIntroT > 0.35f && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || GamepadPressedAny());
+                if (oppIntroT <= 0.0f || skip) { oppIntroT = 0.0f; introGo = true; }
+                else {
+                    BeginDrawing();
+                    Vector2 ys, os;
+                    SurfaceType keepSurf = gSurface; gSurface = (SurfaceType)tour.surface;
+                    DrawShowcase(gYouPersona, ai.persona, YouShirt(), (float)GetTime(), 0.0f, &ys, &os, 0.55f);
+                    gSurface = keepSurf;
+                    SeasonOppIntroDraw(&tour, oppIntroT / INTRO_LEN, (float)GetTime());
+                    EndDrawing();
+                    continue;
+                }
+            }
+            bool goKey = introGo || IsKeyPressed(KEY_ENTER) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !backHover) || (autopilot && IsKeyPressed(KEY_SPACE));   // 戻るボタンのクリックは「次へ」にしない
+            if (bracketWait > 0.0f && !introGo) { bracketWait -= GetFrameTime(); goKey = false; }
             if (goKey) slamQuitArm = false;
-            if (goKey && TourRevealActive()) { TourRevealSkip(); goKey = false; }   // 結果を見せている途中：飛ばすだけ
+            if (goKey && !introGo && TourRevealActive()) { TourRevealSkip(); goKey = false; }   // 結果を見せている途中：飛ばすだけ
             if (goKey) {
                 int op = TourOpponent(&tour);
                 if (op < 0 && tour.event >= 0) {   // シーズンの大会が終わった：ポイントを入れて予定表へ
@@ -1132,6 +1152,7 @@ int main(void)
                     }
                     ai.persona = op; gWomen = tour.women; gSurface = (SurfaceType)tour.surface; setsToWin = tour.setsToWin;
                     if (tour.event >= 0) { ai.level = gSeason.aiLevel; style = (PlayStyle)gSeason.style; }   // シーズン：始めるときに決めた強さ・難しさ
+                    if (tour.event >= 0 && !introGo && !autopilot) { oppIntroT = 3.2f; continue; }   // シーズン：先に相手の紹介
                     mode = MODE_MATCH; forceRestart = true; app = APP_PLAY; inputLockT = INPUT_LOCK;
                     mouseLocked = true; DisableCursor(); skipMouseDelta = true;
                 } else {
@@ -1863,6 +1884,10 @@ int main(void)
                 DrawText(gTouchSwipe ? TR("Tap to choose. Left half: move. Right half: press and release to hit - no swipe = flat, up = topspin, down = slice (far = lob / drop).", "タップで選ぶ。左半分で動く。右半分を押して離すと打つ：そのまま＝フラット、上へ払う＝トップ、下へ＝スライス（大きく＝ロブ・ドロップ）")
                          : MOBILE_AUTORUN ? TR("Tap to choose. In a match you run to the ball automatically: press a button to swing, slide your finger to aim.", "タップで選ぶ。試合では球の所へ自動で走る。ボタンを押して離すと打つ、押したまま指を動かすと狙い") : TR("Tap to choose. Left half of the screen: move. Press a button to swing, slide your finger to aim.", "タップで選ぶ。画面の左半分で動く。ボタンを押して離すと打つ、押したまま指を動かすと狙い"),
                          titleMain ? px : px + 30, H - 58, 16, Fade(LIGHTGRAY, 0.85f));
+            } else if ((titleMain || menuPage == 0) && IsGamepadAvailable(0)) {   // ゲームパッドがつながっている：パッドの操作を出す
+                DrawText(TR("Pad: L-stick move, R-stick aim, A topspin, B slice, Y flat, hold LB lob / RB drop, LT crouch, START pause",
+                            "パッド：左スティック 移動、右スティック 狙い、A トップ、B スライス、Y フラット、LB＋ロブ／RB＋ドロップ、LT しゃがむ、START 一時停止"),
+                         titleMain ? px : px + 30, H - 58, 16, Fade(LIGHTGRAY, 0.8f));
             } else if (titleMain || menuPage == 0) {
                 DrawText(TextFormat(TR("In game: %s move, mouse aim + click to hit (keys only: %s/%s/%s)   Change keys: SETTINGS > Keys", "試合中：%s 移動、マウスで狙ってクリックで打つ（キーだけなら %s/%s/%s）   キーは 設定 → キー設定 で変えられる"),
                                     ControlsMove(), KeyName(gKeys[ACT_TOP]), KeyName(gKeys[ACT_SLICE]), KeyName(gKeys[ACT_FLAT])),
