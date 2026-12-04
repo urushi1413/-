@@ -3669,8 +3669,8 @@ int main(void)
                 // ---- ハプニング：ときどきハトが降りてくる、観客が騒いで主審が「お静かに」 ----
                 if (mode == MODE_MATCH && !score.over && !gPigeon.on && quietT <= 0.0f && !quietPending) {
                     float r = RandRange(0.0f, 1.0f);
-                    if (r < 0.015f)     { PigeonStart(); phaseTimer = fmaxf(phaseTimer, 2.0f); }   // ハトはたまに（多いと言われた）
-                    else if (r < 0.045f && (gTempo == 2 || (gTempo == 1 && gPointImportance >= 0.5f))) quietPending = true;   // テンポ：速いは起こさない、ふつうは大事なポイントだけ   // 次のサーブに入るときに、観客が静まらない
+                    if (r < (gHapActive ? 0.015f : 0.003f)) { PigeonStart(); phaseTimer = fmaxf(phaseTimer, 2.0f); }   // ハトはたまに：ふつうの試合は 0.3%（前の 1/5）、ハプニングコートは 1.5%
+                    else if (r >= 0.015f && r < 0.045f && (gTempo == 2 || (gTempo == 1 && gPointImportance >= 0.5f))) quietPending = true;   // テンポ：速いは起こさない、ふつうは大事なポイントだけ   // 次のサーブに入るときに、観客が静まらない
                 }
                 // ---- 試合に勝った：自分が喜ぶ（膝をつく・両手を上げる・跳んで拳）、観客が沸く、勝利の演出 ----
                 if (score.over && winner == 0 && DEMO_ONLY && mode == MODE_MATCH) {   // 体験版のチャレンジ
