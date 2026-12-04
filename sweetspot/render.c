@@ -278,8 +278,8 @@ void LineAlongZ(float x, float z0, float z1)
 
 // シーズンの大会のコート：大会ごとの色と、ベースラインの後ろの街の名前
 int gCourtEvent = -1;   // 今の試合の大会（-1 = 大会ではない）
-Color CourtColorIn(void)  { Color i, o; if (gCourtEvent >= 0 && SeasonCourtColors(gCourtEvent, &i, &o)) return i; return SURFACES[gSurface].court; }
-Color CourtColorOut(void) { Color i, o; if (gCourtEvent >= 0 && SeasonCourtColors(gCourtEvent, &i, &o)) return o; return SURFACES[gSurface].outside; }
+Color CourtColorIn(void)  { Color i, o; if (gHapActive) return (Color){ 92, 52, 150, 255 }; if (gCourtEvent >= 0 && SeasonCourtColors(gCourtEvent, &i, &o)) return i; return SURFACES[gSurface].court; }
+Color CourtColorOut(void) { Color i, o; if (gHapActive) return (Color){ 225, 120, 45, 255 }; if (gCourtEvent >= 0 && SeasonCourtColors(gCourtEvent, &i, &o)) return o; return SURFACES[gSurface].outside; }
 static RenderTexture2D sWordRT; static int sWordEv = -2;
 void CourtPrepare(void)   // 3D を描く前に呼ぶ（街の名前の絵を作っておく。大会が変わったときだけ）
 {
@@ -807,40 +807,184 @@ void DrawStadium(Vector3 camPos, Vector3 ballPos, float excite, float time, Vect
     }
 }
 
-// ---- ハト（コートに降りてくる）と、追い払うボールキッズ ----
-void DrawPigeon(void)
+// ---- 鳥（ハト・カモメ）：pos は足元、yaw は向き、wing は羽ばたきの位相、peck はつつく（0〜1） ----
+static void DrawBird(Vector3 pos, float yaw, float wing, float peck, bool flying, float S, Color grey, Color dark, Color neck)
 {
-    const Pigeon *p = &gPigeon;
-    if (!p->on) return;
-    const float S = 1.8f;   // 大きめ（遠くからでも見えるように）
-    Vector3 f = { sinf(p->yaw), 0.0f, cosf(p->yaw) }, up = { 0, 1, 0 }, r = Vector3CrossProduct(f, up);
-    Vector3 base = Vector3Add(p->pos, (Vector3){ 0, p->hop, 0 });
+    Vector3 f = { sinf(yaw), 0.0f, cosf(yaw) }, up = { 0, 1, 0 }, r = Vector3CrossProduct(f, up);
+    Vector3 base = pos;
     #define PG(fw, rt, y) Vector3Add(base, Vector3Add(Vector3Scale(f, (fw) * S), Vector3Add(Vector3Scale(r, (rt) * S), Vector3Scale(up, (y) * S))))
-    Color grey = { 120, 125, 140, 255 }, dark = { 70, 72, 85, 255 }, neck = { 90, 130, 115, 255 }, pink = { 220, 120, 130, 255 };
-    bool flying = p->phase != 1;
+    Color pink = { 220, 120, 130, 255 };
     if (!flying) for (int s = -1; s <= 1; s += 2) DrawCylinderEx(PG(0.0f, s * 0.03f, 0.0f), PG(0.0f, s * 0.03f, 0.07f), 0.006f * S, 0.006f * S, 6, pink);   // 足
     float tilt = flying ? 0.0f : -0.02f;
     LitBlob(PG(0.0f, 0.0f, 0.13f + tilt), f, r, up, 0.13f * S, 0.075f * S, 0.075f * S, grey);         // 胴
     DrawCylinderEx(PG(-0.12f, 0.0f, 0.14f), PG(-0.22f, 0.0f, 0.12f), 0.045f * S, 0.02f * S, 8, dark);  // 尾
-    float pk = p->peck;
+    float pk = peck;
     Vector3 hd = PG(0.12f + 0.05f * pk, 0.0f, 0.24f - 0.13f * pk);
-    DrawCylinderEx(PG(0.08f, 0.0f, 0.17f), hd, 0.045f * S, 0.035f * S, 8, neck);                     // 首（緑っぽく光る）
+    DrawCylinderEx(PG(0.08f, 0.0f, 0.17f), hd, 0.045f * S, 0.035f * S, 8, neck);                     // 首
     DrawSphere(hd, 0.042f * S, grey);                                                                  // 頭
     DrawCylinderEx(Vector3Add(hd, Vector3Scale(f, 0.03f * S)), Vector3Add(hd, Vector3Add(Vector3Scale(f, 0.065f * S), Vector3Scale(up, -0.01f * S))), 0.010f * S, 0.003f * S, 6, (Color){ 60, 55, 50, 255 });   // くちばし
     for (int s = -1; s <= 1; s += 2) {   // 羽：止まっているときはたたみ、飛ぶときは羽ばたく
-        float a = flying ? 0.9f * sinf(p->wing) : 0.0f;
+        float a = flying ? 0.9f * sinf(wing) : 0.0f;
         Vector3 root = PG(0.0f, s * 0.05f, 0.16f);
         Vector3 tip = flying ? Vector3Add(root, Vector3Add(Vector3Scale(r, s * 0.20f * S * cosf(a)), Vector3Scale(up, 0.20f * S * sinf(a))))
                              : PG(-0.10f, s * 0.07f, 0.15f);
         DrawCylinderEx(root, tip, 0.035f * S, 0.012f * S, 8, dark);
     }
     #undef PG
+}
+
+// ---- ハト（コートに降りてくる）と、追い払うボールキッズ ----
+void DrawPigeon(void)
+{
+    const Pigeon *p = &gPigeon;
+    if (!p->on) return;
+    DrawBird(Vector3Add(p->pos, (Vector3){ 0, p->hop, 0 }), p->yaw, p->wing, p->peck, p->phase != 1, 1.8f,
+             (Color){ 120, 125, 140, 255 }, (Color){ 70, 72, 85, 255 }, (Color){ 90, 130, 115, 255 });
     // 追い払うボールキッズ：走る（体が上下に弾む）
     if (p->kidPhase == 1 || p->kidPhase == 2) {
         Vector3 kf = { sinf(p->kidYaw), 0.0f, cosf(p->kidYaw) };
         Vector3 kb = Vector3Add(p->kid, (Vector3){ 0, 0.04f * fabsf(sinf(p->kidRun)), 0 });
         DrawPerson(kb, kf, 0, (Color){ 110, 60, 150, 255 }, (Color){ 40, 40, 50, 255 }, (Color){ 0 }, (Color){ 225, 185, 150, 255 },
                    p->kidPhase == 1 ? 0.6f + 0.4f * sinf(p->kidRun) : 0.0f, p->pos);   // 走りながら腕を振って追い払う
+    }
+}
+
+// ================= ハプニングコートの物 =================
+static void DrawDog(const HapObj *o)
+{
+    Vector3 f = { sinf(o->yaw), 0, cosf(o->yaw) }, up = { 0, 1, 0 }, r = Vector3CrossProduct(f, up);
+    float run = o->anim * 16.0f, bob = 0.03f * fabsf(sinf(run));
+    Vector3 c = Vector3Add(o->pos, (Vector3){ 0, 0.36f + bob, 0 });
+    Color fur = o->col, dark = { 90, 55, 30, 255 };
+    LitBlob(c, f, r, up, 0.30f, 0.13f, 0.14f, fur);                                         // 胴
+    Vector3 hd = Vector3Add(c, Vector3Add(Vector3Scale(f, 0.30f), Vector3Scale(up, 0.14f)));
+    DrawSphere(hd, 0.11f, fur);                                                              // 頭
+    DrawCylinderEx(hd, Vector3Add(hd, Vector3Add(Vector3Scale(f, 0.13f), Vector3Scale(up, -0.03f))), 0.06f, 0.045f, 8, fur);   // 鼻先
+    DrawSphere(Vector3Add(hd, Vector3Add(Vector3Scale(f, 0.13f), Vector3Scale(up, -0.02f))), 0.025f, (Color){ 30, 25, 25, 255 });
+    for (int s = -1; s <= 1; s += 2) {
+        DrawCylinderEx(Vector3Add(hd, Vector3Scale(r, s * 0.07f)), Vector3Add(hd, Vector3Add(Vector3Scale(r, s * 0.11f), Vector3Scale(up, -0.12f))), 0.04f, 0.02f, 6, dark);   // 耳
+        for (int e = -1; e <= 1; e += 2) {   // 足：走る
+            float sw = 0.12f * sinf(run + (s * e > 0 ? 0.0f : PI));
+            Vector3 hip = Vector3Add(c, Vector3Add(Vector3Scale(f, e * 0.18f), Vector3Scale(r, s * 0.08f)));
+            DrawCylinderEx(hip, Vector3Add(hip, Vector3Add(Vector3Scale(f, sw), Vector3Scale(up, -0.34f - bob))), 0.035f, 0.03f, 6, fur);
+        }
+    }
+    DrawCylinderEx(Vector3Add(c, Vector3Scale(f, -0.28f)), Vector3Add(c, Vector3Add(Vector3Scale(f, -0.42f), Vector3Add(Vector3Scale(up, 0.16f), Vector3Scale(r, 0.08f * sinf(o->anim * 25.0f))))), 0.03f, 0.015f, 6, fur);   // しっぽを振る
+}
+static void DrawMascot(const HapObj *o)
+{
+    Vector3 f = { sinf(o->yaw), 0, cosf(o->yaw) }, up = { 0, 1, 0 }, r = Vector3CrossProduct(f, up);
+    float run = o->anim * 11.0f, bob = 0.07f * fabsf(sinf(run)), lean = o->state == 1 ? -0.25f : 0.0f;
+    Vector3 c = Vector3Add(o->pos, (Vector3){ 0, 1.05f + bob, 0 });
+    Color body = o->col, orange = { 245, 140, 30, 255 };
+    for (int s = -1; s <= 1; s += 2) {   // 足
+        Vector3 hip = Vector3Add(c, Vector3Add(Vector3Scale(r, s * 0.2f), Vector3Scale(up, -0.35f)));
+        Vector3 ft = Vector3Add(o->pos, Vector3Add(Vector3Scale(r, s * 0.22f), Vector3Scale(f, 0.3f * sinf(run + (s > 0 ? 0 : PI)))));
+        DrawCylinderEx(hip, ft, 0.07f, 0.06f, 8, orange);
+        DrawCube(Vector3Add(ft, Vector3Scale(f, 0.08f)), 0.2f, 0.06f, 0.2f, orange);
+    }
+    LitBlob(Vector3Add(c, Vector3Scale(f, lean * 0.3f)), f, r, up, 0.42f, 0.55f, 0.45f, body);                 // 丸い胴
+    Vector3 hd = Vector3Add(c, Vector3Add(Vector3Scale(up, 0.72f), Vector3Scale(f, 0.05f + lean)));
+    DrawSphere(hd, 0.30f, body);                                                                                 // 頭
+    for (int s = -1; s <= 1; s += 2) {
+        Vector3 eye = Vector3Add(hd, Vector3Add(Vector3Scale(f, 0.25f), Vector3Add(Vector3Scale(r, s * 0.11f), Vector3Scale(up, 0.08f))));
+        DrawSphere(eye, 0.07f, WHITE);
+        DrawSphere(Vector3Add(eye, Vector3Scale(f, 0.05f)), 0.035f, (Color){ 20, 20, 30, 255 });
+        float flap = 0.9f * sinf(o->anim * 14.0f) + (o->state == 1 ? 1.2f : 0.0f);   // 手（羽）を振り回す
+        Vector3 sh = Vector3Add(c, Vector3Add(Vector3Scale(r, s * 0.40f), Vector3Scale(up, 0.25f)));
+        DrawCylinderEx(sh, Vector3Add(sh, Vector3Add(Vector3Scale(r, s * 0.45f * cosf(flap)), Vector3Scale(up, 0.45f * sinf(flap)))), 0.09f, 0.04f, 8, body);
+    }
+    DrawCylinderEx(Vector3Add(hd, Vector3Scale(f, 0.26f)), Vector3Add(hd, Vector3Add(Vector3Scale(f, 0.48f), Vector3Scale(up, -0.05f))), 0.09f, 0.01f, 8, orange);   // くちばし
+    DrawCylinderEx(Vector3Add(hd, Vector3Scale(up, 0.26f)), Vector3Add(hd, Vector3Add(Vector3Scale(up, 0.42f), Vector3Scale(f, -0.05f))), 0.05f, 0.02f, 6, (Color){ 235, 60, 50, 255 });   // とさか
+}
+
+void DrawHappen(void)
+{
+    const Happen *h = &gHap;
+    if (h->wetR > 0.01f) {   // 水たまり
+        rlDrawRenderBatchActive(); rlDisableDepthTest();   // 平らな層：コートと同じく奥行きを使わずに重ねる
+        DrawCylinder((Vector3){ h->wet.x, 0.0f, h->wet.z }, h->wetR, h->wetR, 0.0f, 36, Fade((Color){ 60, 150, 230, 255 }, 0.55f));
+        DrawCylinder((Vector3){ h->wet.x, 0.0f, h->wet.z }, h->wetR * 0.6f, h->wetR * 0.6f, 0.0f, 36, Fade((Color){ 190, 230, 255, 255 }, 0.35f));
+        rlDrawRenderBatchActive(); rlEnableDepthTest();
+    }
+    if (!h->live) return;
+    float T = (float)GetTime();
+    for (int i = 0; i < HAP_OBJS; i++) {
+        const HapObj *o = &h->o[i];
+        if (!o->on || o->t < 0.0f) continue;
+        switch (h->kind) {
+            case HAP_PIGEONS:
+                DrawBird(o->pos, o->yaw, o->anim * 18.0f, o->state == 1 ? fmaxf(0.0f, sinf(o->anim * 5.0f)) * (fmodf(o->anim, 2.0f) < 1.0f ? 1.0f : 0.0f) : 0.0f,
+                         o->state != 1, 1.8f, o->col, (Color){ 70, 72, 85, 255 }, (Color){ 90, 130, 115, 255 });
+                break;
+            case HAP_GULL:
+                DrawBird(o->pos, o->yaw, o->anim * 14.0f, 0.0f, true, 2.6f, o->col, (Color){ 150, 155, 165, 255 }, o->col);
+                break;
+            case HAP_GUST: {   // 舞う葉っぱ・紙
+                Vector3 n = Vector3Normalize((Vector3){ sinf(o->anim * 7.0f + i), cosf(o->anim * 5.0f), sinf(o->anim * 3.0f + 1.0f) });
+                DrawCylinderEx(Vector3Subtract(o->pos, Vector3Scale(n, 0.004f)), Vector3Add(o->pos, Vector3Scale(n, 0.004f)), o->r * 1.4f, o->r * 1.4f, 7, o->col);
+            } break;
+            case HAP_STRAY: DrawSphere(o->pos, BALL_R, o->col); break;
+            case HAP_BEACH: {
+                DrawSphere(o->pos, o->r, o->col);
+                Vector3 ax = Vector3Normalize((Vector3){ cosf(o->anim * 2.0f), 0.3f, sinf(o->anim * 2.0f) });
+                Vector3 ax2 = Vector3Normalize(Vector3CrossProduct(ax, (Vector3){ 0, 1, 0 }));
+                DrawCylinderEx(Vector3Subtract(o->pos, Vector3Scale(ax, 0.07f)), Vector3Add(o->pos, Vector3Scale(ax, 0.07f)), o->r * 1.005f, o->r * 1.005f, 20, WHITE);        // 白い帯
+                DrawCylinderEx(Vector3Subtract(o->pos, Vector3Scale(ax2, 0.06f)), Vector3Add(o->pos, Vector3Scale(ax2, 0.06f)), o->r * 1.01f, o->r * 1.01f, 20, (Color){ 40, 120, 230, 255 });   // 青い帯
+                DrawSphere(Vector3Add(o->pos, Vector3Scale(ax, o->r * 0.95f)), o->r * 0.18f, (Color){ 250, 220, 40, 255 });
+            } break;
+            case HAP_MASCOT: DrawMascot(o); break;
+            case HAP_DOG: DrawDog(o); break;
+            case HAP_SPRINKLER: {
+                DrawCylinder(o->pos, 0.06f, 0.05f, 0.12f + o->h * 0.0f, 8, o->col);
+                if (!h->over && h->t < h->dur) for (int j = 0; j < 4; j++) {   // 回る水の筋
+                    float a = T * 2.4f + j * 1.571f;
+                    Vector3 d = { cosf(a), 0, sinf(a) };
+                    for (int k = 1; k <= 10; k++) {
+                        float u = k / 10.0f, dist = h->wetR * 1.1f * u, y = 0.15f + 1.6f * u * (1.0f - u) * 2.0f;
+                        DrawSphere(Vector3Add(o->pos, (Vector3){ d.x * dist, y, d.z * dist }), 0.055f, Fade((Color){ 190, 230, 255, 255 }, 0.8f));
+                    }
+                }
+            } break;
+            case HAP_FLASH: DrawSphere(o->pos, 0.18f * (1.0f - o->t / 0.15f) + 0.05f, WHITE); break;
+            case HAP_UMBRELLA: {
+                Vector3 ax = Vector3Normalize((Vector3){ sinf(o->anim * 3.0f) * 0.8f, cosf(o->anim * 3.0f), cosf(o->anim * 2.1f) * 0.5f });
+                Vector3 top = Vector3Add(o->pos, Vector3Scale(ax, 0.25f)), rim = Vector3Subtract(o->pos, Vector3Scale(ax, 0.05f));
+                DrawCylinderEx(rim, top, o->r, 0.02f, 12, o->col);                                   // 傘の布
+                DrawCylinderEx(top, Vector3Subtract(o->pos, Vector3Scale(ax, 0.55f)), 0.012f, 0.012f, 6, (Color){ 50, 40, 35, 255 });   // 柄
+            } break;
+            case HAP_BALLOONS:
+                if (o->state == 1) { DrawSphereWires(o->pos, o->r, 6, 8, Fade(o->col, 0.6f)); break; }   // 割れた
+                DrawSphere(o->pos, o->r, o->col);
+                DrawSphere(Vector3Add(o->pos, (Vector3){ -0.07f, 0.08f, 0.07f }), o->r * 0.25f, Fade(WHITE, 0.5f));
+                DrawLine3D(Vector3Add(o->pos, (Vector3){ 0, -o->r, 0 }), Vector3Add(o->pos, (Vector3){ 0.05f * sinf(T * 3.0f + i), -o->r - 0.9f, 0 }), (Color){ 240, 240, 240, 255 });
+                break;
+        }
+    }
+}
+
+// 画面全体：フラッシュで白く、停電で暗く（球だけが光って見える）。ハプニング中は上に札
+void DrawHappenOverlay(Camera3D cam, Vector3 ballPos, bool ballOn)
+{
+    const Happen *h = &gHap;
+    int W = GetScreenWidth(), H = GetScreenHeight();
+    if (h->dark > 0.01f) {
+        DrawRectangle(0, 0, W, H, Fade((Color){ 5, 5, 15, 255 }, h->dark));
+        if (ballOn) {
+            Vector2 sp = GetWorldToScreen(ballPos, cam);
+            float k = H / 900.0f;
+            DrawCircleV(sp, 16.0f * k, Fade((Color){ 200, 255, 80, 255 }, 0.25f * h->dark));
+            DrawCircleV(sp, 6.0f * k, Fade((Color){ 230, 255, 120, 255 }, h->dark));
+        }
+    }
+    if (h->flash > 0.01f) DrawRectangle(0, 0, W, H, Fade(WHITE, 0.88f * h->flash));
+    if (h->live && !h->over) {   // ハプニング中の札
+        const char *t = "HAPPENING - PLAY ON!";
+        int fs = (int)(22 * H / 900.0f), tw = MeasureText(t, fs);
+        float pu = 0.75f + 0.25f * sinf((float)GetTime() * 8.0f);
+        int x = (W - tw) / 2, y = (int)(H * 0.11f);
+        DrawRectangleRounded((Rectangle){ x - 14.0f, y - 6.0f, tw + 28.0f, fs + 12.0f }, 0.5f, 8, Fade((Color){ 235, 110, 30, 255 }, 0.85f * pu));
+        DrawText(t, x, y, fs, WHITE);
     }
 }
 

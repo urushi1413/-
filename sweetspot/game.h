@@ -1490,6 +1490,39 @@ void PigeonStart(void);
 int  PigeonUpdate(float dt);
 bool PigeonKidOut(void);
 void DrawPigeon(void);
+void PigeonSkip(void);   // Enter：ハトをすぐ帰す
+
+// ---- ハプニングコート：ポイントの最中に起きるハプニング。レットにはならず、そのままプレーを続ける ----
+typedef enum { HAP_NONE, HAP_PIGEONS, HAP_GUST, HAP_STRAY, HAP_BEACH, HAP_MASCOT, HAP_SPRINKLER, HAP_FLASH, HAP_BLACKOUT,
+               HAP_GULL, HAP_QUAKE, HAP_DOG, HAP_UMBRELLA, HAP_BALLOONS, HAP_COUNT } HapKind;
+#define HAP_OBJS 10
+typedef struct { bool on, solid; Vector3 pos, vel; float r, h, t, yaw, anim; int state; Color col; } HapObj;   // h > 0：円柱（足元が pos）、h = 0：球
+typedef struct {
+    int kind, last;            // いま起きているもの、前に起きたもの（続けて同じにしない）
+    bool armed, live, over;    // armed：このポイントで起きる予定。live：起きている。over：ポイントが終わって片付けている
+    float delay, t, dur;       // 起きるまで、起きてから、続く時間
+    int side;                  // 起きる側のコート（+1 = 自分、-1 = 相手）
+    HapObj o[HAP_OBJS];
+    Vector3 wind;              // 突風（加速度、m/s^2）。ボールの空気の力に足す
+    float flash, dark, shake;  // 画面：白く光る・暗くなる・揺れる（0〜1）
+    float nextBlink; int state;   // 停電：いま消えているか
+    Vector3 wet; float wetR;   // 水たまり（スプリンクラー）
+    int hits;                  // ボールが何かに当たった数（このポイント）
+    char msg[120];             // 出来事のお知らせ（main が出して消す）
+    bool replan;               // 球の行き先が変わった：AI に読み直させる（main が見て消す）
+} Happen;
+extern Happen gHap;
+extern bool gHappenCourt;      // ハプニングコートを選んでいる（設定）
+extern bool gHapActive;        // いまの試合がハプニングコート（main が毎フレーム決める）
+extern Vector3 gHapWind;       // AirAccel が足す風
+void HapReset(void);           // すべて片付ける（次のポイント・Enter で飛ばす）
+void HapPointStart(void);      // ポイントが始まった：このポイントで何か起きるか決める
+void HapPointOver(void);       // ポイントが終わった：当たり判定をやめて、去っていく
+void HapStartKind(int kind);   // すぐに起こす（確かめる用）
+void HapUpdate(float dt, const Ball *b);
+bool HapBallStep(const Ball *prev, Ball *b);   // 1 ステップごと：何かに当たって跳ね返ったら true
+void DrawHappen(void);                         // render.c：3D の物
+void DrawHappenOverlay(Camera3D cam, Vector3 ballPos, bool ballOn);   // render.c：フラッシュ・停電・暗いときの光る球
 extern int gUmpSide;                        // 審判台とベンチのある側（-1 = 自分から見て左）。コートチェンジで入れ替わる
 void AtmosNewMatch(void);
 const char *AtmosName(void);

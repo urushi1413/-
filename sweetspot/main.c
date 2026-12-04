@@ -921,7 +921,7 @@ int main(void)
     float changeT = 0.0f, changeDur = 0.0f;
     Vector3 coFromP = { 0 }, coFromA = { 0 };
     bool  autoRpWant = false;          // 勝った試合のマッチポイントを自動で見せる（1 回）
-    bool  autopilot = false;           // B：自分側も AI が操作する（観戦モード）
+    bool  autopilot = getenv("SWEETSPOT_HAPPEN") != NULL;   // B：自分側も AI が操作する（観戦モード）。確かめる用のハプニングでは最初から
     Opponent bot = { 0 };              // 自分側を操作する AI（座標は 180° 回した世界）
 
     // メニュー
@@ -966,7 +966,7 @@ int main(void)
     int   menuFrames = 0;              // メニューを開いてからのフレーム数
     // 設定：前回の設定を読む（なければ今の初期値）
     KeysReset();
-#define SaveSettings() do { Settings s_ = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, (int)gSurface, assistLevel, proFeed, aimLanes, \
+#define SaveSettings() do { Settings s_ = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, gHappenCourt ? (int)SURF_COUNT : (int)gSurface, assistLevel, proFeed, aimLanes, \
                                             camMode, hudLevel, guideLevel, aimSens, SfxGetVolume(), gLang, gTimeSetting, gWeatherSetting, gLook, gSlideOn, gBounceRit, gRuleNetTouch, gRuleBodyShot, hintRealDone, feedbackLevel, gTempo, gImpact, gBodyModel, gModelOutline, gRecordToast, gTouchSwipe }; SaveSettingsFile(&s_); } while (0)
     {
         Settings s = { setsToWin, gWomen, gYouPersona, ai.persona, ai.level, (int)style, (int)gSurface, assistLevel, proFeed, aimLanes,
@@ -979,7 +979,7 @@ int main(void)
             setsToWin = DEMO_ONLY ? 0 : Clamp(s.sets, 0, 4); gWomen = s.women != 0;   // 体験版はタイブレークだけ
             gYouPersona = (s.you > 0 && s.you < PERSONA_COUNT && PERSONAS[s.you].female == gWomen) ? s.you : 0;
             ai.persona = (s.opp > 0 && s.opp < PERSONA_COUNT && PERSONAS[s.opp].female == gWomen) ? s.opp : TourPersonaAt(gWomen, 0);
-            ai.level = Clamp(s.level, 0, 2); style = (PlayStyle)Clamp(s.style, 0, STYLE_COUNT - 1); gSurface = (SurfaceType)Clamp(s.court, 0, SURF_COUNT - 1);
+            ai.level = Clamp(s.level, 0, 2); style = (PlayStyle)Clamp(s.style, 0, STYLE_COUNT - 1); gSurface = (SurfaceType)Clamp(s.court, 0, SURF_COUNT - 1); gHappenCourt = s.court == SURF_COUNT; if (gHappenCourt) gSurface = SURF_HARD;
             assistLevel = Clamp(s.assist, 0, 2); proFeed = s.feed != 0; aimLanes = s.lanes != 0; camMode = Clamp(s.cam, 0, 2);
             hudLevel = Clamp(s.hud, 0, 3); guideLevel = Clamp(s.guides, 0, 2);
             aimSens = Clamp(s.sens, 0.25f, 3.0f); SfxSetVolume(Clamp(s.vol, 0.0f, 1.0f));
@@ -998,6 +998,7 @@ int main(void)
             gTouchSwipe = s.touch != 0;
             hintRealDone = s.hintReal != 0;
         }
+        if (getenv("SWEETSPOT_HAPPEN")) { gHappenCourt = true; gSurface = SURF_HARD; courtRandom = false; }   // 確かめる用：ハプニングコートで
         AtmosNewMatch();
     }
     CareerLoad();   // 記録（通算成績・自己ベスト）
@@ -1506,10 +1507,11 @@ int main(void)
                     case MI_STYLE:  style = (PlayStyle)((style + STYLE_COUNT + change) % STYLE_COUNT);
                                     if (app == APP_PAUSE && mode == MODE_MATCH && !score.over) matchAssisted = true;   // 試合の途中で難しさを変えた
                                     break;
-                    case MI_COURT: {   // コート：ハード → クレー → 芝 → ランダム
-                        int k = courtRandom ? SURF_COUNT : (int)gSurface;
-                        k = (k + SURF_COUNT + 1 + change) % (SURF_COUNT + 1);
-                        courtRandom = k == SURF_COUNT; if (!courtRandom) gSurface = (SurfaceType)k;
+                    case MI_COURT: {   // コート：ハード → クレー → 芝 → ハプニング → ランダム
+                        int k = courtRandom ? SURF_COUNT + 1 : gHappenCourt ? SURF_COUNT : (int)gSurface;
+                        k = (k + SURF_COUNT + 2 + change) % (SURF_COUNT + 2);
+                        courtRandom = k == SURF_COUNT + 1; gHappenCourt = k == SURF_COUNT;
+                        if (k < SURF_COUNT) gSurface = (SurfaceType)k; else if (gHappenCourt) gSurface = SURF_HARD;
                     } break;
                     case MI_TIME:    gTimeSetting = (gTimeSetting + TOD_COUNT + 1 + change) % (TOD_COUNT + 1); AtmosNewMatch(); break;   // 後ろの画面にすぐ出る
                     case MI_WEATHER: gWeatherSetting = (gWeatherSetting + WX_COUNT + 1 + change) % (WX_COUNT + 1); AtmosNewMatch(); break;
@@ -1780,7 +1782,7 @@ int main(void)
                     case MI_LANG:    label = gLang == LANG_JA ? "Language / 言語" : "Language";  value = gLang == LANG_JA ? (UiJapaneseOk() ? "日本語" : "JAPANESE (font not found)") : "ENGLISH"; break;   // 英語表示は日本語の字を持たないフォントなので「言語」は出さない
                     case MI_AI:      label = TR("AI level", "AI の強さ");        value = LevelNameUI(ai.level); break;
                     case MI_STYLE:   label = TR("Style", "難しさ");           value = style == STYLE_CASUAL ? TR("CASUAL (easy)", "カジュアル（かんたん）") : TR("REAL", "リアル"); break;
-                    case MI_COURT:   label = TR("Court", "コート");           value = courtRandom ? TR("RANDOM", "ランダム") : gSurface == SURF_CLAY ? TR("CLAY (slow, high)", "クレー（遅く、高く弾む）")
+                    case MI_COURT:   label = TR("Court", "コート");           value = courtRandom ? TR("RANDOM", "ランダム") : gHappenCourt ? TR("HAPPENING (chaos - play on!)", "ハプニング（何が起きても続行）") : gSurface == SURF_CLAY ? TR("CLAY (slow, high)", "クレー（遅く、高く弾む）")
                                                                        : gSurface == SURF_GRASS ? TR("GRASS (fast, low)", "芝（速く、低く滑る）") : TR("HARD", "ハード"); break;
                     case MI_TIME:    { static const char *TN[2][TOD_COUNT + 1] = { { "AUTO", "DAY", "EVENING", "NIGHT" }, { "おまかせ", "昼", "夕方", "ナイター" } };
                                        label = TR("Time of day", "時間帯"); value = TN[gLang == LANG_JA][gTimeSetting]; } break;
@@ -1908,7 +1910,7 @@ int main(void)
                     { int ef = 18; while (ef > 12 && MeasureText(ev, ef) > bw0 - 28) ef--; DrawText(ev, bx0 + 14, by + 50, ef, RAYWHITE); }   // 長い大会名でも枠に収める
                     DrawText(TextFormat(TR("Opponents: %s  -  %s", "相手：%s  -  %s"), LevelNameUI(ai.level), setsToWin == 0 ? TR("tiebreak", "タイブレーク") : setsToWin == 4 ? TR("short set", "ショートセット") : setsToWin == 1 ? TR("1 set", "1 セット") : setsToWin == 2 ? TR("best of 3", "3 セットマッチ") : TR("best of 5", "5 セットマッチ")), bx0 + 14, by + 90, 18, LIGHTGRAY);
                 } else
-                DrawText(TextFormat(TR("%s  -  %s court  -  %s", "%s  -  %s コート  -  %s"), LevelNameUI(ai.level), SurfNameUI(gSurface), ModeName(mode)), bx0 + 14, by + 90, 18, LIGHTGRAY);
+                DrawText(TextFormat(TR("%s  -  %s court  -  %s", "%s  -  %s コート  -  %s"), LevelNameUI(ai.level), gHappenCourt && !courtRandom ? TR("HAPPENING", "ハプニング") : SurfNameUI(gSurface), ModeName(mode)), bx0 + 14, by + 90, 18, LIGHTGRAY);
                 if (menuPage == 1 && !oppRandom && gCareer.vsPlayed[ai.persona % PERSONA_COUNT] > 0) {   // 記録：この相手との対戦成績
                     int vp = gCareer.vsPlayed[ai.persona % PERSONA_COUNT], vw = gCareer.vsWon[ai.persona % PERSONA_COUNT];
                     const char *h2h = TextFormat(TR("Head to head: %d-%d", "対戦成績：%d 勝 %d 敗"), vw, vp - vw);
@@ -3102,6 +3104,25 @@ int main(void)
             feedTimer = 4.0f;
         }
 
+        // ---- ハプニングコート：ポイントの最中に何かが起きる（レットにせず続ける） ----
+        gHapActive = gHappenCourt && mode == MODE_MATCH && !tour.active && !battle && gCourtEvent < 0;
+        if (gHapActive && app == APP_PLAY) {
+            static MatchPhase hapPrev = PH_SERVE;
+            if (phase == PH_PLAY && hapPrev != PH_PLAY) HapPointStart();
+            if (phase != PH_PLAY && hapPrev == PH_PLAY) HapPointOver();
+            hapPrev = phase;
+            HapUpdate(simDt, &ball);
+            if (gHap.msg[0]) {
+                snprintf(toast, sizeof(toast), "%s", gHap.msg); toastT = 2.6f; gHap.msg[0] = 0;
+                SfxOoh(0.55f); crowdExcite = fmaxf(crowdExcite, 0.5f);
+            }
+            if (gHap.replan) {   // 球の行き先が変わった：相手（と自動操作）に読み直させる
+                gHap.replan = false;
+                if (ball.lastHitter == HITTER_PLAYER && !ai.swung) { ai.planned = false; ai.leaving = false; ai.seeTimer = 0.12f; }
+                if (botControls && ball.lastHitter == HITTER_OPP && !bot.swung) { bot.planned = false; bot.leaving = false; bot.seeTimer = 0.12f; }
+            }
+        } else if (!gHapActive && (gHap.live || gHap.armed || gHap.wetR > 0.0f)) HapReset();
+
         // ---- AI：反応して走る ----
         if (mode == MODE_MATCH && phase == PH_PLAY) AiUpdate(&ai, &ball, simDt);
         else if (mode == MODE_RALLY && !feedSwing && ball.active && !targetChal) AiUpdate(&ai, &ball, simDt);   // 的あてでは相手は打ち返さない   // ラリー練習：相手も走って打ち返す
@@ -3121,6 +3142,7 @@ int main(void)
         while (accumulator >= PHYS_DT) {
             Ball stepFrom = ball;
             if (!bodyPend) StepBall(&ball, PHYS_DT);   // 自分の体に当たりかけた球は、そこで待つ
+            if (gHapActive && phase == PH_PLAY && !bodyPend && HapBallStep(&stepFrom, &ball)) {}   // ハプニングの物に当たって跳ね返った（プレーは続く）
             if (historyCount < 64) history[historyCount++] = ball;
             accumulator -= PHYS_DT;
             if (!botControls) LogRecordBall(&plog, &ball);
@@ -3730,10 +3752,18 @@ int main(void)
                     rp.on = true; rp.mode = 0; rp.idx = 0; rp.t = rp.acc = 0.0f; rp.first = true;
                 }
             }
-            if (IsKeyPressed(KEY_ENTER) && !score.over && !setBreak && !changeActive && !rp.on) {   // Enter：ポイントの間を飛ばす（試合の終わり・セットの間・コートチェンジは今まで通り）
+            // Enter：ポイントの間の出来事を飛ばす（喜ぶ・怒る・ラケットを叩く・ハト・観客のキャッチ・「お静かに」・ハプニングの後片付け）
+            //   試合の終わり・セットの間は、喜んでいる間（表が出る前）だけ。表が出てからの Enter は今まで通り「次へ」
+            if (IsKeyPressed(KEY_ENTER) && !changeActive && !rp.on && (!(score.over || setBreak) || phaseTimer > 0.0f)) {
                 phaseTimer = fminf(phaseTimer, 0.15f);
                 ai.anim.celebT = fminf(ai.anim.celebT, 0.15f); P.anim.celebT = fminf(P.anim.celebT, 0.15f);
-                quietT = 0.0f;
+                ai.anim.walkT = 0.0f;
+                if (ai.anim.smashT > 0.0f) { ai.anim.smashT = 0.0f; ai.anim.broken = 1.0f; }
+                if (P.anim.smashT > 0.0f) { P.anim.smashT = 0.0f; P.anim.broken = 1.0f; }
+                quietT = 0.0f; quietPending = false;
+                PigeonSkip();
+                if (swatCatchT > 0.0f) swatCatchT = 0.0f;
+                if (gHap.live && gHap.over) HapReset();
             }
             phaseTimer -= simDt;
             if (ai.anim.smashT > 0.0f) {
@@ -4134,10 +4164,17 @@ int main(void)
         BeginDrawing();
         PixelBegin(); DrawSky(cam);   // 空（時間帯と天気）
         CourtPrepare();   // シーズンの大会：街の名前の絵
+        Camera3D camKeep = cam;
+        if (gHapActive && gHap.shake > 0.0f) {   // 地震：画面が揺れる
+            float a = 0.10f * gHap.shake;
+            Vector3 j = { RandRange(-a, a), RandRange(-a, a) * 0.6f, RandRange(-a, a) };
+            cam.position = Vector3Add(cam.position, j); cam.target = Vector3Add(cam.target, Vector3Scale(j, 0.4f));
+        }
         BeginMode3D(cam);
             DrawCourt();
             if (mode == MODE_MATCH) DrawStadium(cam.position, ball.pos, crowdExcite, (float)GetTime(), lineCallPos, lineCallT);
             if (mode == MODE_MATCH) DrawPigeon();
+            if (gHapActive) DrawHappen();
             if (tut == 0) {   // 練習：ここへ動く（光る円）
                 float pu = 0.5f + 0.5f * sinf((float)GetTime() * 5.0f);
                 DrawCylinder(TUT_SPOT, 0.7f, 0.7f, 0.02f, 32, Fade((Color){ 255, 215, 60, 255 }, 0.35f + 0.3f * pu));
@@ -4420,6 +4457,8 @@ int main(void)
             }
         EndMode3D();
         AtmosOverlay(cam); PixelEnd();   // 時間帯と天気の色合い、ナイターのライト
+        if (gHapActive) DrawHappenOverlay(cam, ball.pos, ball.active);   // フラッシュ・停電
+        cam = camKeep;
         guideLevel = keepGuide; assistLevel = keepAssist;
         // 試合の統計の表が出ている間は、表にかかるほかの文字（テロップ・左上の説明・下の成績と操作の行・右上のスコア表・際どい判定の図）を出さない。
         //   resultUp：試合の結果・セット間の表（右上のスコア表も出さない。セットのスコアは表の見出しにある）。summaryUp：Tab で開いた表も含む

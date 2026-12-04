@@ -46,6 +46,7 @@ void JudgeFirstBounce(Ball *b)
 Vector3 AirAccel(Vector3 vel, Vector3 spin)
 {
     Vector3 acc = { 0.0f, -GRAVITY, 0.0f };
+    acc = Vector3Add(acc, gHapWind);   // ハプニングコートの突風（ふだんは 0）
     float v = Vector3Length(vel);
     if (v < 0.001f) return acc;
 
