@@ -1487,12 +1487,13 @@ Vector3 TwoBone(Vector3 root, Vector3 end, float l1, float l2, Vector3 hint)
 #define ARM_MAX_STRETCH 1.10f
 #define LEG_MAX_STRETCH 1.05f
 PoseStats gPoseStats;
+static float sArmMaxK = ARM_MAX_STRETCH;   // この腕で許す伸び（ラケットを持たない腕は伸ばさない）
 static Vector3 ElbowIK(Vector3 s, Vector3 *hand, float l1, float l2, Vector3 pole, Vector3 alt)
 {
     Vector3 d = Vector3Subtract(*hand, s);
     float L = Vector3Length(d);
     gPoseStats.limbs++;
-    float maxK = l1 > 0.4f ? LEG_MAX_STRETCH : ARM_MAX_STRETCH;
+    float maxK = l1 > 0.4f ? LEG_MAX_STRETCH : sArmMaxK;
     if (L > (l1 + l2) * maxK) {
         float k = L / (l1 + l2);
         gPoseStats.stretched++; if (k > gPoseStats.maxStretch) gPoseStats.maxStretch = k;
@@ -2354,6 +2355,7 @@ static void DrawFigureBody(Vector3 pos, bool facingNegZ, Color shirt, const Swin
         float out = arm == 0 ? 1.0f : -1.0f;
         Vector3 pole = Vector3Add(Vector3Add(Vector3Scale(shR, 0.30f * out), (Vector3){ 0.0f, -1.0f, 0.0f }), Vector3Scale(shF, -0.80f));
         Vector3 alt = Vector3Add(Vector3Scale(shR, out), Vector3Scale(shF, -0.5f));
+        sArmMaxK = arm == 0 ? ARM_MAX_STRETCH : 1.0f;
         Vector3 el = ElbowIK(s0, &hd, 0.31f, 0.30f, pole, alt);
         if (arm == 0) hand = hd; else otherHand = hd;   // 曲がりの上限で手を離した分（ラケットも手について行く）
         Vector3 sleeve = Vector3Lerp(s0, el, 0.45f);
