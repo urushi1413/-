@@ -1245,6 +1245,8 @@ void StepBall(Ball *b, float dt);
 Ball MakeShot(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
 bool BodyShotHit(const Ball *a, const Ball *b, Vector3 feet, float r, float yLo, float yHi, Vector3 *at);   // 1 ステップ（a → b）の球が体に当たったか
 float BodyTop(int persona, float crouch);   // 体の円柱の上端（m）：身長。しゃがむと低い
+typedef struct { int frames, limbs, stretched, wristFold, twisted, legStretch; float maxStretch, maxTwist, maxLeg; int armHist[4]; } PoseStats;   // 確かめる用：体の破綻の数
+extern PoseStats gPoseStats;
 Vector3 LungeRootWorld(Vector3 pos, bool facingNegZ, const SwingAnim *a);   // 伸びきったときの腰の位置（ネットタッチの判定）
 float PredictLandingDist(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);
 float PredictNetClearance(Vector3 from, Vector3 dirFlat, float speed, float angle, float rpm);

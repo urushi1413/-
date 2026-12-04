@@ -1691,6 +1691,13 @@ static void PlaceMonth(int ev, char *place, int np, char *month, int nm)
     month[k] = 0;
     char *dot = strstr(month, "・"); if (dot) *dot = 0;   // 「11月・室内」→ 月だけ
 }
+// 順位の後ろの字：英語は 1st 2nd 3rd 4th（11〜13 は th）、日本語は「位」
+static const char *OrdSuffix(int n)
+{
+    if (gLang == LANG_JA) return "位";
+    int t = n % 100, o = n % 10;
+    return (t >= 11 && t <= 13) ? "th" : o == 1 ? "st" : o == 2 ? "nd" : o == 3 ? "rd" : "th";
+}
 static const char *Thousands(int v)
 {
     static char b[4][24]; static int k = 0; char *o = b[k++ & 3];
@@ -1817,7 +1824,7 @@ static int HubLeft(int me, int myRank, int ev)
     UiTextR(UF_JP400, TextFormat(TR("age %d  ・  %s", "%d 歳 ・ %s"), gSeason.youAge, SeasonNationName(gSeason.nation)), 367, 150, 13, gSeason.youAge > 30 ? C_GOLD : C_MUTED, 0);
     const char *rk = TextFormat("%d", myRank);
     UiTextLH(UF_BC700, rk, 85, 173, 136, 136, WHITE, 0);
-    UiText(UF_BC500, TR("th", "位"), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
+    UiText(UF_BC500, OrdSuffix(myRank), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
     UiText(UF_BC600, TextFormat("%s PTS", Thousands(SeasonTotal(me))), 85, 313, 28, C_LIME, 0);
     UiRect(85, 374.6f, 282, 1, C_CARDB);
     UiText(UF_JP400, TR("Titles this season", "今季の優勝"), 85, 404, 13, C_MUTED, 0);
@@ -3764,7 +3771,7 @@ static void DrawProfile(int pi)
     const char *rs = TextFormat("%d", rk);
     UiTextLH(UF_BC700, rs, cx, top - 6, 64, 64, rk <= 8 ? C_LIME : WHITE, 0);
     float nx = cx + UiTextW(UF_BC700, rs, 64, 0) + 10;
-    UiText(UF_BC500, TR("th", "位"), nx, top + 30, 20, C_MUTED, 0);
+    UiText(UF_BC500, OrdSuffix(rk), nx, top + 30, 20, C_MUTED, 0);
     nx += 44;
     const char *nm = SeasonPlayerName(pi);
     UiText(UF_BC700, nm, nx, top - 2, UiFitPx(UF_BC700, nm, 40, w - (nx - x) - 180, 20, 1), isMe ? C_LIME : WHITE, 1);
@@ -3875,7 +3882,7 @@ static void TabRanking(int me, int myRank, int ev)
     UiText(UF_JP500, TR("World ranking", "世界ランキング"), 85, 149, 14, C_MUTED, 0);
     const char *rk = TextFormat("%d", myRank);
     UiTextLH(UF_BC700, rk, 85, 173, 136, 136, WHITE, 0);
-    UiText(UF_BC500, TR("th", "位"), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
+    UiText(UF_BC500, OrdSuffix(myRank), 85 + UiTextW(UF_BC700, rk, 136, 0) + 8, 263, 32, C_MUTED, 0);
     UiText(UF_BC600, TextFormat("%s PTS", Thousands(SeasonTotal(me))), 85, 313, 28, C_LIME, 0);
     UiRect(85, 374.6f, 282, 1, C_CARDB);
     int up = myRank > 1 ? SeasonTotal(ord[myRank - 2]) - SeasonTotal(me) + 1 : 0;
@@ -4120,7 +4127,7 @@ static void TabCondition(void)
     UiText(UF_JP500, TR("How fatigue works", "疲れのしくみ"), cx, cy, 14, C_MUTED, 0); cy += 20.3f + 12;
     const char *rules[4] = {
         TR("Resting a week: fatigue -45", "休んだ週：疲れ -45"),
-        TR("Playing a week: -18, plus 15-35 for each match", "出た週：-18、試合ごとに 15〜35 たまる"),
+        TR("Playing a week: -18, then +15-35 for each match played", "出た週：-18、試合ごとに 15〜35 たまる"),
         TR("Above 60: you can get injured during a match", "60 を超えると、試合中にけがをすることがある"),
         TR("Injured: retire and miss the next 2 events", "けが：棄権して、次の 2 大会は休み"),
     };
@@ -4358,7 +4365,7 @@ static int TabAwards(void)
         UiText(UF_JP500, TR("Your year", "あなたの 1 年"), cx, y, 14, C_MUTED, 0);
         const char *rs = TextFormat("%d", rk);
         UiTextLH(UF_BC700, rs, cx, y + 20, 110, 110, rk == 1 ? C_GOLD : WHITE, 0);
-        UiText(UF_BC500, TR("th", "位"), cx + UiTextW(UF_BC700, rs, 110, 0) + 8, y + 92, 28, C_MUTED, 0);
+        UiText(UF_BC500, OrdSuffix(rk), cx + UiTextW(UF_BC700, rs, 110, 0) + 8, y + 92, 28, C_MUTED, 0);
         UiText(UF_JP400, TextFormat(TR("started at #%d  ・  best #%d", "始めは %d 位 ・ 最高 %d 位"), gSeason.rankStart, gSeason.bestRank > 0 ? gSeason.bestRank : rk), cx, y + 140, 14, C_MUTED, 0);
         y += 176; UiRect(cx, y, cw, 1, C_CARDB); y += 16;
         int pz = 0; for (int e = 0; e < SEASON_EVENTS; e++) pz += gSeason.prize[e];

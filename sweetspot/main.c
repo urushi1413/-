@@ -443,6 +443,59 @@ static void DrawShowcase(int youP, int oppP, Color youShirt, float t, float look
     AtmosOverlay(cam); PixelEnd();
 }
 
+
+// ---- 確かめる用：いろいろな体勢を絵にして保存する（SWEETSPOT_POSES=出力のフォルダ）。モデルの破綻を探す ----
+static void PoseSweep(const char *outDir)
+{
+    typedef struct { const char *name; int kind; } PoseRow;
+    const PoseRow rows[] = {
+        { "lunge_fh", 0 }, { "lunge_bh", 1 }, { "stretch_fh", 2 }, { "stretch_bh", 3 }, { "tweener", 4 }, { "crouch", 5 }, { "crouch_swing", 6 },
+        { "smash_racket", 7 }, { "dive", 8 }, { "slide", 9 }, { "jump_overhead", 10 },
+        { "celeb_a", 20 }, { "celeb_b", 21 }, { "celeb_c", 22 }, { "celeb_d", 23 },
+    };
+    const int NS = 5;
+    for (int r = 0; r < (int)(sizeof(rows) / sizeof(rows[0])); r++) for (int view = 0; view < 3; view++) for (int k = 0; k < NS; k++) {
+        Camera3D cam = { 0 };
+        cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 45.0f; cam.projection = CAMERA_PERSPECTIVE;
+        cam.target = (Vector3){ 0, 0.95f, 0 };
+        cam.position = view == 0 ? (Vector3){ 0.4f, 1.5f, -3.6f } : view == 1 ? (Vector3){ 3.6f, 1.6f, -0.6f } : (Vector3){ -3.2f, 1.7f, 1.6f };
+        BeginDrawing(); ClearBackground((Color){ 90, 120, 160, 255 });
+        BeginMode3D(cam);
+        DrawPlane((Vector3){ 0, 0, 0 }, (Vector2){ 20, 20 }, (Color){ 40, 110, 70, 255 });
+        {
+            float u = (float)k / (NS - 1);
+            SwingAnim a = { 0 }; a.swingT = -1.0f;
+            ApplyLook(&a, 1);
+            int kind = rows[r].kind;
+            Contact *c = &a.lastContact; c->forehand = true; c->height = 0.9f; c->side = 0.9f;
+            switch (kind) {
+                case 0: case 1: c->forehand = kind == 0; c->lunge = true; a.swingT = 0.02f + 0.30f * u; a.lungeDur = LUNGE_TIME; a.lungeT = LUNGE_TIME * (1.0f - u * 0.9f); a.lungeSide = kind == 0 ? 1.0f : -1.0f; c->side = 1.4f; break;
+                case 2: case 3: c->forehand = kind == 2; c->lunge = c->stretch = true; c->stretchK = 1.0f; a.swingT = 0.02f + 0.30f * u; a.lungeDur = STRETCH_TIME; a.lungeT = STRETCH_TIME * (1.0f - u * 0.9f); a.lungeSide = kind == 2 ? 1.0f : -1.0f; c->side = 1.8f; break;
+                case 4: c->tweener = true; c->height = 0.3f; a.swingT = 0.30f * u; break;
+                case 5: a.crouch = u; break;
+                case 6: a.crouch = 1.0f; a.swingT = 0.05f + 0.25f * u; c->height = 0.4f; break;
+                case 7: a.smashT = SMASH_TIME * (1.0f - u); break;
+                case 8: c->dive = true; a.swingT = 0.1f; a.downT = DIVE_DOWN_TIME * (1.0f - u * 0.95f); break;
+                case 9: a.sliding = true; a.slideSide = 1.0f; a.velX = 4.0f * (1.0f - u); break;
+                case 10: c->overhead = true; c->jumpHit = true; c->height = 3.0f; a.swingT = 0.30f * u; break;
+                default: {
+                    int ck = 1 + (kind - 20) * 4 + k;   // 1〜20 の CELEB_*
+                    if (ck >= CELEB_COUNT) ck = CELEB_FIST;
+                    a.celebKind = ck; a.celebDur = CELEB_TIME; a.celebT = CELEB_TIME * 0.5f; a.ritBounces = 3;
+                    if (ck >= RIT_BOUNCE && ck <= RIT_STRINGS) { a.celebDur = RitualDuration(ck, 3); a.celebT = a.celebDur * 0.5f; }
+                } break;
+            }
+            DrawFigure((Vector3){ 0.0f, 0.0f, 0.0f }, true, (Color){ 230, 230, 235, 255 }, &a, 0.0f);
+        }
+        EndMode3D();
+        DrawText(TextFormat("%s v%d k%d", rows[r].name, view, k), 10, 10, 30, WHITE);
+        EndDrawing();
+        Image im = LoadImageFromScreen();
+        ImageResize(&im, 480, 270);
+        ExportImage(im, TextFormat("%s/%s_%d_%d.png", outDir, rows[r].name, view, k));
+        UnloadImage(im);
+    }
+}
 // バトルの体力の満タン：試合が長いほど多い（長い試合でも、最初のセットのうちに K.O. で終わらないように）
 //   setsToWin：0 タイブレーク、4 ショートセット、1 = 1 セット、2 = 3 セットマッチ、3 = 5 セットマッチ
 static float BattleMaxHP(int sets)
@@ -993,6 +1046,13 @@ int main(void)
             }
         }
 #endif
+        if (getenv("SWEETSPOT_POSESTATS") && GetTime() > atof(getenv("SWEETSPOT_POSESTATS"))) {   // 確かめる用：タイトルの試合を流して、体の破綻を数える
+            printf("POSESTATS frames %d limbs %d stretched %d (max %.2f) legs %d (max %.2f) wristFold %d twisted>75 %d (max %.0f)\n", gPoseStats.frames, gPoseStats.limbs,
+                   gPoseStats.stretched, gPoseStats.maxStretch, gPoseStats.legStretch, gPoseStats.maxLeg, gPoseStats.wristFold, gPoseStats.twisted, gPoseStats.maxTwist);
+            printf("ARMHIST <1.1 %d  <1.2 %d  <1.3 %d  >=1.3 %d\n", gPoseStats.armHist[0], gPoseStats.armHist[1], gPoseStats.armHist[2], gPoseStats.armHist[3]);
+            break;
+        }
+        if (UiFontsLoaded() && getenv("SWEETSPOT_POSES")) { PoseSweep(getenv("SWEETSPOT_POSES")); break; }   // 確かめる用
         PadUpdate(app == APP_PLAY);   // ゲームパッド：メニューでは矢印・Enter・Esc として
         if (MOBILE_ONLY) UiFontsDisable();
         if (!UiFontsLoaded()) {   // 起動：メニューの字（SDF）を 1 つずつ読む。その間、ヒントと進み具合を出す
