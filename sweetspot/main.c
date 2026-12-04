@@ -587,8 +587,10 @@ static void DrawTitleMatch(float frameDt, float lookX)
     if (TD.fade > 0.0f) DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, TD.fade));
     // 右下に、いま流れている 2 人の名前
     const char *nm = TextFormat("%s  vs  %s", PERSONAS[TD.n.persona].shortName, PERSONAS[TD.o.persona].shortName);
+    UiScaleOnly(GetScreenWidth(), GetScreenHeight()); UiSdfTextMode(true);   // メニューと同じ字
     int fs = 18, w = MeasureText(nm, fs);
     DrawText(nm, GetScreenWidth() - w - 24, GetScreenHeight() - 70, fs, Fade(RAYWHITE, 0.75f * (1.0f - TD.fade)));
+    UiSdfTextMode(false);
 }
 
 // 優勝の表彰：コートの真ん中で、自分の選手がその大会のトロフィーを頭の上に掲げる。カメラはまわりをゆっくり回る
@@ -989,6 +991,14 @@ int main(void)
             }
         }
 #endif
+        if (MOBILE_ONLY) UiFontsDisable();
+        if (!UiFontsLoaded()) {   // 起動：メニューの字（SDF）を 1 つずつ読む。その間、ヒントと進み具合を出す
+            static int bootHint = -1, bootDone = 0;
+            if (bootHint < 0) bootHint = GetRandomValue(0, LoadingHintCount() - 1);
+            DrawLoadingScreen(GetScreenWidth(), GetScreenHeight(), (float)bootDone / UF_COUNT, LoadingHint(bootHint), NULL);
+            bootDone = UiFontsLoadStep();   // 描いてから読む（読む間も画面が出ている）
+            continue;
+        }
         float frameDt = fminf(GetFrameTime(), 0.1f);
         gSurfK = style == STYLE_CASUAL ? 0.6f : 1.0f;   // かんたんモードはコートの差を弱める
         float simDt = frameDt * (slowMo ? 0.25f : 1.0f);
@@ -1038,16 +1048,8 @@ int main(void)
         if (app == APP_SEASON && seasonNewStage > 0) {   // 新しいシーズン：準備中の画面を出してから作る
             SfxCrowd(false, 0.0f);
             if (seasonNewStage == 1) {
-                int W = GetScreenWidth(), H = GetScreenHeight();
-                BeginDrawing();
-                ClearBackground((Color){ 10, 17, 28, 255 });
-                UiSdfTextMode(true);
-                const char *t1 = TR("Preparing the season...", "シーズンを準備しています…");
-                const char *t2 = TR("Simulating last year's 21 events for the ranking", "ランキングのために、去年の 21 大会を計算しています");
-                UiDrawText(t1, W / 2 - UiMeasureText(t1, 40) / 2, H / 2 - 40, 40, (Color){ 201, 240, 74, 255 });
-                UiDrawText(t2, W / 2 - UiMeasureText(t2, 20) / 2, H / 2 + 20, 20, (Color){ 138, 151, 171, 255 });
-                UiSdfTextMode(false);
-                EndDrawing();
+                DrawLoadingScreen(GetScreenWidth(), GetScreenHeight(), -1.0f, LoadingHint(GetRandomValue(5, LoadingHintCount() - 1)),
+                                  TR("Preparing the season: simulating last year's 21 events...", "シーズンを準備しています：去年の 21 大会を計算中…"));
                 seasonNewStage = 2;
             } else {
                 SeasonNew(gWomen, seasonNewLen, ai.level, (int)style);
@@ -1250,7 +1252,7 @@ int main(void)
             int W = GetScreenWidth(), H = GetScreenHeight();
             bool titleMain = app == APP_TITLE && menuPage == 0;
             // 並べ方：タイトルは左に大きく、選手と試合は左のパネル（右に選手）、それ以外は真ん中のパネル
-            int pw, rowH, fs, px, py, ph, rowY0;
+            int pw, rowH, fs, px, py, ph, rowY0; (void)fs;
             if (titleMain) { pw = 520; rowH = n >= 8 ? 40 : n >= 7 ? 46 : 54; fs = n >= 8 ? 26 : n >= 7 ? 28 : 30; px = 70; rowY0 = n >= 8 ? H / 2 - 62 : n >= 7 ? H / 2 - 50 : H / 2 - 30; py = rowY0 - 20; ph = n * rowH + 40; }   // 項目が多いときは詰める
             else if (menuPage == 4) { pw = Clamp(W - 120, 600, 1100); rowH = 40; fs = 22; px = W / 2 - pw / 2; py = 30; ph = H - 60; rowY0 = py + ph - 60; }
             else if (menuPage == 5) { pw = 760; rowH = Clamp((H - 190) / n, 24, 40); fs = rowH >= 32 ? 20 : 18; ph = 96 + n * rowH + 44; px = W / 2 - pw / 2; py = H / 2 - ph / 2; rowY0 = py + 90; }
@@ -1563,16 +1565,15 @@ int main(void)
                                : TR("Changes apply from the next match. Esc: back", "次の試合から効きます。Esc：戻る");
                 SeasonMenuBackdrop(W, H, st, ss);
             } else {
-                ClearBackground((Color){ 30, 70, 60, 255 });
-                for (int i = 0; i < 9; i++) DrawLine(W / 2 - 300 + i * 75, H, W / 2 - 120 + i * 30, 0, Fade(RAYWHITE, 0.06f));
+                ClearBackground((Color){ 10, 17, 28, 255 });   // ハブと同じ地の色。うっすらコートの線
+                for (int i = 0; i < 9; i++) DrawLine(W / 2 - 300 + i * 75, H, W / 2 - 120 + i * 30, 0, Fade((Color){ 201, 240, 74, 255 }, 0.04f));
             }
-            // ---- 見出し ----
+            // ---- 見出し ----（ここから字はハブと同じフォント：Noto Sans JP / Barlow Condensed）
+            UiScaleOnly(W, H); UiSdfTextMode(true);
             if (titleMain) {
-                DrawText("SWEET SPOT", px + 4, 90 + 4, 96, Fade(BLACK, 0.5f));
-                DrawText("SWEET SPOT", px, 90, 96, (Color){ 255, 215, 70, 255 });
-                DrawText(TR("real tennis where contact point and spin matter", "打点と回転がものをいう本物のテニス"), px + 4, 196, 22, RAYWHITE);
+                HubTitleLogo(px, 56, 104, TR("real tennis where contact point and spin matter", "打点と回転がものをいう本物のテニス"));
                 int ty0 = DEMO_ONLY ? 286 : 232;   // 体験版は 232・258 に体験版の案内があるので、その下に
-                if (firstRun && !MOBILE_ONLY) DrawText(TR("New here? Start with the 1-minute lesson (Enter)", "はじめての方は、まず 1 分の練習から（Enter）"), px + 4, ty0, 20, YELLOW);
+                if (firstRun && !MOBILE_ONLY) DrawText(TR("New here? Start with the 1-minute lesson (Enter)", "はじめての方は、まず 1 分の練習から（Enter）"), px + 4, ty0, 20, (Color){ 201, 240, 74, 255 });
                 if (CareerPlayed() > 0)   // 記録：通算成績・最速サーブ・優勝
                     DrawText(TextFormat(TR("Record %d-%d   Fastest serve %.0f km/h   Titles %d", "通算 %d 勝 %d 敗   最速サーブ %.0f km/h   優勝 %d"),
                                         CareerWon(), CareerPlayed() - CareerWon(), gCareer.bestServeKmh, CareerTitles()), px + 4, ty0 + (firstRun ? 26 : 0), 18, (Color){ 200, 220, 255, 255 });
@@ -1588,16 +1589,13 @@ int main(void)
                 }
             } else if (!smLook) {
                 bool leftPanel = menuPage == 1 || menuPage == 3;
-                if (!leftPanel) { DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.75f)); DrawRectangleLines(px, py, pw, ph, Fade(RAYWHITE, 0.4f)); }
-                else DrawRectangle(px, py, pw, ph, Fade(BLACK, 0.55f));
+
                 const char *title = menuPage == 1 ? TR("PLAYERS & MATCH", "選手と試合") : menuPage == 2 ? TR("SETTINGS", "設定") : menuPage == 3 ? TR("GRAND SLAM", "グランドスラム")
                                   : menuPage == 4 ? TR("CREDITS", "クレジット") : menuPage == 5 ? TR("KEYS", "キー設定") : menuPage == 7 ? TR("RULES", "ルール") : menuPage == 8 ? TR("YOUR PLAYER", "自分の選手") : menuPage == 9 ? TR("SEASON", "シーズン") : menuPage == 6 ? TR("ONE SUGGESTION", "ひとつ提案") : TR("PAUSED", "一時停止");
-                int tx = leftPanel ? px + 24 : W / 2 - MeasureText(title, 46) / 2;
-                DrawText(title, tx, py + 22, 46, YELLOW);
                 const char *sub = menuPage == 0 ? TR("Esc: resume", "Esc：戻る") : menuPage == 6 ? TR("Esc: no", "Esc：いいえ") : TR("Esc: back", "Esc：戻る");
                 if (menuPage == 8) sub = TextFormat(TR("Esc: back     Points left: %d (lower one to raise another)", "Esc：戻る     残りの点数：%d（ほかを下げると上げられる）"), CpPointsMax() - CustomPointsUsed());
                 if (menuPage == 5) sub = keyCap >= 0 ? TR("Press a key  (Esc: cancel)", "割り当てるキーを押す（Esc：やめる）") : TR("Enter / click: change key   Esc: back", "Enter / クリック：キーを変える   Esc：戻る");
-                DrawText(sub, leftPanel ? px + 26 : W / 2 - MeasureText(sub, 18) / 2, py + 72, 18, LIGHTGRAY);
+                HubPanelScreen((Rectangle){ (float)px, (float)py, (float)pw, (float)ph }, title, sub, !leftPanel);
                 if (menuPage == 6) {   // 提案の説明（2 行）
                     const char *l1 = "", *l2 = "";
                     if (suggestKind == 1 && DEMO_ONLY) { l1 = TR("Take the CHALLENGE?", "チャレンジに挑戦しますか？");
@@ -1657,10 +1655,7 @@ int main(void)
             for (int i = 0; i < n; i++) {
                 int ry = rowY0 + i * rowH;
                 bool sel = i == menuSel;
-                if (sel && !smLook) {
-                    if (titleMain) { DrawRectangle(px - 10, ry, pw, rowH - 6, Fade(YELLOW, 0.20f)); DrawRectangle(px - 10, ry, 6, rowH - 6, YELLOW); }
-                    else DrawRectangle(px + 20, ry, pw - 40, rowH - 4, Fade(YELLOW, 0.18f));
-                }
+                Rectangle hubR = titleMain ? (Rectangle){ (float)px - 10, (float)ry, (float)pw, (float)rowH - 6 } : (Rectangle){ (float)px + 20, (float)ry, (float)pw - 40, (float)rowH - 4 };
                 const char *label = "", *value = "";
                 if (items[i] >= MI_CP_LV0 && items[i] <= MI_CP_LV5) {   // 自分の選手の能力：名前と、■の並び
                     static const char *EN[CP_STATS] = { "Serve", "Power", "Speed & defense", "Consistency", "Net play", "Clutch" };
@@ -1673,11 +1668,9 @@ int main(void)
                     value = TextFormat("%s  %d", bar[a], gCustom.lv[a]);
                 } else if (items[i] >= MI_KEY0) {   // キー設定の 1 行：操作の名前と、今のキー
                     int a = items[i] - MI_KEY0;
-                    Color lc2 = sel ? YELLOW : RAYWHITE;
-                    DrawText(ActionName(a), px + 40, ry + (rowH - 4 - fs) / 2, fs, lc2);
-                    const char *v = keyCap == a ? (fmodf((float)GetTime(), 0.8f) < 0.5f ? TR("press a key...", "キーを押す…") : "") : TextFormat("[ %s ]", KeyName(gKeys[a]));
-                    if (smLook) { SeasonMenuRow(i, n, ActionName(a), keyCap == a ? v : KeyName(gKeys[a]), sel, true); continue; }
-                    DrawText(v, px + pw - 40 - MeasureText(v, fs), ry + (rowH - 4 - fs) / 2, fs, keyCap == a ? ORANGE : lc2);
+                    const char *v = keyCap == a ? (fmodf((float)GetTime(), 0.8f) < 0.5f ? TR("press a key...", "キーを押す…") : " ") : KeyName(gKeys[a]);
+                    if (smLook) SeasonMenuRow(i, n, ActionName(a), v, sel, true);
+                    else HubRowScreen(hubR, i, ActionName(a), v, sel, true, 1.0f, false);
                     continue;
                 }
                 switch (items[i]) {
@@ -1769,23 +1762,9 @@ int main(void)
                     SeasonMenuRow(i, n, label, value, sel, opens);
                     continue;
                 }
-                Color lc = sel ? YELLOW : RAYWHITE;
-                if (titleMain) {
-                    DrawText(label, px + 8, ry + (rowH - 6 - fs) / 2, fs, lc);
-                    if (value[0]) {   // 長い値（大会の名前など）は、項目の名前にかぶらないように字を小さく
-                        const char *v = TextFormat("<  %s  >", value);
-                        int vf = 22, room = pw - 20 - (8 + MeasureText(label, fs) + 24);
-                        while (vf > 13 && MeasureText(v, vf) > room) vf--;
-                        DrawText(v, px + pw - 20 - MeasureText(v, vf), ry + (rowH - 6 - vf) / 2, vf, lc);
-                    }
-                } else {
-                    DrawText(label, px + 40, ry + (rowH - 4 - fs) / 2, fs, lc);
-                    if (value[0]) {
-                        const char *v = TextFormat("<  %s  >", value);
-                        int vf = fs, room = pw - 40 - (40 + MeasureText(label, fs) + 24);
-                        while (vf > 13 && MeasureText(v, vf) > room) vf--;
-                        DrawText(v, px + pw - 40 - MeasureText(v, vf), ry + (rowH - 4 - vf) / 2, vf, lc);
-                    }
+                {   // ハブと同じ見た目の行（値は「<  >」で変える。値のない項目は開く「>」）
+                    bool opens = items[i] == MI_KEYS || items[i] == MI_PG_RULES || items[i] == MI_KEYRESET || items[i] == MI_NAME;
+                    HubRowScreen(hubR, i, label, value, sel, opens, titleMain ? 0.72f : 1.0f, titleMain);
                 }
             }
             // ---- 選手と試合：右に 2 人の名前・身長・紹介 ----
@@ -1800,7 +1779,7 @@ int main(void)
                     int bw = 230, bx = Clamp(cx - bw / 2, pw + 50, W - bw - 10);
                     if (bx < prevRight + 10) bx = prevRight + 10;   // 2 つの名札が重ならないように
                     prevRight = bx + bw;
-                    DrawRectangle(bx, cy - 6, bw, 62, Fade(BLACK, 0.55f));
+                    HubPanelScreen((Rectangle){ (float)bx, (float)cy - 6, (float)bw, 62.0f }, NULL, NULL, true);
                     DrawText(tag, bx + 10, cy, 16, k == 0 ? SKYBLUE : ORANGE);
                     DrawText(nm, bx + 10, cy + 20, 22, RAYWHITE);
 #ifndef SALE_BUILD   // 売る版は身長を出さない（実在の選手と結びつかないように）
@@ -1811,14 +1790,14 @@ int main(void)
                 int by = H - 150, bx0 = pw + 60, bw0 = W - bx0 - 20;
                 {   // 能力のグラフ（六角形）：紹介文の枠の上に、2 人分（大会の準備では自分だけ）
                     int gy = by - 196, gh = 188, nk = menuPage == 3 ? 1 : 2;
-                    DrawRectangle(bx0, gy, bw0, gh, Fade(BLACK, 0.55f));
+                    HubPanelScreen((Rectangle){ (float)bx0, (float)gy, (float)bw0, (float)gh }, NULL, NULL, true);
                     for (int k = 0; k < nk; k++) {
                         float v[RADAR_N]; PersonaRadar(k == 0 ? gYouPersona : ai.persona, v);
                         float cx = bx0 + bw0 * (nk == 1 ? 0.5f : (k == 0 ? 0.25f : 0.75f));
                         DrawRadar(cx, gy + gh * 0.5f + 4, 60.0f, v, k == 0 ? SKYBLUE : ORANGE);
                     }
                 }
-                DrawRectangle(bx0, by, bw0, 130, Fade(BLACK, 0.60f));
+                HubPanelScreen((Rectangle){ (float)bx0, (float)by, (float)bw0, 130.0f }, NULL, NULL, true);
                 for (int k = 0; k < (menuPage == 3 ? 1 : 2); k++) {   // 枠に収まるように字を小さくする
                     const char *bl = k == 0 ? TextFormat(TR("%s: %s", "%s：%s"), gYouPersona ? PERSONAS[gYouPersona].shortName : YouName(), PersonaBlurb(gYouPersona))
                                             : TextFormat(TR("%s: %s", "%s：%s"), PERSONAS[ai.persona].shortName, PersonaBlurb(ai.persona));
@@ -1892,15 +1871,15 @@ int main(void)
             if (quitAsk) {   // 終了の確認
                 DrawRectangle(0, 0, W, H, Fade(BLACK, 0.6f));
                 int bw = 560, bh = 170, bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
-                DrawRectangle(bx, by, bw, bh, (Color){ 20, 30, 40, 245 });
-                DrawRectangleLines(bx, by, bw, bh, (Color){ 255, 215, 70, 255 });
+                HubPanelScreen((Rectangle){ (float)bx, (float)by, (float)bw, (float)bh }, NULL, NULL, true);
                 const char *q1 = TR("Quit the game?", "ゲームを終了しますか？");
                 const char *q2 = TR("Enter / click: quit     Esc / right click: cancel", "Enter / クリック：終了する     Esc / 右クリック：やめる");
                 const char *q3 = TR("(To go back to the title, choose BACK TO TITLE SCREEN)", "（タイトルに戻るなら「タイトル画面に戻る」を選ぶ）");
                 DrawText(q1, W / 2 - MeasureText(q1, 30) / 2, by + 24, 30, RAYWHITE);
-                DrawText(q2, W / 2 - MeasureText(q2, 20) / 2, by + 82, 20, (Color){ 255, 215, 70, 255 });
+                DrawText(q2, W / 2 - MeasureText(q2, 20) / 2, by + 82, 20, (Color){ 201, 240, 74, 255 });
                 if (app == APP_PAUSE) DrawText(q3, W / 2 - MeasureText(q3, 16) / 2, by + 124, 16, LIGHTGRAY);   // 試合中のメニューだけ
             }
+            UiSdfTextMode(false);
             EndDrawing();
             continue;
         }

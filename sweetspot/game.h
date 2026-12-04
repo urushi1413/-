@@ -58,6 +58,10 @@ extern UiState gUi;
 bool  UiFontsReady(void);
 bool  UiFontsLoaded(void);
 void  UiBegin(int W, int H, Color bg);
+void  UiScaleOnly(int W, int H);
+int   UiFontsLoadStep(void);
+void  UiFontsDisable(void);
+void  DrawLoadingScreen(int W, int H, float prog, const char *hint, const char *title);
 Rectangle UiR(float x, float y, float w, float h);
 Vector2 UiMouse(void);
 bool  UiOver(float x, float y, float w, float h);
@@ -1073,6 +1077,9 @@ void SeasonSetSub(int t, int sub);
 Rectangle SeasonMenuRowRect(int i, int n);                 // すべての設定（ハブの見た目）：項目の場所
 void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub);
 void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action);
+void HubRowScreen(Rectangle r, int i, const char *label, const char *value, bool sel, bool action, float bgA, bool big);
+void HubPanelScreen(Rectangle r, const char *title, const char *sub, bool center);
+void HubTitleLogo(int x, int y, int sizePx, const char *tag);
 int  SeasonRank(int pi);
 int  SeasonYou(void);
 int  SeasonTotal(int pi);
@@ -1101,6 +1108,8 @@ int  SeasonProjRank(int ev, int wins);
 int  SeasonProjRankPts(int ev, int pts);
 void SeasonPressAnswer(int choice);
 void SeasonOpenProfile(int pi);   // 選手のページを開く
+int LoadingHintCount(void);
+const char *LoadingHint(int i);
 const char *VersionLabel(void);   // 小さな版の表示「v0.10.0  80da68d 12/03」（版・コミット・ビルドした日）
 enum { PS_NONE, PS_BIGSERVE, PS_BASELINE, PS_COUNTER, PS_ALLROUND, PS_NET, PS_COUNT };   // プレースタイル
 const char *SeasonStyleName(int st);

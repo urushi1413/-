@@ -4989,25 +4989,63 @@ void SeasonMenuBackdrop(int W, int H, const char *title, const char *sub)
     const char *K[3] = { "W / S", "A / D", "ENTER" }, *L[3] = { TR("Select", "選ぶ"), TR("Change", "変える"), TR("Open / change", "開く・変える") };
     HubFooter(K, L, 3, "ESC", TR("Back to home", "ホームに戻る"));
 }
+// ハブの見た目の 1 行（HTML の座標）。bgA：選んでいない行の地の濃さ（タイトルの上は少し透かす）
+static void HubRowAt(float x, float y, float cw, float h, int animId, const char *label, const char *value, bool sel, bool action, float px, float bgA, bool big)
+{
+    float e = UiAnim(animId, sel);
+    UiPushScale(x + cw / 2, y + h / 2, 1.0f + 0.012f * e);
+    Color bg = UiLift(UiHex(0x0E1726), 0.05f * e); bg.a = (unsigned char)(255 * fminf(1.0f, bgA + (1.0f - bgA) * e));
+    UiRound(x, y, cw, h, 10, bg);
+    if (e > 0.01f) UiRound(x, y + h * 0.2f, 3, h * 0.6f, 1.5f, Fade(C_LIME, e));
+    float ap = px + 1;
+    UiFontId lf = big ? UF_JP700 : UF_JP400;   // タイトルの項目は太く大きく
+    float lp = big ? px * 1.25f : px;
+    UiText(lf, label, x + 20, y + (h - UiTextH(lf, lp)) / 2, UiFitPx(lf, label, lp, cw * 0.48f, 11, 0), UiLift(big ? WHITE : C_TEXT, 0.4f * e), 0);
+    float right = x + cw - 20;
+    Color arr = UiLift(C_DIM, 0.5f * e);
+    if (value && value[0]) {
+        float vp = UiFitPx(UF_JP700, value, px, cw * 0.46f, 10, 0);
+        if (!action) { UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, ap)) / 2, ap, arr, 0); right -= UiTextW(UF_BC600, ">", ap, 0) + 10; }
+        UiTextR(UF_JP700, value, right, y + (h - UiTextH(UF_JP700, vp)) / 2, vp, UiLift(sel ? C_LIME : C_TEXT, 0.3f * e), 0);
+        right -= UiTextW(UF_JP700, value, vp, 0) + 10;
+        if (!action) UiTextR(UF_BC600, "<", right, y + (h - UiTextH(UF_BC600, ap)) / 2, ap, arr, 0);
+    } else UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, ap)) / 2, ap, arr, 0);   // 開く項目
+    UiPopScale();
+}
 void SeasonMenuRow(int i, int n, const char *label, const char *value, bool sel, bool action)
 {
     int per = MenuRowsPerCol(n), col = i / per, row = i % per;
     float cw = (1488.0f - 2 - 56 - 24) / 2.0f, x = 56 + 1 + 28 + col * (cw + 24), y = MENU_TOP + row * MENU_ROW_H, h = MENU_ROW_H - 8;
-    float e = UiAnim(50 + (i % 46), sel);
-    UiPushScale(x + cw / 2, y + h / 2, 1.0f + 0.012f * e);
-    UiRound(x, y, cw, h, 10, UiLift(UiHex(0x0E1726), 0.05f * e));
-    if (e > 0.01f) UiRound(x, y + 8, 3, h - 16, 1.5f, Fade(C_LIME, e));
-    UiText(UF_JP400, label, x + 20, y + (h - UiTextH(UF_JP400, 15)) / 2, UiFitPx(UF_JP400, label, 15, cw * 0.48f, 11, 0), UiLift(C_TEXT, 0.4f * e), 0);
-    float right = x + cw - 20;
-    Color arr = UiLift(C_DIM, 0.5f * e);
-    if (value && value[0]) {
-        float vp = UiFitPx(UF_JP700, value, 15, cw * 0.46f, 10, 0);
-        if (!action) { UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0); right -= UiTextW(UF_BC600, ">", 16, 0) + 10; }
-        UiTextR(UF_JP700, value, right, y + (h - UiTextH(UF_JP700, vp)) / 2, vp, UiLift(C_TEXT, 0.3f * e), 0);
-        right -= UiTextW(UF_JP700, value, vp, 0) + 10;
-        if (!action) UiTextR(UF_BC600, "<", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);
-    } else UiTextR(UF_BC600, ">", right, y + (h - UiTextH(UF_BC600, 16)) / 2, 16, arr, 0);   // 開く項目
-    UiPopScale();
+    HubRowAt(x, y, cw, h, 50 + (i % 46), label, value, sel, action, 15, 1.0f, false);
+}
+// 前からのメニュー（タイトル・設定・一時停止など）：画面のピクセルの四角に、ハブと同じ見た目の行・枠を描く（先に UiScaleOnly）
+void HubRowScreen(Rectangle r, int i, const char *label, const char *value, bool sel, bool action, float bgA, bool big)
+{
+    float x = (r.x - gUi.ox) / gUi.s, y = (r.y - gUi.oy) / gUi.s, w = r.width / gUi.s, h = r.height / gUi.s;
+    HubRowAt(x, y, w, h, 200 + (i % 40), label, value, sel, action, Clamp(h * 0.36f, 13.0f, 22.0f), bgA, big);
+}
+void HubPanelScreen(Rectangle r, const char *title, const char *sub, bool center)
+{
+    float x = (r.x - gUi.ox) / gUi.s, y = (r.y - gUi.oy) / gUi.s, w = r.width / gUi.s, h = r.height / gUi.s;
+    UiCard(x, y, w, h, 16, Fade(C_CARD, 0.96f), 1, C_CARDB);
+    if (title && title[0]) {
+        float tp = UiFitPx(UF_JP700, title, 30, w - 60, 16, 0);
+        if (center) UiTextC(UF_JP700, title, x + w / 2, y + 26, tp, WHITE, 0); else UiText(UF_JP700, title, x + 30, y + 26, tp, WHITE, 0);
+    }
+    if (sub && sub[0]) {
+        float sp = UiFitPx(UF_JP400, sub, 14, w - 60, 10, 0);
+        if (center) UiTextC(UF_JP400, sub, x + w / 2, y + 74, sp, C_MUTED, 0); else UiText(UF_JP400, sub, x + 30, y + 74, sp, C_MUTED, 0);
+    }
+}
+// タイトルのロゴ（画面のピクセルで左上）
+void HubTitleLogo(int x, int y, int sizePx, const char *tag)
+{
+    float dx = (x - gUi.ox) / gUi.s, dy = (y - gUi.oy) / gUi.s, p = sizePx / gUi.s;
+    UiText(UF_BC700, "SWEET SPOT", dx + 4, dy + 5, p, Fade(BLACK, 0.45f), 3);
+    UiText(UF_BC700, "SWEET SPOT", dx, dy, p, C_GOLD, 3);
+    float lw = UiTextW(UF_BC700, "SWEET SPOT", p, 3);
+    UiRound(dx + 2, dy + p * 1.12f, lw * 0.22f, 4, 2, C_LIME);
+    if (tag && tag[0]) UiText(UF_JP500, tag, dx + 2, dy + p * 1.12f + 16, p * 0.2f, C_TEXT, 0);
 }
 
 // 見どころだけプレイ：自動で進めるポイントでの自分の上乗せ（予想勝率・作戦・地元・準備・疲れから。-0.1〜0.1）

@@ -81,16 +81,29 @@ static bool LoadSdfFont(int id)
 }
 
 bool UiFontsLoaded(void) { return gFontState != 0; }   // もう読み込んだか（読み込みには数秒かかるので、まだなら準備中の画面を出す）
-bool UiFontsReady(void)
+// 1 つずつ読む（起動の準備中の画面で進み具合を出すため）。戻り値：読み終えた数（0〜UF_COUNT）
+static int gFontNext = 0;
+int UiFontsLoadStep(void)
 {
-    if (gFontState == 0) {
-        gFontState = 1;
-        for (int i = 0; i < UF_COUNT; i++) if (!LoadSdfFont(i)) { gFontState = -1; break; }
+    if (gFontState != 0) return UF_COUNT;
+    if (gFontNext < UF_COUNT) {
+        if (!LoadSdfFont(gFontNext)) { gFontState = -1; TraceLog(LOG_INFO, "UI: fonts missing (SDF)"); return UF_COUNT; }
+        gFontNext++;
+    }
+    if (gFontNext >= UF_COUNT) {
         gSdf = LoadShaderFromMemory(NULL, SDF_FS);
         gSdfOk = gSdf.id > 0 && gSdf.id != rlGetShaderIdDefault();
         if (!gSdfOk) TraceLog(LOG_WARNING, "UI: SDF shader not available (text will be less smooth)");
-        TraceLog(LOG_INFO, "UI: fonts %s (SDF)", gFontState > 0 ? "ready" : "missing");
+        gFontState = 1;
+        TraceLog(LOG_INFO, "UI: fonts ready (SDF)");
+        return UF_COUNT;
     }
+    return gFontNext;
+}
+void UiFontsDisable(void) { if (gFontState == 0) gFontState = -1; }   // スマホ版：メモリのため新しい字を読まない（前からの字で描く）
+bool UiFontsReady(void)
+{
+    while (gFontState == 0) UiFontsLoadStep();
     return gFontState > 0;
 }
 
@@ -103,6 +116,13 @@ void UiBegin(int W, int H, Color bg)
     gUi.tk = 1.0f; gUi.tcx = gUi.tcy = 0.0f;
     ClearBackground(bg);
     UiFontsReady();
+}
+void UiScaleOnly(int W, int H)   // 倍率だけ合わせる（背景は消さない：前からの画面の上に新しい字を描くとき）
+{
+    gUi.s = fminf(W / 1600.0f, H / 900.0f);
+    gUi.ox = (W - 1600.0f * gUi.s) * 0.5f;
+    gUi.oy = (H - 900.0f * gUi.s) * 0.5f;
+    gUi.tk = 1.0f; gUi.tcx = gUi.tcy = 0.0f;
 }
 Rectangle UiR(float x, float y, float w, float h) { return (Rectangle){ gUi.ox + x * gUi.s, gUi.oy + y * gUi.s, w * gUi.s, h * gUi.s }; }
 Vector2 UiMouse(void)   // マウスの位置（HTML の座標）
@@ -236,4 +256,38 @@ float UiKeyChip(const char *k, float x, float top, float px, Color text, Color b
     UiCard(x, top, w, h, 4.0f, bg, bw, border);
     UiText(UF_BC500, k, x + bw + padX, top + bw + padY, px, text, 0.0f);
     return w;
+}
+
+// 読み込み中の画面：ロゴ・見出し・進み具合（0〜1、負なら出さない）・ヒント。字の読み込みの前は前からの字で描く
+void DrawLoadingScreen(int W, int H, float prog, const char *hint, const char *title)
+{
+    BeginDrawing();
+    ClearBackground(UiHex(0x0A111C));
+    bool sdf = gFontState > 0;
+    if (sdf) { UiScaleOnly(W, H); UiSdfTextMode(true); }
+    float k = fminf(W / 1280.0f, H / 720.0f);
+    int lf = (int)(84 * k), y0 = (int)(H * 0.30f);
+    const char *logo = "SWEET SPOT";
+    if (sdf) UiTextC(UF_BC700, logo, 800, (y0 - gUi.oy) / gUi.s, lf / gUi.s * 1.15f, UiHex(0xE8C24A), 2);
+    else DrawText(logo, W / 2 - MeasureText(logo, lf) / 2, y0, lf, (Color){ 232, 194, 74, 255 });
+    const char *t = title ? title : TR("Loading...", "読み込み中…");
+    int tf = (int)(24 * k), ty = y0 + (int)(lf * 1.35f);
+    DrawText(t, W / 2 - MeasureText(t, tf) / 2, ty, tf, (Color){ 201, 240, 74, 255 });
+    if (prog >= 0.0f) {
+        int bw = (int)(W * 0.36f), bh = (int)fmaxf(6 * k, 4), bx = W / 2 - bw / 2, by = ty + tf + (int)(22 * k);
+        DrawRectangleRounded((Rectangle){ (float)bx, (float)by, (float)bw, (float)bh }, 1.0f, 8, UiHex(0x1E2B3F));
+        float p = Clamp(prog, 0.0f, 1.0f);
+        if (p > 0.01f) DrawRectangleRounded((Rectangle){ (float)bx, (float)by, bw * p, (float)bh }, 1.0f, 8, UiHex(0xC9F04A));
+    }
+    if (hint && hint[0]) {
+        const char *hl = TR("HINT", "ヒント");
+        int hf = (int)(22 * k), hy = (int)(H * 0.70f);
+        while (hf > 12 && MeasureText(hint, hf) > W - 80) hf--;
+        DrawText(hl, W / 2 - MeasureText(hl, (int)(15 * k)) / 2, hy - (int)(30 * k), (int)(15 * k), UiHex(0x8A97AB));
+        DrawText(hint, W / 2 - MeasureText(hint, hf) / 2, hy, hf, UiHex(0xE8EDF5));
+    }
+    const char *ver = VersionLabel();
+    DrawText(ver, W - MeasureText(ver, 14) - 14, H - 26, 14, Fade(RAYWHITE, 0.45f));
+    if (sdf) UiSdfTextMode(false);
+    EndDrawing();
 }
